@@ -171,6 +171,10 @@ pub fn (ui: mut Ui)->field(id: u32, bounds: Rect, enabled: bool) bool {
     return ui->add(KIND_FIELD, id, bounds, "", enabled, false, 0)
 }
 
+pub fn (ui: mut Ui)->field_named(id: u32, bounds: Rect, name: own String, enabled: bool) bool {
+    return ui->add(KIND_FIELD, id, bounds, own name, enabled, false, 0)
+}
+
 pub fn (ui: mut Ui)->label(bounds: Rect, text: own String) {
     ui->add(KIND_LABEL, 0, bounds, own text, false, false, 0)
 }
@@ -242,6 +246,21 @@ pub fn (ui: mut Ui)->focus_next(reverse: bool) bool {
 }
 
 pub fn (ui: mut Ui)->event(e: Event) Action {
+    if e.kind == EVENT_ACCESS_ACTION || e.kind == EVENT_ACCESS_FOCUS {
+        for w in ui.items {
+            if w.id == u32(e.value) && w.interactive() {
+                if e.kind == EVENT_ACCESS_FOCUS {
+                    ui.focused = w.id
+                    return Action{ redraw: true, .. }
+                }
+                if w.kind != KIND_FIELD {
+                    ui.focused = w.id
+                    return Action{ id: w.id, redraw: true }
+                }
+            }
+        }
+        return Action{ .. }
+    }
     if e.kind == EVENT_CLICK {
         // Last registered interactive control is topmost. An empty click clears focus; a disabled
         // control never emits an action.
@@ -276,6 +295,7 @@ pub fn (ui: mut Ui)->event(e: Event) Action {
 }
 
 pub fn (ui: Ui).draw(theme: Theme) {
+    ui.publish_accessibility()
     for w in ui.items {
         w.paint(theme, w.id == ui.focused && w.id != 0)
     }

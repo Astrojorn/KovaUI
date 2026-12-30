@@ -1,0 +1,163 @@
+import kovaui
+
+struct State {
+    count: i32 = 0,
+    checked: bool = false,
+}
+
+fn draw(ui: mut kovaui::Ui, e: kovaui::Event, state: State, image: u32, secondary: bool) bool {
+    ui->clear()
+    ui->label(kovaui::Rect.new(18, 14, e.width - 36, 30), "KovaUI 0.5 / native windows")
+    ui->button(1, kovaui::Rect.new(18, 52, e.width - 36, 48), "Increment / ${state.count}", true)
+    ui->checkbox(
+        2,
+        kovaui::Rect.new(18, 112, e.width - 36, 42),
+        "Enabled option",
+        state.checked,
+        true,
+    )
+    ui->button(3, kovaui::Rect.new(18, 166, e.width - 36, 44), "Disabled action", false)
+    ui->finish_layout()
+    var theme = kovaui::Theme.dark()
+    if secondary {
+        theme = kovaui::Theme.light()
+    }
+    if !kovaui::begin_frame(theme.background) {
+        return false
+    }
+    ui.draw(theme)
+    let shown: bool = kovaui::Rect.new(18, 224, 70, 56).image(image)
+    let ok: bool = kovaui::end_frame() == 1
+    return shown && ok
+}
+
+fn setup_menu(secondary: bool) bool {
+    if secondary {
+        return (
+            kovaui::menu_add("&Window", "&Close", 102)
+            && kovaui::menu_add("&Actions", "&Increment", 101)
+        )
+    }
+    let ok: bool = (
+        kovaui::menu_add("&Window", "&Open second", 103)
+        && kovaui::menu_add("&Actions", "&Increment", 101)
+    )
+    return (
+        ok
+        && !kovaui::menu_add("&Actions", "Duplicate", 101)
+        && !kovaui::menu_add("&Actions", "Invalid", 0)
+    )
+}
+
+fn report(ui: kovaui::Ui, state: State, secondary: bool) {
+    var name: String = "Primary"
+    if secondary {
+        name = "Secondary"
+    }
+    var checked: i32 = 0
+    if state.checked {
+        checked = 1
+    }
+    kovaui::set_title(
+        "KovaUI / ${name} - count ${state.count}, checked ${checked}, focus ${ui.focus_id()}",
+    )
+}
+
+fn apply(ui: mut kovaui::Ui, state: mut State, e: kovaui::Event) bool {
+    let action: kovaui::Action = ui->event(e)
+    if (
+        (action.id == 1 || (e.kind == kovaui::EVENT_MENU && e.value == 101))
+        && state.count < 1000000
+    ) {
+        state.count += 1
+    }
+    if action.id == 2 {
+        state.checked = !state.checked
+    }
+    return action.redraw || (e.kind == kovaui::EVENT_MENU && e.value == 101)
+}
+
+fn main() u8 {
+    let primary: u32 = kovaui::window_open("KovaUI / Primary", 476, 382)
+    if primary == 0 || !setup_menu(false) || kovaui::current_window() != primary {
+        kovaui::close()
+        return 2
+    }
+    let rgba: [16]u8 = [255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 0, 128]
+    let image: u32 = kovaui::image_rgba(2, 2, rgba)
+    var second: u32 = kovaui::window_open("KovaUI / Secondary", 418, 366)
+    if second == 0 || second == primary || !setup_menu(true) || image == 0 {
+        kovaui::close()
+        return 3
+    }
+    var first_state = State{ .. }
+    var second_state = State{ .. }
+    var first_ui = kovaui::Ui.new()
+    var second_ui = kovaui::Ui.new()
+    var status: u8 = 0
+    for {
+        let routed: kovaui::WindowEvent = kovaui::next_window_event()
+        let e: kovaui::Event = routed.event
+        if e.kind == kovaui::EVENT_CLOSE {
+            break
+        }
+        if e.kind == kovaui::EVENT_WINDOW_CLOSED {
+            if routed.window == second {
+                if kovaui::select_window(second) {
+                    status = 4
+                    break
+                }
+                second = 0
+            }
+            continue
+        }
+        if kovaui::current_window() != routed.window {
+            status = 5
+            break
+        }
+        if routed.window == primary {
+            if e.kind == kovaui::EVENT_DRAW {
+                if !draw(mut first_ui, e, first_state, image, false) {
+                    status = 6
+                    break
+                }
+                report(first_ui, first_state, false)
+            } else if e.kind == kovaui::EVENT_MENU && e.value == 103 && second == 0 {
+                second = kovaui::window_open("KovaUI / Secondary", 418, 366)
+                if second == 0 || !setup_menu(true) {
+                    status = 7
+                    break
+                }
+                second_state = State{ .. }
+                second_ui = kovaui::Ui.new()
+                if !kovaui::select_window(primary) {
+                    status = 8
+                    break
+                }
+            } else if e.kind == kovaui::EVENT_KEY && e.value == 27 {
+                kovaui::close_window(primary)
+            } else if apply(mut first_ui, mut first_state, e) {
+                report(first_ui, first_state, false)
+                kovaui::invalidate()
+            }
+        } else if routed.window == second {
+            if e.kind == kovaui::EVENT_DRAW {
+                if !draw(mut second_ui, e, second_state, image, true) {
+                    status = 9
+                    break
+                }
+                report(second_ui, second_state, true)
+            } else if (
+                (e.kind == kovaui::EVENT_MENU && e.value == 102)
+                || (e.kind == kovaui::EVENT_KEY && e.value == 27)
+            ) {
+                kovaui::close_window(second)
+            } else if apply(mut second_ui, mut second_state, e) {
+                report(second_ui, second_state, true)
+                kovaui::invalidate()
+            }
+        }
+    }
+    kovaui::close()
+    return status
+}

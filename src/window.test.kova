@@ -1,0 +1,30 @@
+import std::testing
+
+test "automation action uses stable id, ignores disabled and focuses field" {
+    var ui = Ui.new()
+    ui->button(10, Rect.new(0, 0, 100, 40), "Button", true)
+    ui->checkbox(11, Rect.new(0, 50, 100, 40), "Disabled", false, false)
+    ui->field(12, Rect.new(0, 100, 100, 40), true)
+    ui->finish_layout()
+    let action: Action = ui->event(
+        Event{ kind: EVENT_ACCESS_ACTION, x: 0, y: 0, width: 0, height: 0, value: 10, .. },
+    )
+    testing::expect(action.id == 10)
+    testing::expect(ui.focus_id() == 10)
+    let disabled: Action = ui->event(
+        Event{ kind: EVENT_ACCESS_ACTION, x: 0, y: 0, width: 0, height: 0, value: 11, .. },
+    )
+    testing::expect(disabled.id == 0)
+    testing::expect(ui.focus_id() == 10)
+    let focus: Action = ui->event(
+        Event{ kind: EVENT_ACCESS_FOCUS, x: 0, y: 0, width: 0, height: 0, value: 12, .. },
+    )
+    testing::expect(focus.redraw)
+    testing::expect(ui.focus_id() == 12)
+    testing::expect(
+        ui->event(
+            Event{ kind: EVENT_ACCESS_ACTION, x: 0, y: 0, width: 0, height: 0, value: 12, .. },
+        ).id
+        == 0,
+    )
+}

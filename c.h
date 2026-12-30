@@ -2,7 +2,15 @@
 #define KOVAUI_NATIVE_H
 #include <stdint.h>
 #include <stddef.h>
-typedef struct KuiEvent { int32_t kind; float x,y,width,height; int32_t value; uint32_t mods; } KuiEvent;
+typedef struct KuiEvent { int32_t kind; float x,y,width,height; int32_t value; uint32_t mods; uint32_t window; } KuiEvent;
+uint32_t kui_window_open(const char *title,int32_t width,int32_t height);
+uint32_t kui_window_current(void);
+int32_t kui_window_select(uint32_t id);
+int32_t kui_window_close(uint32_t id);
+int32_t kui_menu_add(const char *group,const char *name,uint32_t command);
+void kui_access_begin(uint32_t focused);
+int32_t kui_access_add(uint32_t id,int32_t kind,const uint8_t *text,size_t len,float x,float y,float w,float h,int32_t enabled,int32_t checked);
+void kui_access_commit(void);
 int32_t kui_open(const char *title, int32_t width, int32_t height);
 void kui_close(void);
 KuiEvent kui_next(void);

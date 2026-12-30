@@ -34,3 +34,7 @@ EVENT_TEXT, EVENT_IME_UPDATE and EVENT_IME_COMMIT supplement the previous event 
 ## Version 0.4.0
 
 EVENT_POINTER_DOWN, EVENT_POINTER_MOVE, EVENT_POINTER_UP and EVENT_POINTER_CANCEL add native pointer capture; EVENT_CLICK remains left release for existing clients. See [canvas and images](CANVAS.md) for the new high-level API and bitmap resource contract.
+
+## Version 0.5.0
+
+Legacy Event remains unchanged; next_window_event() routes events with window IDs. Native windows, menus and UI Automation previews are documented in [WINDOWS.md](WINDOWS.md). The single-window restriction in the historical 0.1 API above applies to that release only.

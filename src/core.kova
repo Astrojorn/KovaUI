@@ -14,6 +14,10 @@ pub const EVENT_POINTER_DOWN: i32 = 9
 pub const EVENT_POINTER_MOVE: i32 = 10
 pub const EVENT_POINTER_UP: i32 = 11
 pub const EVENT_POINTER_CANCEL: i32 = 12
+pub const EVENT_WINDOW_CLOSED: i32 = 13
+pub const EVENT_MENU: i32 = 14
+pub const EVENT_ACCESS_ACTION: i32 = 15
+pub const EVENT_ACCESS_FOCUS: i32 = 16
 
 pub struct Rect {
     pub x: f32,
@@ -96,9 +100,9 @@ pub fn close() {
 }
 
 #c(thread_bound)
-pub fn next_event() Event {
+pub fn next_window_event() WindowEvent {
     let e: c::KuiEvent = c::kui_next()
-    return Event{
+    let event = Event{
         kind: e.kind,
         x: e.x,
         y: e.y,
@@ -107,6 +111,16 @@ pub fn next_event() Event {
         value: e.value,
         mods: e.mods,
     }
+    return WindowEvent{ window: e.window, event: event }
+}
+
+pub struct WindowEvent {
+    pub window: u32,
+    pub event: Event,
+}
+
+pub fn next_event() Event {
+    return next_window_event().event
 }
 
 #c(thread_bound)

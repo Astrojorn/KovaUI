@@ -1,0 +1,94 @@
+import kovaui
+
+fn main() u8 {
+    let first: u32 = kovaui::window_open("KovaUI window smoke", 320, 240)
+    if first == 0 || kovaui::window_open("Invalid", 1, 1) != 0 {
+        kovaui::close()
+        return 1
+    }
+    let rgba: [4]u8 = [255, 0, 0, 255]
+    let image: u32 = kovaui::image_rgba(1, 1, rgba)
+    var ids = List<u32>.new()
+    ids->push(first)
+    for _ in 0..<7 {
+        let id: u32 = kovaui::window_open("KovaUI window smoke", 320, 240)
+        if id == 0 {
+            kovaui::close()
+            return 2
+        }
+        ids->push(id)
+    }
+    if kovaui::window_open("Over limit", 320, 240) != 0 {
+        kovaui::close()
+        return 3
+    }
+    for id in ids {
+        if !kovaui::select_window(id) || !kovaui::begin_frame(0x101419) {
+            kovaui::close()
+            return 4
+        }
+        if (
+            kovaui::select_window(first)
+            || kovaui::close_window(id)
+            || !kovaui::Rect.new(4, 4, 30, 30).image(image)
+            || kovaui::end_frame() != 1
+        ) {
+            kovaui::close()
+            return 5
+        }
+        if kovaui::frame_count() != 1 {
+            kovaui::close()
+            return 6
+        }
+    }
+    if !kovaui::close_window(first) || kovaui::select_window(first) {
+        kovaui::close()
+        return 7
+    }
+    let reopened: u32 = kovaui::window_open("KovaUI smoke reopened", 320, 240)
+    if (
+        reopened == 0
+        || reopened == first
+        || !kovaui::begin_frame(0x102030)
+        || !kovaui::Rect.new(0, 0, 30, 30).image(image)
+        || kovaui::end_frame() != 1
+    ) {
+        kovaui::close()
+        return 8
+    }
+    for id in ids {
+        if id != first && !kovaui::close_window(id) {
+            kovaui::close()
+            return 9
+        }
+    }
+    if !kovaui::close_window(reopened) {
+        kovaui::close()
+        return 10
+    }
+    var closed: i32 = 0
+    for {
+        let routed: kovaui::WindowEvent = kovaui::next_window_event()
+        if routed.event.kind == kovaui::EVENT_CLOSE {
+            if routed.window != reopened {
+                kovaui::close()
+                return 11
+            }
+            break
+        }
+        if routed.event.kind == kovaui::EVENT_WINDOW_CLOSED {
+            closed += 1
+        }
+    }
+    kovaui::close()
+    if (
+        closed != 8
+        || !kovaui::open("KovaUI legacy reopen", 320, 240)
+        || kovaui::image_memory_bytes() != 0
+    ) {
+        kovaui::close()
+        return 12
+    }
+    kovaui::close()
+    return 0
+}

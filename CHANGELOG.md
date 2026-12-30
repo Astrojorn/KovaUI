@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0 - Multiple native windows, menus and UI Automation
+
+- Independent top-level native windows, bounded event queue, per-window drawing and input state; shared CPU image handles with per-window GPU cache.
+- Native Win32 menu groups and commands, monotonic window identity and legacy Event source compatibility.
+- Server-side UI Automation fragment tree for interactive widgets with Invoke/Toggle/focus action routing and checked/enabled metadata.
+- 30 unit tests; hardware, image and eight-window smoke tests; isolated native UIA client and previous GUI regressions.
+- UIA remains a preview; no full editor text/value provider, static/virtual content tree or validated screen-reader experience.
+
 ## 0.4.0 — Native canvas and images
 
 - Kova-owned camera, cursor-anchored zoom, pan, selection, card drag/resize with captured pointer, active-card hit priority.

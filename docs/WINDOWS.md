@@ -1,0 +1,29 @@
+# Windows, native menus and UI Automation (0.5.0)
+
+KovaUI now supports up to eight independent top-level windows on one owning thread. Each window has its own hardware Direct2D target, brush, scale, capture, IME state, frame count, menu and optional semantic snapshot. DirectWrite and CPU image resources are session-wide; each target lazily creates its own GPU bitmap. Closing one window does not release the images needed by other windows. Release image handles explicitly or call close() at session end. The 64 MiB CPU image limit is not a VRAM limit: a bitmap can exist in multiple GPU targets.
+
+## Public API
+
+| Function | Contract |
+|---|---|
+| window_open(title, width, height) | Nonzero monotonic window ID, zero on failure; selects the newly opened window. |
+| current_window() | Selected live ID, or zero. |
+| select_window(id) | Select live window outside an active frame; returns false for a stale ID. |
+| next_window_event() | Returns WindowEvent { window: u32, event: Event }; selects the source for non-close events. |
+| close_window(id) | Close the given live window outside a frame. |
+| close() | Destroy all windows, release session resources; mandatory after last close or fatal error. |
+| menu_add(group, title, command) | Add a native menu item for the selected window; 1..65535, unique per window, nonempty UTF-8 labels (up to 127 UTF-16 units). Ampersand marks mnemonics. |
+
+The old open()/next_event()/close() API and Event structure remain available. Only a single active frame is allowed per owning thread. A normal window close yields EVENT_WINDOW_CLOSED (13) with the old ID when other windows remain, or EVENT_CLOSE (0) with the last window ID; select another live window explicitly before issuing drawing calls after a close event. A fatal failure/queue overflow returns EVENT_CLOSE with ID zero. The bounded event queue coalesces redundant paints. Call close() before starting a new session after the last close.
+
+EVENT_MENU (14) carries the registered command in Event.value. Native menus are built from HMENU and Win32 WM_COMMAND, not web controls. Menu updates and removals, accelerators beyond standard Win32 mnemonics, context menus and modal dialogs are not yet implemented.
+
+## Accessibility preview
+
+Ui.draw() publishes a native server-side UI Automation fragment tree for up to 128 interactive controls per window. IDs must be positive signed 32-bit values (stable and unique); AutomationId is kui-ID. Names are valid UTF-8 that fit 255 UTF-16 units. Empty text fields use a generic name; field_named(id, bounds, name, enabled) provides an explicit accessible name without exposing editor content. The snapshot includes supported control type, name, ID, screen bounds, enabled status, focus and toggle state. Buttons implement InvokePattern; checkbox and toggle implement TogglePattern. SetFocus and automation actions route through the owner's event loop as EVENT_ACCESS_FOCUS (16) and EVENT_ACCESS_ACTION (15), respectively. Application-owned Ui.event handles them like regular actions. The application must redraw/publish after changing widget state. No extra accessibility control windows and no webview.
+
+Providers retain a refcounted, locked, bounded snapshot rather than Kova object pointers. Closed-window providers report unavailable. WM_DESTROY clears the UIA provider map following [Microsoft's UiaReturnRawElementProvider guidance](https://learn.microsoft.com/en-us/windows/win32/api/uiautomationcoreapi/nf-uiautomationcoreapi-uiareturnrawelementprovider). Focus and checked/enabled change notifications are implemented for listeners; notification subscriptions require separate validation.
+
+Limitations: interactive widget metadata only; static labels, progress, canvas cards, virtual-list rows, rich semantic hierarchy, ValuePattern/TextPattern, screen reader experience and cross-monitor DPI/IME are not yet fully covered. This is not a WCAG certification or an assertion that every control is accessible. Native menu semantics are supplied by Windows; QA verifies the actual menu handles and command routing, not screen reader traversal of menus.
+
+Run: `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\qa\windows-interaction.ps1` (Windows PowerShell 5.1 for its UIAutomationClient assemblies). The example is `dist/v0.5.0/windows.exe`. Two independent windows share a four-color bitmap and each has its own state. The secondary may close/reopen via the primary menu.
