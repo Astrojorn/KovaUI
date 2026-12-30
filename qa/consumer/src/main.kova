@@ -69,6 +69,31 @@ fn main() u8 {
         kovaui::close()
         return 12
     }
+    let selection = kovaui::DocumentSelection{
+        anchor: kovaui::DocumentPosition{ block: 0, offset: 0 },
+        caret: kovaui::DocumentPosition{ block: 2, offset: 6 },
+    }
+    if (
+        !doc->format_range(selection, kovaui::STYLE_BOLD | kovaui::STYLE_ITALIC, 0)
+        || doc.history_bytes() > kovaui::MAX_DOCUMENT_HISTORY_BYTES
+    ) {
+        kovaui::close()
+        return 13
+    }
+    let summary: ?kovaui::DocumentStyleSummary = doc.range_style_summary(selection)
+    if summary == null || summary.all_flags != 3 || summary.any_flags != 3 {
+        kovaui::close()
+        return 14
+    }
+    let restored: ?kovaui::DocumentHistoryResult = doc->undo_change()
+    if restored == null || restored.format_selection == null {
+        kovaui::close()
+        return 15
+    }
+    if doc->redo_change() == null {
+        kovaui::close()
+        return 16
+    }
     if !kovaui::begin_frame(theme.background) {
         kovaui::close()
         return 5

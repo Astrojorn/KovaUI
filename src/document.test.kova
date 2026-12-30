@@ -310,3 +310,231 @@ test "document split conserves full capacity and rejects block-count overflow" {
         && !empty.can_undo(),
     )
 }
+
+test "global format mixed Unicode selection preserves text outside range and undo direction" {
+    var d = RichDocument.new()
+    var first = TextEdit.new_rich("Ae\u{301}B")
+    first->set_caret(1, false)
+    first->set_caret(4, true)
+    first->toggle_style(STYLE_BOLD)
+    d->append_editor(first)
+    d->append_text("")
+    var last = TextEdit.new_rich("\u{1f600}Z")
+    last->select_all()
+    last->toggle_style(STYLE_ITALIC)
+    d->append_editor(last)
+    d->clear_history()
+    let old: String = d.encode()
+    let range = DocumentSelection{
+        anchor: DocumentPosition{ block: 2, offset: 4 },
+        caret: DocumentPosition{ block: 0, offset: 1 },
+    }
+    let summary: ?DocumentStyleSummary = d.range_style_summary(range)
+    testing::expect(summary != null)
+    if summary != null {
+        testing::expect(summary.bytes == 8 && summary.all_flags == 0 && summary.any_flags == 3)
+    }
+    testing::expect(d->toggle_range_style(range, STYLE_BOLD))
+    let f: ?TextEdit = d.block_editor(0)
+    let l: ?TextEdit = d.block_editor(2)
+    if f != null && l != null {
+        testing::expect(
+            f.value() == "Ae\u{301}B"
+            && f.style_at(0) == 0
+            && f.style_at(1) == 1
+            && f.style_at(3) == 1
+            && f.style_at(4) == 1,
+        )
+        testing::expect(
+            l.value() == "\u{1f600}Z"
+            && l.style_at(0) == 3
+            && l.style_at(3) == 3
+            && l.style_at(4) == 2,
+        )
+    }
+    testing::expect(
+        d.history_count() == 1
+        && d.history_bytes() == 3
+        && d.byte_count() == 10
+        && d.block_count() == 3,
+    )
+    let after: String = d.encode()
+    let undo: ?DocumentHistoryResult = d->undo_change()
+    testing::expect(undo != null && d.encode() == old)
+    if undo != null {
+        let selected: ?DocumentSelection = undo.format_selection
+        testing::expect(selected != null)
+        if selected != null {
+            testing::expect(
+                selected.anchor.block == 2
+                && selected.anchor.offset == 4
+                && selected.caret.block == 0
+                && selected.caret.offset == 1,
+            )
+        }
+    }
+    let redo: ?DocumentHistoryResult = d->redo_change()
+    testing::expect(redo != null && d.encode() == after)
+    let restored: ?RichDocument = RichDocument.decode(after)
+    if restored != null {
+        let bits: ?DocumentStyleSummary = restored.range_style_summary(range)
+        testing::expect(bits != null)
+        if bits != null {
+            testing::expect(bits.all_flags == 1 && bits.any_flags == 3)
+        }
+    }
+}
+
+test "format range supports combined set clear masks and mixed toggle semantics" {
+    var d = RichDocument.new()
+    d->append_text("abc")
+    var e = TextEdit.new_rich("def")
+    e->select_all()
+    e->toggle_style(STYLE_BOLD)
+    e->toggle_style(STYLE_UNDERLINE)
+    d->append_editor(e)
+    d->clear_history()
+    let all = DocumentSelection{
+        anchor: DocumentPosition{ block: 0, offset: 0 },
+        caret: DocumentPosition{ block: 1, offset: 3 },
+    }
+    testing::expect(d->format_range(all, STYLE_ITALIC | STYLE_UNDERLINE, STYLE_BOLD))
+    let bits: ?DocumentStyleSummary = d.range_style_summary(all)
+    if bits != null {
+        testing::expect(bits.bytes == 6 && bits.all_flags == 6 && bits.any_flags == 6)
+    }
+    testing::expect(d->toggle_range_style(all, STYLE_UNDERLINE))
+    let after: ?DocumentStyleSummary = d.range_style_summary(all)
+    if after != null {
+        testing::expect(after.all_flags == 2 && after.any_flags == 2)
+    }
+    testing::expect(d.history_count() == 2 && d.history_bytes() == 6)
+    testing::expect(d->undo_block() == 0)
+    let before: ?DocumentStyleSummary = d.range_style_summary(all)
+    if before != null {
+        testing::expect(before.all_flags == 6 && before.any_flags == 6)
+    }
+}
+
+test "format range validates graphemes masks and styleless separators without clearing redo" {
+    var d = RichDocument.new()
+    d->append_text("e\u{301}")
+    d->append_text("")
+    d->append_text("\u{1f600}")
+    d->clear_history()
+    let all = DocumentSelection{
+        anchor: DocumentPosition{ block: 0, offset: 0 },
+        caret: DocumentPosition{ block: 2, offset: 4 },
+    }
+    testing::expect(d->format_range(all, 1, 0) && d->undo_block() == 0 && d.can_redo())
+    let old: String = d.encode()
+    let bad = DocumentSelection{
+        anchor: DocumentPosition{ block: 0, offset: 1 },
+        caret: DocumentPosition{ block: 2, offset: 4 },
+    }
+    let separator = DocumentSelection{
+        anchor: DocumentPosition{ block: 0, offset: 3 },
+        caret: DocumentPosition{ block: 2, offset: 0 },
+    }
+    testing::expect(
+        !d->format_range(bad, 1, 0)
+        && !d->format_range(all, 8, 0)
+        && !d->format_range(all, 1, 1)
+        && !d->toggle_range_style(all, 3),
+    )
+    testing::expect(d->format_range(separator, 7, 0) && d->format_range(all, 0, 7))
+    testing::expect(d.encode() == old && d.can_redo() && d.history_count() == 1)
+    let none: ?DocumentStyleSummary = d.range_style_summary(separator)
+    if none != null {
+        testing::expect(none.bytes == 0 && none.all_flags == 0 && none.any_flags == 0)
+    }
+    testing::expect(d->redo_block() == 0)
+}
+
+test "style-only history composes with structural changes and follows cached flag summaries" {
+    var d = RichDocument.new()
+    d->append_text("abc")
+    d->append_text("xyz")
+    d->clear_history()
+    let all = DocumentSelection{
+        anchor: DocumentPosition{ block: 0, offset: 0 },
+        caret: DocumentPosition{ block: 1, offset: 3 },
+    }
+    let original: String = d.encode()
+    testing::expect(d->format_range(all, 7, 0))
+    let styled: String = d.encode()
+    let p = DocumentPosition{ block: 1, offset: 1 }
+    testing::expect(d->split_range(DocumentSelection{ anchor: p, caret: p }) != null)
+    let split: String = d.encode()
+    let all_split = DocumentSelection{
+        anchor: DocumentPosition{ block: 0, offset: 0 },
+        caret: DocumentPosition{ block: 2, offset: 2 },
+    }
+    let bits: ?DocumentStyleSummary = d.range_style_summary(all_split)
+    if bits != null {
+        testing::expect(bits.all_flags == 7 && bits.bytes == 6)
+    }
+    testing::expect(d->format_range(all_split, 0, 1))
+    testing::expect(d->undo_block() == 0 && d.encode() == split)
+    testing::expect(d->undo_block() == 1 && d.encode() == styled)
+    testing::expect(d->undo_block() == 0 && d.encode() == original)
+    testing::expect(d->redo_block() == 0 && d.encode() == styled)
+    testing::expect(d->redo_block() == 1 && d.encode() == split)
+    testing::expect(d->redo_block() == 0)
+    let final: ?DocumentStyleSummary = d.range_style_summary(all_split)
+    if final != null {
+        testing::expect(final.all_flags == 6 && final.any_flags == 6)
+    }
+    let block: ?TextEdit = d.block_editor(2)
+    if block != null {
+        var e: TextEdit = own block
+        e->select_all()
+        e->toggle_style(STYLE_BOLD)
+        testing::expect(d->replace_editor(2, e))
+    }
+    let mixed: ?DocumentStyleSummary = d.range_style_summary(all_split)
+    if mixed != null {
+        testing::expect(mixed.all_flags == 6 && mixed.any_flags == 7)
+    }
+}
+
+test "full one MiB global style change keeps 384 KiB compact undo and never copies text into history" {
+    var d = RichDocument.new()
+    let sample: String = repeat_style(MAX_EDIT_BYTES, 0)
+    for i in 0..<256 {
+        if i % 2 == 0 {
+            d->append_text(sample)
+        } else {
+            var e = TextEdit.new_rich(sample)
+            e->select_all()
+            e->toggle_style(STYLE_BOLD)
+            d->append_editor(e)
+        }
+    }
+    d->clear_history()
+    let original: String = d.encode()
+    let all = DocumentSelection{
+        anchor: DocumentPosition{ block: 0, offset: 0 },
+        caret: DocumentPosition{ block: 255, offset: MAX_EDIT_BYTES },
+    }
+    let mixed: ?DocumentStyleSummary = d.range_style_summary(all)
+    if mixed != null {
+        testing::expect(
+            mixed.all_flags == 0 && mixed.any_flags == 1 && mixed.bytes == MAX_DOCUMENT_BYTES,
+        )
+    }
+    testing::expect(d->format_range(all, 7, 0))
+    let styled: String = d.encode()
+    testing::expect(
+        d.byte_count() == MAX_DOCUMENT_BYTES
+        && d.block_count() == 256
+        && d.history_count() == 1
+        && d.history_bytes() == 393216,
+    )
+    testing::expect(d->undo_block() == 0 && d.encode() == original)
+    testing::expect(d->redo_block() == 0 && d.encode() == styled)
+    testing::expect(
+        d->format_range(all, 0, 2) && d.history_count() == 1 && d.history_bytes() == 393216,
+    )
+    testing::expect(d->undo_block() == 0 && d.encode() == styled && !d.can_undo())
+}

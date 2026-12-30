@@ -1,0 +1,2 @@
+document_bytes,blocks,format_apply_us,undo_us,redo_us,summary_queries,summary_total_us,history_payload_bytes,reference_full_text_style_snapshot_payload_bytes,roundtrip
+1048576,256,5798,5867,6281,1000,710,393216,4194304,1

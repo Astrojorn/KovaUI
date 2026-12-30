@@ -84,7 +84,7 @@ static Node *node(Snapshot *snap,uint32_t id){
 void access_begin(AccessibleState *s,uint32_t focused){if(s){clear_values(&s->staging);s->staging.focused=focused;}}
 int access_add(AccessibleState *s,uint32_t id,int kind,const uint8_t *text,size_t len,float x,float y,float w,float h,int enabled,int checked){
     if(!s||!id||id>INT32_MAX||s->staging.count>=A11Y_MAX||node(&s->staging,id)||kind<2||kind>8||!isfinite(x)||!isfinite(y)||!isfinite(w)||!isfinite(h)||w<=0||h<=0||len>4096)return 0;
-    Node n={.id=id,.kind=kind,.enabled=!!enabled,.checked=!!checked,.x=x,.y=y,.w=w,.h=h};
+    Node n={.id=id,.kind=kind,.enabled=!!enabled,.checked=(kind==4&&checked==2)?2:!!checked,.x=x,.y=y,.w=w,.h=h};
     if(len){
         int chars=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,(const char*)text,(int)len,n.name,255);
         if(!chars)return 0;
@@ -264,6 +264,7 @@ static HRESULT STDMETHODCALLTYPE property(IRawElementProviderSimple *i,PROPERTYI
         if(p->id)set_int(out,n.kind==2?UIA_ButtonControlTypeId:(n.kind==3||n.kind==4)?UIA_CheckBoxControlTypeId:UIA_EditControlTypeId);
         break;
     case UIA_IsEnabledPropertyId: if(p->id)set_bool(out,n.enabled);break;
+    case UIA_ToggleToggleStatePropertyId: if(p->id&&(n.kind==3||n.kind==4))set_int(out,n.checked);break;
     case UIA_IsKeyboardFocusablePropertyId: if(p->id)set_bool(out,n.enabled);break;
     case UIA_HasKeyboardFocusPropertyId: if(p->id)set_bool(out,keyboard_focus(p,h));break;
     case UIA_IsControlElementPropertyId: case UIA_IsContentElementPropertyId: set_bool(out,1);break;
@@ -358,7 +359,7 @@ static HRESULT STDMETHODCALLTYPE get_focus(IRawElementProviderFragmentRoot *i,IR
 static HRESULT STDMETHODCALLTYPE invoke_action(IInvokeProvider *i){return post_action(OBJ(i,invoke),KUI_ACCESS_INVOKE);}
 static HRESULT STDMETHODCALLTYPE toggle_action(IToggleProvider *i){return post_action(OBJ(i,toggle),KUI_ACCESS_INVOKE);}
 static HRESULT STDMETHODCALLTYPE toggle_state(IToggleProvider *i,enum ToggleState *out){
-    Node n={0};if(!copy_node(OBJ(i,toggle),&n,NULL))return UIA_E_ELEMENTNOTAVAILABLE;*out=n.checked?ToggleState_On:ToggleState_Off;return S_OK;
+    Node n={0};if(!copy_node(OBJ(i,toggle),&n,NULL))return UIA_E_ELEMENTNOTAVAILABLE;*out=(enum ToggleState)n.checked;return S_OK;
 }
 static HRESULT STDMETHODCALLTYPE value_set(IValueProvider *i,LPCWSTR value){
     (void)value;Node n={0};if(!copy_node(OBJ(i,value),&n,NULL)||n.kind!=8||!n.has_value)return UIA_E_ELEMENTNOTAVAILABLE;
@@ -772,7 +773,7 @@ void access_commit(AccessibleState *s){
             struct Change *c=&changes[j];Provider *p=provider(s,c->id);if(!p)continue;
             VARIANT a,b;VariantInit(&a);VariantInit(&b);
             if(c->property==UIA_IsEnabledPropertyId){set_bool(&a,c->old_value);set_bool(&b,c->new_value);}
-            else{set_int(&a,c->old_value?ToggleState_On:ToggleState_Off);set_int(&b,c->new_value?ToggleState_On:ToggleState_Off);}
+            else{set_int(&a,c->old_value);set_int(&b,c->new_value);}
             UiaRaiseAutomationPropertyChangedEvent(&p->simple,c->property,a,b);drop(p);
         }
     }

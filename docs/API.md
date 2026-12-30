@@ -86,3 +86,7 @@ RichDocument exposes block-size/query methods, bounded document-level undo/redo 
 ## Version 0.18.0
 
 `TextEdit.segment_vertical(width,theme,preferred_x,down)` -> `SegmentVertical { kind, offset, preferred_x }`; `RichDocument.segment_enter(index,width,theme,preferred_x,down)` -> optional byte offset; `RichDocument.vertical_step(p,width,theme,preferred_x,down)` -> optional `DocumentVerticalStep`. `Rect.drag_scroll_delta(y)`, `DragScroll.new/begin/move/stop/block_at_end/delta/hit_y`, `DRAG_SCROLL_INTERVAL_MS` (40). `take_frame_tick()` consumes expiration of the window-local scheduled frame once; `pointer_captured()` checks visible left capture; `cancel_pointer_capture()` releases current capture. See [DOCUMENT.md](DOCUMENT.md).
+
+## Version 0.19.0
+
+`DocumentStyleSummary { bytes, all_flags, any_flags }`, `RichDocument.range_style_summary(sel)`, `format_range(sel,set_flags,clear_flags)`, `toggle_range_style(sel,flag)`, `undo_change()/redo_change()`, `DocumentHistoryResult { index, format_selection }`. Style-only history uses three packed bit planes (384 KiB maximum for 1 MiB selection), existing history budget and KUIDOC1 format. `TextEdit.format_any_flags()`, `Ui.toggle_state(id,bounds,text,state,enabled)`, constants `TOGGLE_OFF`, `TOGGLE_ON`, `TOGGLE_MIXED`; native UIA ToggleState is Off/On/Indeterminate. See [DOCUMENT.md](DOCUMENT.md).

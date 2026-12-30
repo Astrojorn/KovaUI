@@ -661,3 +661,15 @@ pub fn (e: mut TextEdit)->move_vertical(down: bool, extend: bool) bool {
 pub fn (e: TextEdit).vertical_scroll() f32 {
     return e.scroll_y
 }
+
+// Union of selected style bits (collapsed caret reports its typing style).
+pub fn (e: TextEdit).format_any_flags() u8 {
+    if !e.rich || e.anchor == e.cursor {
+        return e.format_flags()
+    }
+    var flags: u8 = 0
+    for i in e.selection_start()..<e.selection_end() {
+        flags = flags | e.style_at(i)
+    }
+    return flags
+}

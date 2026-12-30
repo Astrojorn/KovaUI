@@ -42,12 +42,9 @@ pub fn (ui: Ui).publish_accessibility() {
     for w in ui.items {
         if w.id != 0 && w.bounds.w > 0 && w.bounds.h > 0 {
             var enabled: i32 = 0
-            var checked: i32 = 0
+            let checked: i32 = w.checked
             if w.enabled {
                 enabled = 1
-            }
-            if w.checked {
-                checked = 1
             }
             c::kui_access_add(
                 w.id,

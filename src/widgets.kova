@@ -66,7 +66,8 @@ struct Widget {
     bounds: Rect,
     text: String,
     enabled: bool,
-    checked: bool,
+    checked: i32,
+    compact: bool,
     fraction: f32,
     value: String,
     expose_value: bool,
@@ -141,6 +142,10 @@ fn (ui: mut Ui)->add(
     ) {
         return false
     }
+    var state: i32 = 0
+    if checked {
+        state = 1
+    }
     ui.items->push(
         Widget{
             kind: kind,
@@ -148,7 +153,8 @@ fn (ui: mut Ui)->add(
             bounds: bounds,
             text: own text,
             enabled: enabled,
-            checked: checked,
+            checked: state,
+            compact: false,
             fraction: fraction,
             value: "",
             expose_value: false,
@@ -217,7 +223,8 @@ pub fn (ui: mut Ui)->field_value(
             bounds: bounds,
             text: own name,
             enabled: enabled,
-            checked: false,
+            checked: 0,
+            compact: false,
             fraction: 0,
             value: own value,
             expose_value: true,
@@ -254,7 +261,8 @@ pub fn (ui: mut Ui)->field_document(
             bounds: bounds,
             text: own name,
             enabled: enabled,
-            checked: false,
+            checked: 0,
+            compact: false,
             fraction: 0,
             value: editor.value(),
             expose_value: true,
@@ -293,7 +301,8 @@ pub fn (ui: mut Ui)->field_document_view(
             bounds: bounds,
             text: own name,
             enabled: enabled,
-            checked: false,
+            checked: 0,
+            compact: false,
             fraction: 0,
             value: editor.value(),
             expose_value: true,
@@ -483,13 +492,29 @@ fn (w: Widget).paint(t: Theme, focus: bool) {
         r.inset(t.padding).label(w.text, t.text_size, fg, true)
         return
     }
+    if w.kind == KIND_TOGGLE && w.compact {
+        if w.checked == TOGGLE_ON {
+            if focus {
+                r.fill(t.radius, t.text)
+            }
+            r.inset(3).fill(t.radius, t.accent)
+            fg = t.on_accent
+        } else if w.checked == TOGGLE_MIXED {
+            Rect.new(r.x + 5, r.y + r.h - 5, r.w - 10, 2).fill(1, t.accent)
+        }
+        r.inset(3).label(w.text, t.text_size - 1, fg, true)
+        return
+    }
     if w.kind == KIND_TOGGLE {
         let track = Rect.new(r.x + t.padding, r.y + (r.h - 20) / 2, 36, 20)
         track.fill(10, t.border)
         var knob_x: f32 = track.x + 2
-        if w.checked {
+        if w.checked == TOGGLE_ON {
             track.fill(10, t.accent)
             knob_x = track.x + 18
+        } else if w.checked == TOGGLE_MIXED {
+            track.fill(10, t.accent)
+            knob_x = track.x + 10
         }
         Rect.new(knob_x, track.y + 2, 16, 16).fill(8, t.surface)
         (
@@ -506,7 +531,7 @@ fn (w: Widget).paint(t: Theme, focus: bool) {
     if w.kind == KIND_CHECK {
         let mark = Rect.new(r.x + t.padding, r.y + (r.h - 20) / 2, 20, 20)
         mark.fill(5, t.border)
-        if w.checked {
+        if w.checked == TOGGLE_ON {
             mark.inset(2).fill(4, t.accent)
             mark.inset(3).label("✓", 13, t.on_accent, true)
         } else {
@@ -547,7 +572,8 @@ pub fn (ui: mut Ui)->field_document_slice(
             bounds: visible,
             text: own name,
             enabled: enabled,
-            checked: false,
+            checked: 0,
+            compact: false,
             fraction: 0,
             value: editor.value(),
             expose_value: true,
@@ -563,5 +589,28 @@ pub fn (ui: mut Ui)->field_document_slice(
             view_wrap: true,
         },
     )
+    return true
+}
+
+pub const TOGGLE_OFF: i32 = 0
+pub const TOGGLE_ON: i32 = 1
+pub const TOGGLE_MIXED: i32 = 2
+
+// Explicit three-state toggle; activation still routes one ordinary action.
+pub fn (ui: mut Ui)->toggle_state(
+    id: u32,
+    bounds: Rect,
+    text: own String,
+    state: i32,
+    enabled: bool,
+) bool {
+    if state < TOGGLE_OFF || state > TOGGLE_MIXED {
+        return false
+    }
+    if !ui->add(KIND_TOGGLE, id, bounds, own text, enabled, state == TOGGLE_ON, 0) {
+        return false
+    }
+    ui.items[ui.items.len() - 1].checked = state
+    ui.items[ui.items.len() - 1].compact = true
     return true
 }

@@ -62,3 +62,14 @@ test "progress bounded and themes distinct" {
     testing::expect(clamp_fraction(0.5) == 0.5)
     testing::expect(Theme.dark().background != Theme.light().background)
 }
+
+test "three state toggle validates state and preserves boolean control compatibility" {
+    var ui = Ui.new()
+    let bounds = Rect.new(0, 0, 100, 30)
+    testing::expect(ui->toggle_state(1, bounds, "Mixed", TOGGLE_MIXED, true))
+    testing::expect(ui.items[0].checked == TOGGLE_MIXED && ui.items[0].compact)
+    testing::expect(ui->event(click(10, 15)).id == 1)
+    testing::expect(!ui->toggle_state(2, bounds, "Invalid", 3, true))
+    testing::expect(ui->toggle(2, bounds, "Boolean", true, true))
+    testing::expect(ui.items[1].checked == TOGGLE_ON && !ui.items[1].compact)
+}

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.19.0 - Global rich formatting and compact history
+
+- Bold/italic/underline across whole or partial multi-block selections, atomic combined set/clear masks and cached mixed style aggregates.
+- Compact three-bit-plane style-only history: 384 KiB for an entire 1 MiB document, preserving directed selection on undo/redo.
+- Compact Off/On/Mixed toolbar, UIA Indeterminate state and format notifications, Select all and existing keyboard shortcuts.
+- Full-document format/persistence/undo evidence; unchanged text, block limits and KUIDOC1.
+
 ## 0.18.0 - Visual vertical movement and captured autoscroll
 
 - Global Up/Down across styled wrapped rows and block boundaries, sticky horizontal x and vertical selection extension.

@@ -13,6 +13,8 @@ pub const MAX_DOCUMENT_HISTORY_ENTRIES: usize = 64
 struct DocumentBlock {
     text: String,
     styles: String,
+    all_flags: u8,
+    any_flags: u8,
 }
 
 struct DocChange {
@@ -22,6 +24,7 @@ struct DocChange {
     after: DocumentBlock,
     old_blocks: List<DocumentBlock>,
     new_blocks: List<DocumentBlock>,
+    format: StyleChange,
 }
 
 pub struct RichDocument {
@@ -80,11 +83,16 @@ pub fn (d: mut RichDocument)->clear_history() {
 }
 
 fn DocumentBlock.empty() DocumentBlock {
-    return DocumentBlock{ text: "", styles: "" }
+    return DocumentBlock{ text: "", styles: "", all_flags: 0, any_flags: 0 }
 }
 
 fn (b: DocumentBlock).copy_block() DocumentBlock {
-    return DocumentBlock{ text: b.text.clone(), styles: b.styles.clone() }
+    return DocumentBlock{
+        text: b.text.clone(),
+        styles: b.styles.clone(),
+        all_flags: b.all_flags,
+        any_flags: b.any_flags,
+    }
 }
 
 fn (c: DocChange).cost() usize {
@@ -97,7 +105,7 @@ fn (c: DocChange).cost() usize {
     for b in c.new_blocks {
         cost += b.text.len() + b.styles.len()
     }
-    return cost
+    return cost + c.format.bit_map.len()
 }
 
 fn (d: mut RichDocument)->record(change: own DocChange) {
@@ -137,6 +145,7 @@ fn (d: mut RichDocument)->remember_append(block: own DocumentBlock) bool {
             after: d.blocks[index].copy_block(),
             old_blocks: List<DocumentBlock>.new(),
             new_blocks: List<DocumentBlock>.new(),
+            format: StyleChange.empty(),
         },
     )
     return true
@@ -178,16 +187,14 @@ pub fn (d: mut RichDocument)->append_text(text: String) bool {
     ) {
         return false
     }
-    return d->remember_append(
-        DocumentBlock{ text: text.clone(), styles: repeat_style(text.len(), 0) },
-    )
+    return d->remember_append(DocumentBlock.make(text.clone(), repeat_style(text.len(), 0)))
 }
 
 pub fn (d: mut RichDocument)->append_editor(editor: TextEdit) bool {
     if !editor.rich_enabled() || editor.has_composition() {
         return false
     }
-    return d->remember_append(DocumentBlock{ text: editor.value(), styles: editor.styles.clone() })
+    return d->remember_append(DocumentBlock.make(editor.value(), editor.styles.clone()))
 }
 
 pub fn (d: mut RichDocument)->replace_editor(index: usize, editor: TextEdit) bool {
@@ -203,8 +210,7 @@ pub fn (d: mut RichDocument)->replace_editor(index: usize, editor: TextEdit) boo
         return true
     }
     let before: DocumentBlock = d.blocks[index].copy_block()
-    d.blocks[index].text = editor.text.clone()
-    d.blocks[index].styles = editor.styles.clone()
+    d.blocks[index] = DocumentBlock.make(editor.text.clone(), editor.styles.clone())
     d.bytes = d.bytes - old + n
     d->record(
         DocChange{
@@ -214,6 +220,7 @@ pub fn (d: mut RichDocument)->replace_editor(index: usize, editor: TextEdit) boo
             after: d.blocks[index].copy_block(),
             old_blocks: List<DocumentBlock>.new(),
             new_blocks: List<DocumentBlock>.new(),
+            format: StyleChange.empty(),
         },
     )
     return true
@@ -233,12 +240,16 @@ pub fn (d: mut RichDocument)->remove_last() bool {
             after: DocumentBlock.empty(),
             old_blocks: List<DocumentBlock>.new(),
             new_blocks: List<DocumentBlock>.new(),
+            format: StyleChange.empty(),
         },
     )
     return true
 }
 
 fn (d: mut RichDocument)->apply(change: DocChange, forward: bool) bool {
+    if change.kind == 5 {
+        return d->apply_format(change.format, forward)
+    }
     if change.kind == 4 {
         if forward {
             return d->splice(change.index, change.old_blocks.len(), change.new_blocks)
@@ -282,7 +293,7 @@ fn (d: mut RichDocument)->apply(change: DocChange, forward: bool) bool {
     return true
 }
 
-pub fn (d: mut RichDocument)->undo_block() ?usize {
+pub fn (d: mut RichDocument)->undo_change() ?DocumentHistoryResult {
     let change: ?DocChange = d.undo->pop()
     if change == null {
         return null
@@ -298,11 +309,15 @@ pub fn (d: mut RichDocument)->undo_block() ?usize {
             index = d.blocks.len() - 1
         }
     }
+    var selection: ?DocumentSelection = null
+    if change.kind == 5 {
+        selection = change.format.selection
+    }
     d.redo->push(own change)
-    return index
+    return DocumentHistoryResult{ index: index, format_selection: selection }
 }
 
-pub fn (d: mut RichDocument)->redo_block() ?usize {
+pub fn (d: mut RichDocument)->redo_change() ?DocumentHistoryResult {
     let change: ?DocChange = d.redo->pop()
     if change == null {
         return null
@@ -318,8 +333,28 @@ pub fn (d: mut RichDocument)->redo_block() ?usize {
             index = d.blocks.len() - 1
         }
     }
+    var selection: ?DocumentSelection = null
+    if change.kind == 5 {
+        selection = change.format.selection
+    }
     d.undo->push(own change)
-    return index
+    return DocumentHistoryResult{ index: index, format_selection: selection }
+}
+
+pub fn (d: mut RichDocument)->undo_block() ?usize {
+    let result: ?DocumentHistoryResult = d->undo_change()
+    if result == null {
+        return null
+    }
+    return result.index
+}
+
+pub fn (d: mut RichDocument)->redo_block() ?usize {
+    let result: ?DocumentHistoryResult = d->redo_change()
+    if result == null {
+        return null
+    }
+    return result.index
 }
 
 // Serialize one bounded block, reused by the buffered codec and streaming save.
@@ -477,7 +512,7 @@ fn (r: mut DocumentReader)->block() ?DocumentBlock {
     if styles.len() != n || normalized_styles(text, styles) != styles {
         return null
     }
-    return DocumentBlock{ text: own text, styles: own styles }
+    return DocumentBlock.make(own text, own styles)
 }
 
 pub fn RichDocument.decode(data: String) ?RichDocument {
@@ -565,7 +600,10 @@ pub fn (d: RichDocument).valid_position(p: DocumentPosition) bool {
         return false
     }
     let text: String = d.blocks[p.block].text
-    return p.offset <= text.len() && floor_boundary(text, p.offset) == p.offset
+    if p.offset == 0 || p.offset == text.len() {
+        return true
+    }
+    return p.offset < text.len() && floor_boundary(text, p.offset) == p.offset
 }
 
 // A structural block boundary is one logical separator (LF in plain extraction).
@@ -660,10 +698,8 @@ fn (d: mut RichDocument)->edit_range(
     var result = DocumentPosition{ block: a.block, offset: prefix.len() }
     var after = List<DocumentBlock>.new()
     if split {
-        after->push(DocumentBlock{ text: prefix.clone(), styles: normalized_styles(prefix, style) })
-        after->push(
-            DocumentBlock{ text: suffix.clone(), styles: normalized_styles(suffix, suffix_style) },
-        )
+        after->push(DocumentBlock.make(prefix.clone(), normalized_styles(prefix, style)))
+        after->push(DocumentBlock.make(suffix.clone(), normalized_styles(suffix, suffix_style)))
         result = DocumentPosition{ block: a.block + 1, offset: 0 }
     } else {
         if prefix.len() + suffix.len() > MAX_EDIT_BYTES {
@@ -672,7 +708,7 @@ fn (d: mut RichDocument)->edit_range(
         prefix->append(suffix)
         style->append(suffix_style)
         result.offset = ceil_boundary(prefix, result.offset)
-        after->push(DocumentBlock{ text: prefix.clone(), styles: normalized_styles(prefix, style) })
+        after->push(DocumentBlock.make(prefix.clone(), normalized_styles(prefix, style)))
     }
     let count: usize = b.block - a.block + 1
     var before = List<DocumentBlock>.new()
@@ -709,6 +745,7 @@ fn (d: mut RichDocument)->edit_range(
             after: DocumentBlock.empty(),
             old_blocks: own before,
             new_blocks: own after,
+            format: StyleChange.empty(),
         },
     )
     return result
@@ -752,4 +789,263 @@ fn (d: mut RichDocument)->splice(index: usize, remove: usize, insert: List<Docum
     }
     d.bytes = bytes
     return true
+}
+
+pub struct DocumentStyleSummary {
+    pub bytes: usize,
+    pub all_flags: u8,
+    pub any_flags: u8,
+}
+
+fn style_summary_of(styles: String) DocumentStyleSummary {
+    if styles.len() == 0 {
+        return DocumentStyleSummary{ bytes: 0, all_flags: 0, any_flags: 0 }
+    }
+    var all: u8 = 7
+    var any: u8 = 0
+    for c in styles.bytes() {
+        let flag: u8 = c - 48
+        all = all & flag
+        any = any | flag
+    }
+    return DocumentStyleSummary{ bytes: styles.len(), all_flags: all, any_flags: any }
+}
+
+fn DocumentBlock.make(text: own String, styles: own String) DocumentBlock {
+    let bits: DocumentStyleSummary = style_summary_of(styles)
+    return DocumentBlock{
+        text: own text,
+        styles: own styles,
+        all_flags: bits.all_flags,
+        any_flags: bits.any_flags,
+    }
+}
+
+struct StyleChange {
+    selection: DocumentSelection,
+    count: usize,
+    set_flags: u8,
+    clear_flags: u8,
+    bit_map: List<u8>,
+}
+
+fn StyleChange.empty() StyleChange {
+    let p = DocumentPosition{ block: 0, offset: 0 }
+    return StyleChange{
+        selection: DocumentSelection{ anchor: p, caret: p },
+        count: 0,
+        set_flags: 0,
+        clear_flags: 0,
+        bit_map: List<u8>.new(),
+    }
+}
+
+pub struct DocumentHistoryResult {
+    pub index: usize,
+    pub format_selection: ?DocumentSelection,
+}
+
+// The full-block union/intersection is cached; only partial edge blocks scan their selected bytes.
+// Structural separators have no style bytes.
+pub fn (d: RichDocument).range_style_summary(sel: DocumentSelection) ?DocumentStyleSummary {
+    let a: DocumentPosition = sel.start()
+    let b: DocumentPosition = sel.end()
+    if !d.valid_position(a) || !d.valid_position(b) {
+        return null
+    }
+    var bytes: usize = 0
+    var all: u8 = 7
+    var any: u8 = 0
+    for i in a.block..<(b.block + 1) {
+        let block: DocumentBlock = d.blocks[i]
+        var start: usize = 0
+        var end: usize = block.styles.len()
+        if i == a.block {
+            start = a.offset
+        }
+        if i == b.block {
+            end = b.offset
+        }
+        if start == end {
+            continue
+        }
+        var bits = DocumentStyleSummary{
+            bytes: end - start,
+            all_flags: block.all_flags,
+            any_flags: block.any_flags,
+        }
+        if start != 0 || end != block.styles.len() {
+            bits = style_summary_of(block.styles[start..<end])
+        }
+        bytes += bits.bytes
+        all = all & bits.all_flags
+        any = any | bits.any_flags
+    }
+    if bytes == 0 {
+        all = 0
+    }
+    return DocumentStyleSummary{ bytes: bytes, all_flags: all, any_flags: any }
+}
+
+// 3 bit planes, one bit per selected UTF-8 byte. Even a full 1 MiB mixed document requires at most
+// 393216 bytes of undo payload. The original text is never duplicated for a format-only
+// transaction.
+fn (d: RichDocument).pack_format(sel: DocumentSelection, count: usize) List<u8> {
+    let plane: usize = (count + 7) / 8
+    var bit_map = List<u8>.new()
+    bit_map->reserve(plane * 3)
+    for _ in 0..<(plane * 3) {
+        bit_map->push(0)
+    }
+    let a: DocumentPosition = sel.start()
+    let b: DocumentPosition = sel.end()
+    var pos: usize = 0
+    for i in a.block..<(b.block + 1) {
+        let block: DocumentBlock = d.blocks[i]
+        var start: usize = 0
+        var end: usize = block.styles.len()
+        if i == a.block {
+            start = a.offset
+        }
+        if i == b.block {
+            end = b.offset
+        }
+        for j in start..<end {
+            let flag: u8 = block.styles.bytes()[j] - 48
+            let byte: usize = pos / 8
+            let mask: u8 = u8(1) << u8(pos % 8)
+            for bit in 0..<3 {
+                if (flag & (u8(1) << u8(bit))) != 0 {
+                    let index: usize = byte + usize(bit) * plane
+                    bit_map[index] = bit_map[index] | mask
+                }
+            }
+            pos += 1
+        }
+    }
+    return bit_map
+}
+
+fn (change: StyleChange).original_flag(pos: usize) u8 {
+    let plane: usize = (change.count + 7) / 8
+    let byte: usize = pos / 8
+    let mask: u8 = u8(1) << u8(pos % 8)
+    var result: u8 = 0
+    for bit in 0..<3 {
+        if (change.bit_map[byte + usize(bit) * plane] & mask) != 0 {
+            result = result | (u8(1) << u8(bit))
+        }
+    }
+    return result
+}
+
+fn (d: mut RichDocument)->apply_format(change: StyleChange, forward: bool) bool {
+    let summary: ?DocumentStyleSummary = d.range_style_summary(change.selection)
+    if (
+        summary == null
+        || summary.bytes != change.count
+        || change.bit_map.len() != ((change.count + 7) / 8) * 3
+        || change.set_flags > 7
+        || change.clear_flags > 7
+        || (change.set_flags & change.clear_flags) != 0
+    ) {
+        return false
+    }
+    let a: DocumentPosition = change.selection.start()
+    let b: DocumentPosition = change.selection.end()
+    var pos: usize = 0
+    for i in a.block..<(b.block + 1) {
+        let old: String = d.blocks[i].styles
+        var start: usize = 0
+        var end: usize = old.len()
+        if i == a.block {
+            start = a.offset
+        }
+        if i == b.block {
+            end = b.offset
+        }
+        if start == end {
+            continue
+        }
+        var fresh: String = old[..<start].clone()
+        for j in start..<end {
+            var flag: u8 = old.bytes()[j] - 48
+            if forward {
+                flag = (flag | change.set_flags) & (7 ^ change.clear_flags)
+            } else {
+                flag = change.original_flag(pos)
+            }
+            utf8::push(mut fresh, u32(48 + flag))
+            pos += 1
+        }
+        fresh->append(old[end..])
+        let bits: DocumentStyleSummary = style_summary_of(fresh)
+        d.blocks[i].styles = own fresh
+        d.blocks[i].all_flags = bits.all_flags
+        d.blocks[i].any_flags = bits.any_flags
+    }
+    return true
+}
+
+// Disjoint set and clear masks support one or several attributes in one atomic reversible
+// operation. Empty or already matching ranges are no-ops.
+pub fn (d: mut RichDocument)->format_range(
+    sel: DocumentSelection,
+    set_flags: u8,
+    clear_flags: u8,
+) bool {
+    if set_flags > 7 || clear_flags > 7 || (set_flags & clear_flags) != 0 {
+        return false
+    }
+    let summary: ?DocumentStyleSummary = d.range_style_summary(sel)
+    if summary == null {
+        return false
+    }
+    if (
+        summary.bytes == 0
+        || ((summary.all_flags & set_flags) == set_flags && (summary.any_flags & clear_flags) == 0)
+    ) {
+        return true
+    }
+    let payload: usize = ((summary.bytes + 7) / 8) * 3
+    if payload > MAX_DOCUMENT_HISTORY_BYTES {
+        return false
+    }
+    let change = StyleChange{
+        selection: sel,
+        count: summary.bytes,
+        set_flags: set_flags,
+        clear_flags: clear_flags,
+        bit_map: d.pack_format(sel, summary.bytes),
+    }
+    if !d->apply_format(change, true) {
+        return false
+    }
+    d->record(
+        DocChange{
+            kind: 5,
+            index: sel.start().block,
+            before: DocumentBlock.empty(),
+            after: DocumentBlock.empty(),
+            old_blocks: List<DocumentBlock>.new(),
+            new_blocks: List<DocumentBlock>.new(),
+            format: own change,
+        },
+    )
+    return true
+}
+
+// Mixed/partly selected styles become uniformly on; uniformly on toggles off.
+pub fn (d: mut RichDocument)->toggle_range_style(sel: DocumentSelection, flag: u8) bool {
+    if flag != STYLE_BOLD && flag != STYLE_ITALIC && flag != STYLE_UNDERLINE {
+        return false
+    }
+    let summary: ?DocumentStyleSummary = d.range_style_summary(sel)
+    if summary == null {
+        return false
+    }
+    if (summary.all_flags & flag) != 0 {
+        return d->format_range(sel, 0, flag)
+    }
+    return d->format_range(sel, flag, 0)
 }

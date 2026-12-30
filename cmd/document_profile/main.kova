@@ -41,6 +41,9 @@ fn buffered_save(doc: kovaui::RichDocument, path: String, io: std::Io) !std::IoE
 }
 
 fn main(args: []String, io: std::Io) u8!std::IoError {
+    if args.len() > 1 && args[1] == "--format" {
+        return try format_profile(io)
+    }
     var reference: kovaui::RichDocument = make_doc()
     var local: kovaui::RichDocument = make_doc()
     if local.byte_count() != kovaui::MAX_DOCUMENT_BYTES {
@@ -112,6 +115,61 @@ fn main(args: []String, io: std::Io) u8!std::IoError {
     )
     try stdout::print(
         "${local.byte_count()},${local.block_count()},${EDITS},${reference_us},${local_us},${snapshot_bytes},${hist},${entries},${stats.encoded_bytes},${stats.max_chunk_bytes},${buffered_us},${streaming_us},${loaded_ok}\n",
+        io,
+    )
+    return 0
+}
+
+fn format_profile(io: std::Io) u8!std::IoError {
+    var doc: kovaui::RichDocument = make_doc()
+    let original: String = doc.encode()
+    let all = kovaui::DocumentSelection{
+        anchor: kovaui::DocumentPosition{ block: 0, offset: 0 },
+        caret: kovaui::DocumentPosition{ block: 255, offset: 4096 },
+    }
+    let t: std::Instant = time::monotonic(io)
+    if !doc->format_range(all, 7, 0) {
+        return 20
+    }
+    let apply_us: i64 = (time::monotonic(io) - t) / 1us
+    let payload: usize = doc.history_bytes()
+    let styled: String = doc.encode()
+    let s: std::Instant = time::monotonic(io)
+    var sum: usize = 0
+    for _ in 0..<1000 {
+        let bits: ?kovaui::DocumentStyleSummary = doc.range_style_summary(all)
+        if bits == null || bits.all_flags != 7 || bits.any_flags != 7 {
+            return 21
+        }
+        sum += bits.bytes
+    }
+    let summary_us: i64 = (time::monotonic(io) - s) / 1us
+    let u: std::Instant = time::monotonic(io)
+    if doc->undo_change() == null {
+        return 22
+    }
+    let undo_us: i64 = (time::monotonic(io) - u) / 1us
+    if doc.encode() != original {
+        return 23
+    }
+    let r: std::Instant = time::monotonic(io)
+    if doc->redo_change() == null {
+        return 24
+    }
+    let redo_us: i64 = (time::monotonic(io) - r) / 1us
+    if doc.encode() != styled || payload != 393216 || sum != 1000 * kovaui::MAX_DOCUMENT_BYTES {
+        return 25
+    }
+    let restored: ?kovaui::RichDocument = kovaui::RichDocument.decode(styled)
+    if restored == null || restored.encode() != styled {
+        return 26
+    }
+    try stdout::print(
+        "document_bytes,blocks,format_apply_us,undo_us,redo_us,summary_queries,summary_total_us,history_payload_bytes,reference_full_text_style_snapshot_payload_bytes,roundtrip\n",
+        io,
+    )
+    try stdout::print(
+        "${doc.byte_count()},${doc.block_count()},${apply_us},${undo_us},${redo_us},1000,${summary_us},${payload},${doc.byte_count()*4},1\n",
         io,
     )
     return 0

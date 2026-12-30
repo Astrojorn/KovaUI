@@ -120,16 +120,38 @@ fn (a: mut App)->history(redo: bool) {
         a.message = "document-limit"
         return
     }
-    var index: ?usize = null
+    var result: ?kovaui::DocumentHistoryResult = null
     if redo {
-        index = a.doc->redo_block()
+        result = a.doc->redo_change()
     } else {
-        index = a.doc->undo_block()
+        result = a.doc->undo_change()
     }
-    if index == null {
+    if result == null {
         a.message = "history-empty"
         return
     }
+    let selected: ?kovaui::DocumentSelection = result.format_selection
+    if selected != null {
+        let next: ?kovaui::TextEdit = a.doc.block_editor(selected.caret.block)
+        if next == null {
+            a.message = "history-error"
+            return
+        }
+        a.index = selected.caret.block
+        a.editor = own next
+        a->invalidate_format(selected)
+        a->ensure_nav()
+        a->apply_projection(selected.anchor, selected.caret)
+        a.dirty = true
+        a.load_armed = false
+        a.save_armed->clear()
+        a.message = "undo-format"
+        if redo {
+            a.message = "redo-format"
+        }
+        return
+    }
+    let index: usize = result.index
     if a.doc.block_count() == 0 {
         a.doc->append_text("")
         a.doc->clear_history()
@@ -309,14 +331,15 @@ fn compose(
 ) List<kovaui::Rect> {
     ui->clear()
     let rows: List<kovaui::Rect> = document_rows(area)
-    ui->label(rows[0], "KovaUI 0.18 / Continuous rich document")
+    ui->label(rows[0], "KovaUI 0.19 / Continuous rich document")
     ui->label(
         rows[1],
         "Block ${a.index+1}/${a.doc.block_count()}  |  ${a.message}  |  Save/Load: .kuidoc path below",
     )
     let nav: List<kovaui::Rect> = rows[2].row(
         6,
-        [7]kovaui::Slot([
+        [8]kovaui::Slot([
+            kovaui::Slot.flex(1),
             kovaui::Slot.flex(1),
             kovaui::Slot.flex(1),
             kovaui::Slot.flex(1),
@@ -333,6 +356,7 @@ fn compose(
     ui->button(6, nav[4], "Load", true)
     ui->button(11, nav[5], "Undo doc", a.doc.can_undo() || !a.doc.matches_editor(a.index, a.editor))
     ui->button(12, nav[6], "Redo doc", a.doc.can_redo() && a.doc.matches_editor(a.index, a.editor))
+    ui->button(20, nav[7], "Select all", a.doc.block_count() > 0)
     let formats: List<kovaui::Rect> = rows[3].row(
         8,
         [8]kovaui::Slot([
@@ -346,10 +370,23 @@ fn compose(
             kovaui::Slot.flex(1),
         ]),
     )
-    let flags: u8 = a.editor.format_flags()
-    ui->toggle(8, formats[0], "Bold", (flags & kovaui::STYLE_BOLD) != 0, !a.cross)
-    ui->toggle(9, formats[1], "Italic", (flags & kovaui::STYLE_ITALIC) != 0, !a.cross)
-    ui->toggle(10, formats[2], "Underline", (flags & kovaui::STYLE_UNDERLINE) != 0, !a.cross)
+    let flags: kovaui::DocumentStyleSummary = a.style_summary()
+    let enabled: bool = (!a.cross || flags.bytes > 0) && !a.editor.has_composition()
+    ui->toggle_state(8, formats[0], "Bold", style_toggle_state(flags, kovaui::STYLE_BOLD), enabled)
+    ui->toggle_state(
+        9,
+        formats[1],
+        "Italic",
+        style_toggle_state(flags, kovaui::STYLE_ITALIC),
+        enabled,
+    )
+    ui->toggle_state(
+        10,
+        formats[2],
+        "Underline",
+        style_toggle_state(flags, kovaui::STYLE_UNDERLINE),
+        enabled,
+    )
     ui->button(15, formats[3], "Extend left", true)
     ui->button(16, formats[4], "Extend right", true)
     ui->button(17, formats[5], "Split block", true)
@@ -440,8 +477,9 @@ fn (a: App).report() {
     if kovaui::frame_scheduled() {
         armed = 1
     }
+    let flags: kovaui::DocumentStyleSummary = a.style_summary()
     kovaui::set_title(
-        "KovaUI / Document - block ${a.index+1}/${a.doc.block_count()}, total ${total}, active ${a.editor.value().len()}, caret ${a.editor.caret()}, format ${a.editor.format_flags()}, id ${a.id()}, visible ${visible.first}:${visible.end}, history ${a.doc.history_count()}/${a.doc.history_bytes()}, select ${a.selection().start().block+1}:${a.selection().start().offset}-${a.selection().end().block+1}:${a.selection().end().offset}, viewport ${first}:${end}/${a.doc.block_count()}, offset ${i32(a.view.offset())}, measured ${a.measured}, cached ${a.view.cached_count()}, drag ${dragging}/${armed}/${a.drag_ticks}, ${a.message}",
+        "KovaUI / Document - block ${a.index+1}/${a.doc.block_count()}, total ${total}, active ${a.editor.value().len()}, caret ${a.editor.caret()}, format ${flags.all_flags}, mixed ${flags.any_flags & (7 ^ flags.all_flags)}, id ${a.id()}, visible ${visible.first}:${visible.end}, history ${a.doc.history_count()}/${a.doc.history_bytes()}, select ${a.selection().start().block+1}:${a.selection().start().offset}-${a.selection().end().block+1}:${a.selection().end().offset}, viewport ${first}:${end}/${a.doc.block_count()}, offset ${i32(a.view.offset())}, measured ${a.measured}, cached ${a.view.cached_count()}, drag ${dragging}/${armed}/${a.drag_ticks}, ${a.message}",
     )
 }
 
@@ -713,17 +751,17 @@ fn main(args: []String, io: std::Io) u8!std::IoError {
             if action.id == 17 {
                 a->edit_selection(a.selection(), "", true)
             }
-            if action.id == 8 && !a.cross {
-                a.editor->toggle_style(kovaui::STYLE_BOLD)
-                a->note()
+            if action.id == 8 {
+                a->format_selection(kovaui::STYLE_BOLD)
             }
-            if action.id == 9 && !a.cross {
-                a.editor->toggle_style(kovaui::STYLE_ITALIC)
-                a->note()
+            if action.id == 9 {
+                a->format_selection(kovaui::STYLE_ITALIC)
             }
-            if action.id == 10 && !a.cross {
-                a.editor->toggle_style(kovaui::STYLE_UNDERLINE)
-                a->note()
+            if action.id == 10 {
+                a->format_selection(kovaui::STYLE_UNDERLINE)
+            }
+            if action.id == 20 {
+                a->select_all_doc()
             }
             if action.redraw {
                 kovaui::invalidate()
@@ -927,7 +965,10 @@ fn (a: mut App)->range_input(ev: kovaui::Event, theme: kovaui::Theme) bool {
         if ctrl && ev.value == kovaui::KEY_ENTER {
             return a->edit_selection(sel, "", true)
         }
-        if ctrl && (ev.value == 65 || ev.value == 36 || ev.value == 35) {
+        if ctrl && ev.value == 65 {
+            return a->select_all_doc()
+        }
+        if ctrl && (ev.value == 36 || ev.value == 35) {
             if !a->commit() {
                 a.message = "document-limit"
                 return true
@@ -938,13 +979,11 @@ fn (a: mut App)->range_input(ev: kovaui::Event, theme: kovaui::Theme) bool {
                 offset: a.doc.block_bytes(a.doc.block_count() - 1),
             }
             var target: kovaui::DocumentPosition = first
-            if ev.value == 35 || ev.value == 65 {
+            if ev.value == 35 {
                 target = last
             }
             var anchor: kovaui::DocumentPosition = target
-            if ev.value == 65 {
-                anchor = first
-            } else if shift {
+            if shift {
                 anchor = sel.anchor
             }
             return a->project(anchor, target)
@@ -999,6 +1038,15 @@ fn (a: mut App)->range_input(ev: kovaui::Event, theme: kovaui::Theme) bool {
             }
         }
         if a.cross {
+            if ctrl && ev.value == 66 {
+                return a->format_selection(kovaui::STYLE_BOLD)
+            }
+            if ctrl && ev.value == 73 {
+                return a->format_selection(kovaui::STYLE_ITALIC)
+            }
+            if ctrl && ev.value == 85 {
+                return a->format_selection(kovaui::STYLE_UNDERLINE)
+            }
             if ctrl && ev.value == 67 {
                 if !a.doc.copy_range(sel) {
                     a.message = "clipboard-limit"
@@ -1382,4 +1430,90 @@ fn (a: mut App)->drag_tick(area: kovaui::Rect, theme: kovaui::Theme) {
         }
         a.view_follow = false
     }
+}
+
+fn (a: App).style_summary() kovaui::DocumentStyleSummary {
+    if a.cross {
+        let flags: ?kovaui::DocumentStyleSummary = a.doc.range_style_summary(a.selection())
+        if flags != null {
+            return flags
+        }
+        return kovaui::DocumentStyleSummary{ bytes: 0, all_flags: 0, any_flags: 0 }
+    }
+    return kovaui::DocumentStyleSummary{
+        bytes: a.editor.selection_end() - a.editor.selection_start(),
+        all_flags: a.editor.format_flags(),
+        any_flags: a.editor.format_any_flags(),
+    }
+}
+
+fn (a: mut App)->invalidate_format(sel: kovaui::DocumentSelection) {
+    for i in sel.start().block..<(sel.end().block + 1) {
+        a.view->forget(i)
+    }
+    a.view_follow = true
+}
+
+fn (a: mut App)->format_selection(flag: u8) bool {
+    a.vertical_x = -1
+    if a.editor.has_composition() {
+        return false
+    }
+    if !a.cross {
+        if a.editor->toggle_style(flag) {
+            a->note()
+            return true
+        }
+        return false
+    }
+    if !a->commit() {
+        a.message = "document-limit"
+        return true
+    }
+    let sel: kovaui::DocumentSelection = a.selection()
+    let summary: ?kovaui::DocumentStyleSummary = a.doc.range_style_summary(sel)
+    if summary == null || summary.bytes == 0 {
+        a.message = "no-selected-text"
+        return true
+    }
+    if !a.doc->toggle_range_style(sel, flag) {
+        a.message = "format-limit"
+        return true
+    }
+    let next: ?kovaui::TextEdit = a.doc.block_editor(a.index)
+    if next == null {
+        a.message = "format-error"
+        return true
+    }
+    a.editor = own next
+    a->invalidate_format(sel)
+    a->apply_projection(sel.anchor, sel.caret)
+    a.dirty = true
+    a.load_armed = false
+    a.save_armed->clear()
+    a.message = "range-formatted"
+    return true
+}
+
+fn (a: mut App)->select_all_doc() bool {
+    if !a->commit() || a.doc.block_count() == 0 {
+        a.message = "document-limit"
+        return true
+    }
+    let first = kovaui::DocumentPosition{ block: 0, offset: 0 }
+    let last = kovaui::DocumentPosition{
+        block: a.doc.block_count() - 1,
+        offset: a.doc.block_bytes(a.doc.block_count() - 1),
+    }
+    return a->project(first, last)
+}
+
+fn style_toggle_state(summary: kovaui::DocumentStyleSummary, flag: u8) i32 {
+    if (summary.all_flags & flag) != 0 {
+        return kovaui::TOGGLE_ON
+    }
+    if (summary.any_flags & flag) != 0 {
+        return kovaui::TOGGLE_MIXED
+    }
+    return kovaui::TOGGLE_OFF
 }
