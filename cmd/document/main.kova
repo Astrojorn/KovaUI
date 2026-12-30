@@ -31,9 +31,10 @@ struct App {
     drag_scroll: kovaui::DragScroll,
     drag_ticks: u32,
     vertical_x: f32,
+    clipboard: kovaui::DocumentClipboard,
 }
 
-fn App.new(path: String) App {
+fn App.new(path: String, local_clipboard: bool) App {
     var d = kovaui::RichDocument.new()
     d->append_text("")
     d->clear_history()
@@ -65,6 +66,7 @@ fn App.new(path: String) App {
         drag_scroll: kovaui::DragScroll.new(),
         drag_ticks: 0,
         vertical_x: -1,
+        clipboard: kovaui::DocumentClipboard.new(local_clipboard),
     }
 }
 
@@ -331,14 +333,17 @@ fn compose(
 ) List<kovaui::Rect> {
     ui->clear()
     let rows: List<kovaui::Rect> = document_rows(area)
-    ui->label(rows[0], "KovaUI 0.19 / Continuous rich document")
+    ui->label(rows[0], "KovaUI 0.20 / Continuous rich document")
     ui->label(
         rows[1],
         "Block ${a.index+1}/${a.doc.block_count()}  |  ${a.message}  |  Save/Load: .kuidoc path below",
     )
     let nav: List<kovaui::Rect> = rows[2].row(
-        6,
-        [8]kovaui::Slot([
+        4,
+        [11]kovaui::Slot([
+            kovaui::Slot.flex(1),
+            kovaui::Slot.flex(1),
+            kovaui::Slot.flex(1),
             kovaui::Slot.flex(1),
             kovaui::Slot.flex(1),
             kovaui::Slot.flex(1),
@@ -349,14 +354,29 @@ fn compose(
             kovaui::Slot.flex(1),
         ]),
     )
-    ui->button(2, nav[0], "Previous block", a.index > 0)
-    ui->button(3, nav[1], "Next block", a.index + 1 < a.doc.block_count())
-    ui->button(4, nav[2], "Add block", a.doc.block_count() < kovaui::MAX_DOCUMENT_BLOCKS)
-    ui->button(5, nav[3], "Save", true)
-    ui->button(6, nav[4], "Load", true)
-    ui->button(11, nav[5], "Undo doc", a.doc.can_undo() || !a.doc.matches_editor(a.index, a.editor))
-    ui->button(12, nav[6], "Redo doc", a.doc.can_redo() && a.doc.matches_editor(a.index, a.editor))
-    ui->button(20, nav[7], "Select all", a.doc.block_count() > 0)
+    ui->compact_button(2, nav[0], "Prev", a.index > 0)
+    ui->compact_button(3, nav[1], "Next", a.index + 1 < a.doc.block_count())
+    ui->compact_button(4, nav[2], "Add block", a.doc.block_count() < kovaui::MAX_DOCUMENT_BLOCKS)
+    ui->compact_button(5, nav[3], "Save", true)
+    ui->compact_button(6, nav[4], "Load", true)
+    ui->compact_button(
+        11,
+        nav[5],
+        "Undo doc",
+        a.doc.can_undo() || !a.doc.matches_editor(a.index, a.editor),
+    )
+    ui->compact_button(
+        12,
+        nav[6],
+        "Redo doc",
+        a.doc.can_redo() && a.doc.matches_editor(a.index, a.editor),
+    )
+    ui->compact_button(20, nav[7], "Select all", a.doc.block_count() > 0)
+    let selection: kovaui::DocumentSelection = a.selection()
+    let selected: bool = selection.start().before(selection.end()) && !a.editor.has_composition()
+    ui->compact_button(21, nav[8], "Copy", selected)
+    ui->compact_button(22, nav[9], "Cut", selected)
+    ui->compact_button(23, nav[10], "Paste", !a.editor.has_composition())
     let formats: List<kovaui::Rect> = rows[3].row(
         8,
         [8]kovaui::Slot([
@@ -478,17 +498,31 @@ fn (a: App).report() {
         armed = 1
     }
     let flags: kovaui::DocumentStyleSummary = a.style_summary()
+    var clip_mode = "windows"
+    if a.clipboard.is_local() {
+        clip_mode = "local"
+    }
     kovaui::set_title(
-        "KovaUI / Document - block ${a.index+1}/${a.doc.block_count()}, total ${total}, active ${a.editor.value().len()}, caret ${a.editor.caret()}, format ${flags.all_flags}, mixed ${flags.any_flags & (7 ^ flags.all_flags)}, id ${a.id()}, visible ${visible.first}:${visible.end}, history ${a.doc.history_count()}/${a.doc.history_bytes()}, select ${a.selection().start().block+1}:${a.selection().start().offset}-${a.selection().end().block+1}:${a.selection().end().offset}, viewport ${first}:${end}/${a.doc.block_count()}, offset ${i32(a.view.offset())}, measured ${a.measured}, cached ${a.view.cached_count()}, drag ${dragging}/${armed}/${a.drag_ticks}, ${a.message}",
+        "KovaUI / Document - block ${a.index+1}/${a.doc.block_count()}, total ${total}, active ${a.editor.value().len()}, caret ${a.editor.caret()}, format ${flags.all_flags}, mixed ${flags.any_flags & (7 ^ flags.all_flags)}, id ${a.id()}, visible ${visible.first}:${visible.end}, history ${a.doc.history_count()}/${a.doc.history_bytes()}, select ${a.selection().start().block+1}:${a.selection().start().offset}-${a.selection().end().block+1}:${a.selection().end().offset}, viewport ${first}:${end}/${a.doc.block_count()}, offset ${i32(a.view.offset())}, measured ${a.measured}, cached ${a.view.cached_count()}, drag ${dragging}/${armed}/${a.drag_ticks}, clipboard ${clip_mode}, ${a.message}",
     )
 }
 
 fn main(args: []String, io: std::Io) u8!std::IoError {
     var path = ""
-    if args.len() > 2 && args[1] == "--file" {
-        path = args[2].clone()
+    var local_clipboard: bool = false
+    var arg: usize = 1
+    for arg < args.len() {
+        if args[arg] == "--file" && arg + 1 < args.len() {
+            path = args[arg + 1].clone()
+            arg += 2
+        } else {
+            if args[arg] == "--clipboard-local" {
+                local_clipboard = true
+            }
+            arg += 1
+        }
     }
-    var a = App.new(path)
+    var a = App.new(path, local_clipboard)
     if path.len() > 0 {
         let existing: ?fs::Stat!std::IoError = fs::stat(path, io)
         if existing.error == null && existing != null {
@@ -671,6 +705,15 @@ fn main(args: []String, io: std::Io) u8!std::IoError {
             }
         }
         let before: u32 = ui.focus_id()
+        if (
+            a.clipboard.is_local()
+            && (before == 7 || before == 13)
+            && ev.kind == kovaui::EVENT_KEY
+            && (ev.mods & kovaui::MOD_CTRL) != 0
+            && (ev.value == 67 || ev.value == 88 || ev.value == 86)
+        ) {
+            continue
+        }
         let doc_keyboard: bool = before == a.id() || (before == 0 && a.doc_focus)
         var input: kovaui::Event = ev
         if (
@@ -762,6 +805,12 @@ fn main(args: []String, io: std::Io) u8!std::IoError {
             }
             if action.id == 20 {
                 a->select_all_doc()
+            }
+            if action.id == 21 || action.id == 22 {
+                a->clipboard_copy(action.id == 22)
+            }
+            if action.id == 23 {
+                a->clipboard_paste()
             }
             if action.redraw {
                 kovaui::invalidate()
@@ -949,6 +998,12 @@ fn (a: mut App)->range_input(ev: kovaui::Event, theme: kovaui::Theme) bool {
     let shift: bool = (ev.mods & kovaui::MOD_SHIFT) != 0
     let sel: kovaui::DocumentSelection = a.selection()
     if ev.kind == kovaui::EVENT_KEY {
+        if ctrl && (ev.value == 67 || ev.value == 88) {
+            return a->clipboard_copy(ev.value == 88)
+        }
+        if ctrl && ev.value == 86 {
+            return a->clipboard_paste()
+        }
         if !ctrl && (ev.value == 38 || ev.value == 40) {
             return a->vertical(ev.value == 40, shift, theme)
         }
@@ -1046,22 +1101,6 @@ fn (a: mut App)->range_input(ev: kovaui::Event, theme: kovaui::Theme) bool {
             }
             if ctrl && ev.value == 85 {
                 return a->format_selection(kovaui::STYLE_UNDERLINE)
-            }
-            if ctrl && ev.value == 67 {
-                if !a.doc.copy_range(sel) {
-                    a.message = "clipboard-limit"
-                } else {
-                    a.message = "copied-range"
-                }
-                return true
-            }
-            if ctrl && ev.value == 86 {
-                let text: ?String = kovaui::read_document_clipboard()
-                if text == null {
-                    a.message = "clipboard-limit"
-                    return true
-                }
-                return a->edit_selection(sel, text, false)
             }
             if !ctrl && ev.value == kovaui::KEY_ENTER {
                 return a->edit_selection(sel, "\n", false)
@@ -1516,4 +1555,90 @@ fn style_toggle_state(summary: kovaui::DocumentStyleSummary, flag: u8) i32 {
         return kovaui::TOGGLE_MIXED
     }
     return kovaui::TOGGLE_OFF
+}
+
+fn (a: mut App)->finish_fragment_edit(p: kovaui::DocumentPosition, message: String) bool {
+    let next: ?kovaui::TextEdit = a.doc.block_editor(p.block)
+    if next == null {
+        a.message = "clipboard-error"
+        return true
+    }
+    a.editor = own next
+    a.index = p.block
+    a.editor->set_caret(p.offset, false)
+    a.cross = false
+    a.epoch += 1
+    a.refocus = true
+    a.doc_focus = true
+    a.dirty = true
+    a.load_armed = false
+    a.save_armed->clear()
+    a->ensure_nav()
+    a.vertical_x = -1
+    a.message = message.clone()
+    return true
+}
+
+fn (a: mut App)->clipboard_copy(cut: bool) bool {
+    if a.editor.has_composition() {
+        a.message = "finish-composition"
+        return true
+    }
+    let sel: kovaui::DocumentSelection = a.selection()
+    if !sel.start().before(sel.end()) {
+        a.message = "no-selection"
+        return true
+    }
+    if (cut && a.epoch >= 500000) || !a->commit() {
+        a.message = "document-limit"
+        return true
+    }
+    let fragment: ?kovaui::DocumentFragment = a.doc.fragment(sel)
+    if fragment == null {
+        a.message = "clipboard-limit"
+        return true
+    }
+    let empty: kovaui::DocumentFragment = kovaui::DocumentFragment.empty()
+    if cut && !a.doc.can_replace_fragment(sel, empty) {
+        a.message = "cut-limit"
+        return true
+    }
+    if !a.clipboard->write(fragment) {
+        a.message = "clipboard-unavailable"
+        return true
+    }
+    if !cut {
+        a.message = "copied-fragment"
+        return true
+    }
+    let position: ?kovaui::DocumentPosition = a.doc->replace_fragment(sel, empty)
+    if position == null {
+        a.message = "cut-limit"
+        return true
+    }
+    return a->finish_fragment_edit(position, "cut-fragment")
+}
+
+fn (a: mut App)->clipboard_paste() bool {
+    if a.epoch >= 500000 || a.editor.has_composition() {
+        a.message = "document-limit"
+        return true
+    }
+    let flags: u8 = a.style_summary().all_flags
+    let fragment: ?kovaui::DocumentFragment = a.clipboard.read(flags)
+    if fragment == null {
+        a.message = "clipboard-unavailable-or-invalid"
+        return true
+    }
+    let sel: kovaui::DocumentSelection = a.selection()
+    if !a->commit() {
+        a.message = "document-limit"
+        return true
+    }
+    let position: ?kovaui::DocumentPosition = a.doc->replace_fragment(sel, fragment)
+    if position == null {
+        a.message = "paste-limit"
+        return true
+    }
+    return a->finish_fragment_edit(position, "pasted-fragment")
 }

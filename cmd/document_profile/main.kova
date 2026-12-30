@@ -41,6 +41,9 @@ fn buffered_save(doc: kovaui::RichDocument, path: String, io: std::Io) !std::IoE
 }
 
 fn main(args: []String, io: std::Io) u8!std::IoError {
+    if args.len() > 1 && args[1] == "--clipboard" {
+        return try clipboard_profile(io)
+    }
     if args.len() > 1 && args[1] == "--format" {
         return try format_profile(io)
     }
@@ -170,6 +173,88 @@ fn format_profile(io: std::Io) u8!std::IoError {
     )
     try stdout::print(
         "${doc.byte_count()},${doc.block_count()},${apply_us},${undo_us},${redo_us},1000,${summary_us},${payload},${doc.byte_count()*4},1\n",
+        io,
+    )
+    return 0
+}
+
+fn clipboard_profile(io: std::Io) u8!std::IoError {
+    let large: kovaui::RichDocument = make_doc()
+    let all = kovaui::DocumentSelection{
+        anchor: kovaui::DocumentPosition{ block: 0, offset: 0 },
+        caret: kovaui::DocumentPosition{ block: 255, offset: 4096 },
+    }
+    var cb = kovaui::DocumentClipboard.new(true)
+    let c: std::Instant = time::monotonic(io)
+    if !cb->copy_selection(large, all) {
+        return 30
+    }
+    let copy_us: i64 = (time::monotonic(io) - c) / 1us
+    let r: std::Instant = time::monotonic(io)
+    let f: ?kovaui::DocumentFragment = cb.read(0)
+    let read_us: i64 = (time::monotonic(io) - r) / 1us
+    if f == null || f.encode() != large.encode() || f.logical_bytes() != 1048831 {
+        return 31
+    }
+    var mid = kovaui::RichDocument.new()
+    let text: ?String = large.block_text(0)
+    if text == null {
+        return 32
+    }
+    for i in 0..<16 {
+        var e = kovaui::TextEdit.new_rich(text)
+        if i % 2 == 0 {
+            e->select_all()
+            e->toggle_style(kovaui::STYLE_BOLD)
+        }
+        if !mid->append_editor(e) {
+            return 33
+        }
+    }
+    mid->clear_history()
+    let original: String = mid.encode()
+    let selection = kovaui::DocumentSelection{
+        anchor: kovaui::DocumentPosition{ block: 0, offset: 0 },
+        caret: kovaui::DocumentPosition{ block: 15, offset: 4096 },
+    }
+    let t: std::Instant = time::monotonic(io)
+    let cut: ?kovaui::DocumentPosition = cb->cut(mut mid, selection)
+    let cut_us: i64 = (time::monotonic(io) - t) / 1us
+    if cut == null || mid.block_count() != 1 || mid.byte_count() != 0 {
+        return 34
+    }
+    let p: std::Instant = time::monotonic(io)
+    let pasted: ?kovaui::DocumentPosition = cb.paste(
+        mut mid,
+        kovaui::DocumentSelection{ anchor: cut, caret: cut },
+        0,
+    )
+    let paste_us: i64 = (time::monotonic(io) - p) / 1us
+    if (
+        pasted == null
+        || mid.encode() != original
+        || mid.history_bytes() != 262144
+        || mid.history_count() != 2
+    ) {
+        return 35
+    }
+    if (
+        mid->undo_block() == null
+        || mid.byte_count() != 0
+        || mid->undo_block() == null
+        || mid.encode() != original
+    ) {
+        return 36
+    }
+    if mid->redo_block() == null || mid->redo_block() == null || mid.encode() != original {
+        return 37
+    }
+    try stdout::print(
+        "full_copy_text_bytes,full_copy_structural_bytes,full_copy_encode_us,full_copy_read_decode_us,roundtrip_text_bytes,cut_us,paste_us,history_payload_bytes,exact_roundtrip\n",
+        io,
+    )
+    try stdout::print(
+        "${large.byte_count()},${f.logical_bytes()},${copy_us},${read_us},${mid.byte_count()},${cut_us},${paste_us},${mid.history_bytes()},1\n",
         io,
     )
     return 0

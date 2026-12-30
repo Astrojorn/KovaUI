@@ -1,0 +1,2 @@
+full_copy_text_bytes,full_copy_structural_bytes,full_copy_encode_us,full_copy_read_decode_us,roundtrip_text_bytes,cut_us,paste_us,history_payload_bytes,exact_roundtrip
+1048576,1048831,9706,35469,65536,493,3097,262144,1

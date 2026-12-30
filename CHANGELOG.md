@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.20.0 - Structured rich document clipboard
+
+- Grapheme-safe fragments preserve styled text, empty pieces, structural separators and internal line breaks.
+- Atomic multi-block paste and cut, bounded preflight and undo/redo; copy up to the full 1 MiB document.
+- Windows registered rich fragment format plus CF_UNICODETEXT fallback, explicit local-only clipboard for deterministic QA.
+- Compact Copy/Cut/Paste commands and 64 KiB exact roundtrip/1 MiB copy evidence; unchanged KUIDOC1.
+
 ## 0.19.0 - Global rich formatting and compact history
 
 - Bold/italic/underline across whole or partial multi-block selections, atomic combined set/clear masks and cached mixed style aggregates.

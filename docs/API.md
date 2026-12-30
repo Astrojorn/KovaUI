@@ -90,3 +90,7 @@ RichDocument exposes block-size/query methods, bounded document-level undo/redo 
 ## Version 0.19.0
 
 `DocumentStyleSummary { bytes, all_flags, any_flags }`, `RichDocument.range_style_summary(sel)`, `format_range(sel,set_flags,clear_flags)`, `toggle_range_style(sel,flag)`, `undo_change()/redo_change()`, `DocumentHistoryResult { index, format_selection }`. Style-only history uses three packed bit planes (384 KiB maximum for 1 MiB selection), existing history budget and KUIDOC1 format. `TextEdit.format_any_flags()`, `Ui.toggle_state(id,bounds,text,state,enabled)`, constants `TOGGLE_OFF`, `TOGGLE_ON`, `TOGGLE_MIXED`; native UIA ToggleState is Off/On/Indeterminate. See [DOCUMENT.md](DOCUMENT.md).
+
+## Version 0.20.0
+
+`DocumentFragment`: `empty()/decode(data)/from_plain(input,flags)`, `encode/plain_text/block_count/byte_count/logical_bytes/block_text/block_editor`; `RichDocument.fragment(sel)`, `can_replace_fragment(sel,fragment)`, `replace_fragment(sel,fragment)` (atomic structural history). `DocumentClipboard.new(local)`, `is_local/clear_local/write/read/copy_selection/cut/paste`. Windows custom rich and CF_UNICODETEXT are bounded, explicit user commands; process-local mode for QA/privacy. `MAX_DOCUMENT_CLIP_TEXT_BYTES`, `MAX_DOCUMENT_FRAGMENT_BYTES`, `Ui.compact_button`. See [DOCUMENT.md](DOCUMENT.md).

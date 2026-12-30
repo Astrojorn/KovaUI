@@ -94,6 +94,33 @@ fn main() u8 {
         kovaui::close()
         return 16
     }
+    // External package uses the identical structured clipboard codec without accessing the system
+    // clipboard during automated verification.
+    var clipboard = kovaui::DocumentClipboard.new(true)
+    if !clipboard->copy_selection(doc, selection) {
+        kovaui::close()
+        return 17
+    }
+    let fragment: ?kovaui::DocumentFragment = clipboard.read(0)
+    if (
+        fragment == null
+        || fragment.block_count() != 3
+        || fragment.plain_text() != "abcdef\nx\nabcdef"
+    ) {
+        kovaui::close()
+        return 18
+    }
+    var dst = kovaui::RichDocument.new()
+    dst->append_text("")
+    let point = kovaui::DocumentPosition{ block: 0, offset: 0 }
+    let placed: ?kovaui::DocumentPosition = dst->replace_fragment(
+        kovaui::DocumentSelection{ anchor: point, caret: point },
+        fragment,
+    )
+    if placed == null || dst.encode() != doc.encode() {
+        kovaui::close()
+        return 19
+    }
     if !kovaui::begin_frame(theme.background) {
         kovaui::close()
         return 5

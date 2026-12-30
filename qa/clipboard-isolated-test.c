@@ -34,6 +34,18 @@ int main(void){
     CHECK(kui_clipboard_write(many,sizeof many)==1);
     CHECK(kui_clipboard_read(out,sizeof out)==4096&&!memcmp(out,many,4096));
     CHECK(kui_clipboard_read(out,4095)==-1);
+    const uint8_t fragment[]="KUIDOC1\n2\n1\nA\n1\n1\n1\n1\nB\n1\n1\n2\n";
+    const uint8_t text[]="A\nB";
+    CHECK(kui_document_clipboard_write(fragment,sizeof fragment-1,text,sizeof text-1));
+    KuiDocumentClipboardData rich=kui_document_clipboard_read();
+    CHECK(rich.kind==1&&rich.len==sizeof fragment-1&&!memcmp(rich.data,fragment,rich.len));
+    kui_document_clipboard_free(rich.data);
+    CHECK(kui_clipboard_read(out,sizeof out)==3&&!memcmp(out,text,3));
+    CHECK(kui_clipboard_write(sample,sizeof sample));
+    KuiDocumentClipboardData fallback=kui_document_clipboard_read();
+    CHECK(fallback.kind==2&&fallback.len==sizeof sample&&!memcmp(fallback.data,sample,fallback.len));
+    kui_document_clipboard_free(fallback.data);
+    puts("Isolated rich clipboard: custom format plus Unicode fallback passed");
     DestroyWindow(hwnd);current->hwnd=NULL;
     // The process exits on the private station; the original station is never
     // reopened or modified. Windows releases the private objects and clipboard.

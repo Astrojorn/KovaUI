@@ -1,0 +1,20 @@
+{
+    "launchWindowMs":  207,
+    "serializedBytes":  35,
+    "idleSeconds":  5.006,
+    "cpuTotalPercent":  0.01949,
+    "workingSetMiB":  45.383,
+    "privateCommitMiB":  66.691,
+    "arrows":  "pass",
+    "forwardSelection":  "pass",
+    "reverseSelection":  "pass",
+    "projectedUIA":  "pass",
+    "staleRange":  "pass",
+    "replace":  "pass",
+    "styles":  "pass",
+    "undoRedo":  "pass",
+    "merge":  "pass",
+    "split":  "pass",
+    "delete":  "pass",
+    "saveRestart":  "pass"
+}

@@ -1,0 +1,121 @@
+import c
+import std::ptr
+import std::utf8
+
+// Default transport is the Windows clipboard. Local mode stores a canonical fragment in process
+// memory without reading/writing the actual clipboard.
+pub struct DocumentClipboard {
+    local: bool,
+    data: String,
+}
+
+pub fn DocumentClipboard.new(local: bool) DocumentClipboard {
+    return DocumentClipboard{ local: local, data: "" }
+}
+
+pub fn (cb: DocumentClipboard).is_local() bool {
+    return cb.local
+}
+
+pub fn (cb: mut DocumentClipboard)->clear_local() {
+    if cb.local {
+        cb.data->clear()
+    }
+}
+
+#c(thread_bound)
+pub fn (cb: mut DocumentClipboard)->write(fragment: DocumentFragment) bool {
+    if fragment.logical_bytes() == 0 || fragment.logical_bytes() > MAX_DOCUMENT_CLIP_TEXT_BYTES {
+        return false
+    }
+    let data: String = fragment.encode()
+    if data.len() > MAX_DOCUMENT_FRAGMENT_BYTES {
+        return false
+    }
+    if cb.local {
+        cb.data = data.clone()
+        return true
+    }
+    let plain: String = fragment.plain_text()
+    return (
+        c::kui_document_clipboard_write(data.bytes(), data.len(), plain.bytes(), plain.len()) == 1
+    )
+}
+
+#c(thread_bound)
+pub fn (cb: DocumentClipboard).read(plain_flags: u8) ?DocumentFragment {
+    if plain_flags > 7 {
+        return null
+    }
+    if cb.local {
+        let f: ?DocumentFragment = DocumentFragment.decode(cb.data)
+        if f == null || f.logical_bytes() == 0 {
+            return null
+        }
+        return f
+    }
+    let payload: c::KuiDocumentClipboardData = c::kui_document_clipboard_read()
+    if payload.data == null {
+        return null
+    }
+    if (
+        payload.len == 0
+        || (payload.kind != 1 && payload.kind != 2)
+        || (payload.kind == 1 && payload.len > MAX_DOCUMENT_FRAGMENT_BYTES)
+        || (payload.kind == 2 && payload.len > MAX_DOCUMENT_CLIP_TEXT_BYTES)
+    ) {
+        c::kui_document_clipboard_free(payload.data)
+        return null
+    }
+    let bytes: List<u8> = ptr::read_bytes(payload.data, payload.len)
+    c::kui_document_clipboard_free(payload.data)
+    if !utf8::is_valid(bytes) {
+        return null
+    }
+    let data: String = String.from(own bytes)
+    if payload.kind == 2 {
+        return DocumentFragment.from_plain(data, plain_flags)
+    }
+    let f: ?DocumentFragment = DocumentFragment.decode(data)
+    if f == null || f.logical_bytes() == 0 {
+        return null
+    }
+    return f
+}
+
+pub fn (cb: mut DocumentClipboard)->copy_selection(doc: RichDocument, sel: DocumentSelection) bool {
+    let f: ?DocumentFragment = doc.fragment(sel)
+    if f == null {
+        return false
+    }
+    return cb->write(f)
+}
+
+// Cut preflights an undoable deletion before touching the clipboard, and never removes document
+// content unless the full clipboard write succeeds.
+pub fn (cb: mut DocumentClipboard)->cut(
+    doc: mut RichDocument,
+    sel: DocumentSelection,
+) ?DocumentPosition {
+    let empty: DocumentFragment = DocumentFragment.empty()
+    if !doc.can_replace_fragment(sel, empty) {
+        return null
+    }
+    let f: ?DocumentFragment = doc.fragment(sel)
+    if f == null || !cb->write(f) {
+        return null
+    }
+    return doc->replace_fragment(sel, empty)
+}
+
+pub fn (cb: DocumentClipboard).paste(
+    doc: mut RichDocument,
+    sel: DocumentSelection,
+    plain_flags: u8,
+) ?DocumentPosition {
+    let f: ?DocumentFragment = cb.read(plain_flags)
+    if f == null {
+        return null
+    }
+    return doc->replace_fragment(sel, f)
+}

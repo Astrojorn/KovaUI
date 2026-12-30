@@ -488,6 +488,10 @@ fn (w: Widget).paint(t: Theme, focus: bool) {
     if !w.enabled {
         fg = t.muted
     }
+    if w.kind == KIND_BUTTON && w.compact {
+        r.inset(3).label(w.text, t.text_size - 1, fg, true)
+        return
+    }
     if w.kind == KIND_BUTTON {
         r.inset(t.padding).label(w.text, t.text_size, fg, true)
         return
@@ -611,6 +615,15 @@ pub fn (ui: mut Ui)->toggle_state(
         return false
     }
     ui.items[ui.items.len() - 1].checked = state
+    ui.items[ui.items.len() - 1].compact = true
+    return true
+}
+
+// Compact command label for dense toolbars; the accessible name is unchanged.
+pub fn (ui: mut Ui)->compact_button(id: u32, bounds: Rect, text: own String, enabled: bool) bool {
+    if !ui->button(id, bounds, own text, enabled) {
+        return false
+    }
     ui.items[ui.items.len() - 1].compact = true
     return true
 }

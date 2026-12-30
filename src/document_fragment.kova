@@ -1,0 +1,265 @@
+import std::utf8
+
+pub const MAX_DOCUMENT_CLIP_TEXT_BYTES: usize = MAX_DOCUMENT_BYTES + MAX_DOCUMENT_BLOCKS - 1
+pub const MAX_DOCUMENT_FRAGMENT_BYTES: usize = MAX_DOCUMENT_FILE_BYTES
+
+// A fragment is an independently owned, canonical list of styled pieces. Structural boundaries
+// remain distinct from LF inside a piece. Clipboard encoding is KUIDOC1 under a separate registered
+// format.
+pub struct DocumentFragment {
+    doc: RichDocument,
+}
+
+pub fn DocumentFragment.empty() DocumentFragment {
+    var d = RichDocument.new()
+    d->append_block(DocumentBlock.empty())
+    return DocumentFragment{ doc: own d }
+}
+
+pub fn (f: DocumentFragment).block_count() usize {
+    return f.doc.block_count()
+}
+
+pub fn (f: DocumentFragment).byte_count() usize {
+    return f.doc.byte_count()
+}
+
+pub fn (f: DocumentFragment).logical_bytes() usize {
+    if f.doc.block_count() == 0 {
+        return 0
+    }
+    return f.doc.byte_count() + f.doc.block_count() - 1
+}
+
+pub fn (f: DocumentFragment).block_text(index: usize) ?String {
+    return f.doc.block_text(index)
+}
+
+pub fn (f: DocumentFragment).block_editor(index: usize) ?TextEdit {
+    return f.doc.block_editor(index)
+}
+
+pub fn (f: DocumentFragment).encode() String {
+    return f.doc.encode()
+}
+
+pub fn DocumentFragment.decode(data: String) ?DocumentFragment {
+    let decoded: ?RichDocument = RichDocument.decode(data)
+    if decoded == null || decoded.block_count() == 0 {
+        return null
+    }
+    return DocumentFragment{ doc: own decoded }
+}
+
+pub fn (f: DocumentFragment).plain_text() String {
+    var out = ""
+    var first: bool = true
+    for b in f.doc.blocks {
+        if !first {
+            out->append("\n")
+        }
+        out->append(b.text)
+        first = false
+    }
+    return out
+}
+
+pub fn (d: RichDocument).fragment(sel: DocumentSelection) ?DocumentFragment {
+    let a: DocumentPosition = sel.start()
+    let b: DocumentPosition = sel.end()
+    if !a.before(b) || !d.valid_position(a) || !d.valid_position(b) {
+        return null
+    }
+    var out = RichDocument.new()
+    for i in a.block..<(b.block + 1) {
+        let block: DocumentBlock = d.blocks[i]
+        var start: usize = 0
+        var end: usize = block.text.len()
+        if i == a.block {
+            start = a.offset
+        }
+        if i == b.block {
+            end = b.offset
+        }
+        let text: String = block.text[start..<end].clone()
+        let styles: String = normalized_styles(text, block.styles[start..<end])
+        if !out->append_block(DocumentBlock.make(own text, own styles)) {
+            return null
+        }
+    }
+    return DocumentFragment{ doc: own out }
+}
+
+// Plain text has no structural metadata. Canonicalize line endings and tabs, reject other controls,
+// and use existing LF as structural separators only when necessary to fit the bounded editor
+// blocks.
+pub fn DocumentFragment.from_plain(input: String, flags: u8) ?DocumentFragment {
+    if (
+        input.len() == 0
+        || input.len() > MAX_DOCUMENT_CLIP_TEXT_BYTES
+        || flags > 7
+        || !utf8::is_valid(input.bytes())
+    ) {
+        return null
+    }
+    var text = ""
+    var prev_cr: bool = false
+    for cp in utf8::code_points(input.bytes()) {
+        if cp == 10 && prev_cr {
+            prev_cr = false
+            continue
+        }
+        prev_cr = cp == 13
+        if cp == 10 || cp == 13 || cp == 0x2028 || cp == 0x2029 {
+            text->append("\n")
+        } else if cp == 9 {
+            text->append(" ")
+        } else if cp < 32 || cp == 127 || (cp >= 128 && cp <= 159) {
+            return null
+        } else {
+            utf8::push(mut text, cp)
+        }
+    }
+    if text.len() == 0 {
+        return null
+    }
+    var out = RichDocument.new()
+    var start: usize = 0
+    for text.len() - start > MAX_EDIT_BYTES {
+        var end: usize = start + MAX_EDIT_BYTES
+        for end > start && text.bytes()[end] != 10 {
+            end -= 1
+        }
+        if text.bytes()[end] != 10 {
+            return null
+        }
+        let part: String = text[start..<end].clone()
+        if (
+            clean_text(part, true) != part
+            || !out->append_block(DocumentBlock.make(part.clone(), repeat_style(part.len(), flags)))
+        ) {
+            return null
+        }
+        start = end + 1
+    }
+    let tail: String = text[start..].clone()
+    if (
+        clean_text(tail, true) != tail
+        || !out->append_block(DocumentBlock.make(tail.clone(), repeat_style(tail.len(), flags)))
+    ) {
+        return null
+    }
+    return DocumentFragment{ doc: own out }
+}
+
+// Nonallocating validation of document/block/history limits. No implicit block break is introduced
+// when merging fragment edges would overflow.
+pub fn (d: RichDocument).can_replace_fragment(
+    sel: DocumentSelection,
+    fragment: DocumentFragment,
+) bool {
+    let a: DocumentPosition = sel.start()
+    let b: DocumentPosition = sel.end()
+    let n: usize = fragment.block_count()
+    if !d.valid_position(a) || !d.valid_position(b) || n == 0 {
+        return false
+    }
+    let removed_count: usize = b.block - a.block + 1
+    if d.block_count() - removed_count + n > MAX_DOCUMENT_BLOCKS {
+        return false
+    }
+    let prefix: usize = a.offset
+    let suffix: usize = d.blocks[b.block].text.len() - b.offset
+    if n == 1 {
+        if prefix + fragment.byte_count() + suffix > MAX_EDIT_BYTES {
+            return false
+        }
+    } else if (
+        prefix + fragment.doc.block_bytes(0) > MAX_EDIT_BYTES
+        || suffix + fragment.doc.block_bytes(n - 1) > MAX_EDIT_BYTES
+    ) {
+        return false
+    }
+    var removed: usize = 0
+    for i in a.block..<(b.block + 1) {
+        removed += d.blocks[i].text.len()
+    }
+    let added: usize = prefix + fragment.byte_count() + suffix
+    return (
+        added <= MAX_DOCUMENT_BYTES - (d.bytes - removed)
+        && 2 * (removed + added) <= MAX_DOCUMENT_HISTORY_BYTES
+    )
+}
+
+// Replace with an arbitrary number of canonical rich pieces in one undo transaction. First/last
+// merge with the unselected target prefix/suffix; original interior structural separators and
+// styles are preserved.
+pub fn (d: mut RichDocument)->replace_fragment(
+    sel: DocumentSelection,
+    fragment: DocumentFragment,
+) ?DocumentPosition {
+    if !d.can_replace_fragment(sel, fragment) {
+        return null
+    }
+    let a: DocumentPosition = sel.start()
+    let b: DocumentPosition = sel.end()
+    let first: DocumentBlock = d.blocks[a.block]
+    let last: DocumentBlock = d.blocks[b.block]
+    let n: usize = fragment.block_count()
+    var after = List<DocumentBlock>.new()
+    var result = DocumentPosition{ block: a.block + n - 1, offset: 0 }
+    for i in 0..<n {
+        let p: DocumentBlock = fragment.doc.blocks[i]
+        var text = ""
+        var styles = ""
+        if i == 0 {
+            text->append(first.text[..<a.offset])
+            styles->append(first.styles[..<a.offset])
+        }
+        text->append(p.text)
+        styles->append(p.styles)
+        if i + 1 == n {
+            let caret: usize = text.len()
+            text->append(last.text[b.offset..])
+            styles->append(last.styles[b.offset..])
+            result.offset = ceil_boundary(text, caret)
+        }
+        after->push(DocumentBlock.make(text.clone(), normalized_styles(text, styles)))
+    }
+    let removed: usize = b.block - a.block + 1
+    var same: bool = removed == after.len()
+    if same {
+        for i in 0..<removed {
+            if (
+                d.blocks[a.block + i].text != after[i].text
+                || d.blocks[a.block + i].styles != after[i].styles
+            ) {
+                same = false
+                break
+            }
+        }
+    }
+    if same {
+        return result
+    }
+    var before = List<DocumentBlock>.new()
+    before->reserve(removed)
+    for i in a.block..<(b.block + 1) {
+        before->push(d.blocks[i].copy_block())
+    }
+    if !d->splice(a.block, removed, after) {
+        return null
+    }
+    d->record(
+        DocChange{
+            kind: 4,
+            index: a.block,
+            before: DocumentBlock.empty(),
+            after: DocumentBlock.empty(),
+            old_blocks: own before,
+            new_blocks: own after,
+            format: StyleChange.empty(),
+        },
+    )
+    return result
+}

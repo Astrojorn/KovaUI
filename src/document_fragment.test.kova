@@ -1,0 +1,260 @@
+import std::testing
+
+test "fragment reverse extraction preserves internal newline structural empties and Unicode styles" {
+    var d = RichDocument.new()
+    var a = TextEdit.new_rich("A\ne\u{301}B")
+    a->set_caret(2, false)
+    a->set_caret(5, true)
+    a->toggle_style(STYLE_BOLD)
+    d->append_editor(a)
+    d->append_text("")
+    var b = TextEdit.new_rich("\u{1f600}Z")
+    b->select_all()
+    b->toggle_style(STYLE_ITALIC)
+    d->append_editor(b)
+    let sel = DocumentSelection{
+        anchor: DocumentPosition{ block: 2, offset: 4 },
+        caret: DocumentPosition{ block: 0, offset: 1 },
+    }
+    let f: ?DocumentFragment = d.fragment(sel)
+    testing::expect(f != null)
+    if f != null {
+        testing::expect(
+            f.block_count() == 3
+            && f.byte_count() == 9
+            && f.logical_bytes() == 11
+            && f.plain_text() == "\ne\u{301}B\n\n\u{1f600}",
+        )
+        let first: ?TextEdit = f.block_editor(0)
+        let last: ?TextEdit = f.block_editor(2)
+        if first != null && last != null {
+            testing::expect(
+                first.style_at(0) == 0
+                && first.style_at(1) == 1
+                && first.style_at(3) == 1
+                && first.style_at(4) == 0
+                && last.style_at(0) == 2,
+            )
+        }
+        let decoded: ?DocumentFragment = DocumentFragment.decode(f.encode())
+        testing::expect(decoded != null)
+        if decoded != null {
+            testing::expect(decoded.encode() == f.encode())
+        }
+    }
+}
+
+test "fragment replacement preserves target prefix suffix and selected structure atomically" {
+    var source = RichDocument.new()
+    var first = TextEdit.new_rich("x")
+    first->select_all()
+    first->toggle_style(STYLE_BOLD)
+    source->append_editor(first)
+    source->append_text("")
+    var last = TextEdit.new_rich("y")
+    last->select_all()
+    last->toggle_style(STYLE_ITALIC)
+    source->append_editor(last)
+    let f: ?DocumentFragment = source.fragment(
+        DocumentSelection{
+            anchor: DocumentPosition{ block: 0, offset: 0 },
+            caret: DocumentPosition{ block: 2, offset: 1 },
+        },
+    )
+    testing::expect(f != null)
+    if f != null {
+        var d = RichDocument.new()
+        d->append_text("abc")
+        d->append_text("def")
+        d->append_text("untouched")
+        d->clear_history()
+        let before: String = d.encode()
+        let sel = DocumentSelection{
+            anchor: DocumentPosition{ block: 0, offset: 1 },
+            caret: DocumentPosition{ block: 1, offset: 2 },
+        }
+        let p: ?DocumentPosition = d->replace_fragment(sel, f)
+        testing::expect(p != null)
+        if p != null {
+            testing::expect(
+                p.block == 2
+                && p.offset == 1
+                && d.block_count() == 4
+                && d.block_text(0) == "ax"
+                && d.block_text(1) == ""
+                && d.block_text(2) == "yf"
+                && d.block_text(3) == "untouched",
+            )
+        }
+        let a: ?TextEdit = d.block_editor(0)
+        let b: ?TextEdit = d.block_editor(2)
+        if a != null && b != null {
+            testing::expect(
+                a.style_at(0) == 0
+                && a.style_at(1) == 1
+                && b.style_at(0) == 2
+                && b.style_at(1) == 0,
+            )
+        }
+        let after: String = d.encode()
+        testing::expect(d.history_count() == 1 && d->undo_block() == 0 && d.encode() == before)
+        testing::expect(d->redo_block() == 0 && d.encode() == after)
+    }
+}
+
+test "local clipboard cut paste uses native-free transport and restores exact structure" {
+    var d = RichDocument.new()
+    var a = TextEdit.new_rich("abc")
+    a->select_all()
+    a->toggle_style(STYLE_BOLD)
+    d->append_editor(a)
+    d->append_text("")
+    var b = TextEdit.new_rich("xyz")
+    b->select_all()
+    b->toggle_style(STYLE_UNDERLINE)
+    d->append_editor(b)
+    d->clear_history()
+    let original: String = d.encode()
+    let sel = DocumentSelection{
+        anchor: DocumentPosition{ block: 2, offset: 2 },
+        caret: DocumentPosition{ block: 0, offset: 1 },
+    }
+    var cb = DocumentClipboard.new(true)
+    testing::expect(cb.is_local() && cb.read(0) == null)
+    let cut: ?DocumentPosition = cb->cut(mut d, sel)
+    testing::expect(cut != null && d.block_count() == 1 && d.block_text(0) == "az")
+    if cut != null {
+        let f: ?DocumentFragment = cb.read(0)
+        if f != null {
+            testing::expect(f.block_count() == 3 && f.plain_text() == "bc\n\nxy")
+        }
+        let paste: ?DocumentPosition = cb.paste(
+            mut d,
+            DocumentSelection{ anchor: cut, caret: cut },
+            0,
+        )
+        testing::expect(paste != null && d.encode() == original && d.history_count() == 2)
+        testing::expect(d->undo_block() == 0 && d.block_text(0) == "az")
+        testing::expect(d->undo_block() == 0 && d.encode() == original)
+    }
+    cb->clear_local()
+    testing::expect(cb.read(0) == null)
+}
+
+test "plain fragment canonicalizes text and splits only at existing LF" {
+    let small: ?DocumentFragment = DocumentFragment.from_plain("A\r\nB\tC\rD\u{2028}E", 3)
+    testing::expect(small != null)
+    if small != null {
+        testing::expect(small.plain_text() == "A\nB C\nD\nE" && small.block_count() == 1)
+        let e: ?TextEdit = small.block_editor(0)
+        if e != null {
+            testing::expect(e.style_at(0) == 3)
+        }
+    }
+    var long: String = repeat_style(4096, 0)
+    long->append("\n")
+    long->append(repeat_style(4096, 1))
+    let f: ?DocumentFragment = DocumentFragment.from_plain(long, 0)
+    testing::expect(f != null)
+    if f != null {
+        testing::expect(f.block_count() == 2 && f.byte_count() == 8192 && f.plain_text() == long)
+    }
+    testing::expect(DocumentFragment.from_plain(repeat_style(4097, 0), 0) == null)
+    testing::expect(
+        DocumentFragment.from_plain("a\u{1}b", 0) == null
+        && DocumentFragment.from_plain("", 0) == null
+        && DocumentFragment.from_plain("a", 8) == null,
+    )
+}
+
+test "cut preflight rejects an overflowing merge before overwriting clipboard" {
+    var cb = DocumentClipboard.new(true)
+    let initial: ?DocumentFragment = DocumentFragment.from_plain("keep", 0)
+    if initial != null {
+        testing::expect(cb->write(initial))
+    }
+    var d = RichDocument.new()
+    d->append_text(repeat_style(4096, 0))
+    d->append_text("x")
+    d->clear_history()
+    let before: String = d.encode()
+    let boundary = DocumentSelection{
+        anchor: DocumentPosition{ block: 0, offset: 4096 },
+        caret: DocumentPosition{ block: 1, offset: 0 },
+    }
+    testing::expect(
+        cb->cut(mut d, boundary) == null && d.encode() == before && d.history_count() == 0,
+    )
+    let current: ?DocumentFragment = cb.read(0)
+    if current != null {
+        testing::expect(current.plain_text() == "keep")
+    }
+    let point = DocumentPosition{ block: 0, offset: 0 }
+    testing::expect(
+        cb.paste(mut d, DocumentSelection{ anchor: point, caret: point }, 0) == null
+        && d.encode() == before,
+    )
+}
+
+test "fragment full-document copy allowed but undo-over-budget paste cut refused" {
+    var d = RichDocument.new()
+    let text: String = repeat_style(4096, 0)
+    for _ in 0..<256 {
+        d->append_text(text)
+    }
+    d->clear_history()
+    let sel = DocumentSelection{
+        anchor: DocumentPosition{ block: 0, offset: 0 },
+        caret: DocumentPosition{ block: 255, offset: 4096 },
+    }
+    let original: String = d.encode()
+    var cb = DocumentClipboard.new(true)
+    testing::expect(cb->copy_selection(d, sel))
+    let f: ?DocumentFragment = cb.read(0)
+    if f != null {
+        testing::expect(
+            f.byte_count() == MAX_DOCUMENT_BYTES
+            && f.block_count() == 256
+            && f.logical_bytes() == MAX_DOCUMENT_BYTES + 255,
+        )
+        var dst = RichDocument.new()
+        dst->append_text("")
+        dst->clear_history()
+        let p = DocumentPosition{ block: 0, offset: 0 }
+        testing::expect(!dst.can_replace_fragment(DocumentSelection{ anchor: p, caret: p }, f))
+        testing::expect(
+            dst->replace_fragment(DocumentSelection{ anchor: p, caret: p }, f) == null
+            && dst.block_text(0) == "",
+        )
+    }
+    testing::expect(cb->cut(mut d, sel) == null && d.encode() == original && d.history_count() == 0)
+}
+
+test "fragment codec rejects malformed input and preserves separator-only logical selection" {
+    testing::expect(
+        DocumentFragment.decode("KUIDOC1\n0\n") == null
+        && DocumentFragment.decode("KUIDOC1\n1\n1\nx\n1\n1\n8\n") == null,
+    )
+    var d = RichDocument.new()
+    d->append_text("a")
+    d->append_text("b")
+    d->clear_history()
+    let separator = DocumentSelection{
+        anchor: DocumentPosition{ block: 0, offset: 1 },
+        caret: DocumentPosition{ block: 1, offset: 0 },
+    }
+    let f: ?DocumentFragment = d.fragment(separator)
+    testing::expect(f != null)
+    if f != null {
+        testing::expect(
+            f.logical_bytes() == 1
+            && f.byte_count() == 0
+            && f.block_count() == 2
+            && f.plain_text() == "\n",
+        )
+        let before: String = d.encode()
+        testing::expect(
+            d->replace_fragment(separator, f) != null && d.encode() == before && !d.can_undo(),
+        )
+    }
+}

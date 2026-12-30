@@ -704,6 +704,107 @@ int32_t kui_clipboard_read(uint8_t *out,size_t cap){
     }
     CloseClipboard();return result;
 }
+// Document clipboard is distinct from the legacy 4096-byte TextEdit codec.
+// Explicit user operations only. The registered format contains a canonical
+// KUIDOC1 fragment, framed by a 32-bit little-endian length in HGLOBAL.
+#define KUI_DOC_PLAIN_LIMIT (1048576u+1024u-1u)
+#define KUI_DOC_RICH_LIMIT 6291456u
+static UINT document_clipboard_format(void){
+    return RegisterClipboardFormatW(L"KovaUI.DocumentFragment.v1");
+}
+static HGLOBAL document_plain_encode(const uint8_t *text,size_t len){
+    if(!text||!len||len>KUI_DOC_PLAIN_LIMIT||memchr(text,0,len))return NULL;
+    int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,(const char*)text,(int)len,NULL,0);
+    if(n<=0)return NULL;
+    WCHAR *raw=HeapAlloc(GetProcessHeap(),0,(size_t)n*sizeof(WCHAR));if(!raw)return NULL;
+    if(MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,(const char*)text,(int)len,raw,n)!=n){HeapFree(GetProcessHeap(),0,raw);return NULL;}
+    size_t units=0;
+    for(int i=0;i<n;i++){
+        if(raw[i]==L'\r'||raw[i]==L'\n'){
+            if(raw[i]==L'\r'&&i+1<n&&raw[i+1]==L'\n')i++;
+            units+=2;
+        }else units++;
+    }
+    HGLOBAL mem=GlobalAlloc(GMEM_MOVEABLE,(units+1)*sizeof(WCHAR));if(!mem){HeapFree(GetProcessHeap(),0,raw);return NULL;}
+    WCHAR *dst=GlobalLock(mem);if(!dst){GlobalFree(mem);HeapFree(GetProcessHeap(),0,raw);return NULL;}
+    size_t j=0;
+    for(int i=0;i<n;i++){
+        if(raw[i]==L'\r'||raw[i]==L'\n'){
+            if(raw[i]==L'\r'&&i+1<n&&raw[i+1]==L'\n')i++;
+            dst[j++]=L'\r';dst[j++]=L'\n';
+        }else dst[j++]=raw[i];
+    }
+    dst[j]=0;GlobalUnlock(mem);HeapFree(GetProcessHeap(),0,raw);return mem;
+}
+static KuiDocumentClipboardData document_plain_decode(const WCHAR *raw,size_t limit){
+    KuiDocumentClipboardData fail={NULL,0,-1};
+    if(!raw||!limit)return fail;
+    size_t max=(size_t)KUI_DOC_PLAIN_LIMIT*2+1;
+    if(limit>max)limit=max;
+    size_t count=0;
+    while(count<limit&&raw[count])count++;
+    if(!count||count==limit)return fail;
+    WCHAR *clean=HeapAlloc(GetProcessHeap(),0,count*sizeof(WCHAR));if(!clean)return fail;
+    size_t n=0;
+    for(size_t i=0;i<count;i++){
+        WCHAR c=raw[i];
+        if(c==L'\r'){if(i+1<count&&raw[i+1]==L'\n')i++;c=L'\n';}
+        if(n>=KUI_DOC_PLAIN_LIMIT){HeapFree(GetProcessHeap(),0,clean);return fail;}
+        clean[n++]=c;
+    }
+    int bytes=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,clean,(int)n,NULL,0,NULL,NULL);
+    if(bytes<=0||(size_t)bytes>KUI_DOC_PLAIN_LIMIT){HeapFree(GetProcessHeap(),0,clean);return fail;}
+    uint8_t *out=HeapAlloc(GetProcessHeap(),0,(size_t)bytes);if(!out){HeapFree(GetProcessHeap(),0,clean);return fail;}
+    int got=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,clean,(int)n,(char*)out,bytes,NULL,NULL);
+    HeapFree(GetProcessHeap(),0,clean);
+    if(got!=bytes){HeapFree(GetProcessHeap(),0,out);return fail;}
+    return (KuiDocumentClipboardData){out,(size_t)bytes,2};
+}
+static HGLOBAL document_rich_encode(const uint8_t *data,size_t len){
+    if(!data||!len||len>KUI_DOC_RICH_LIMIT||memchr(data,0,len))return NULL;
+    HGLOBAL mem=GlobalAlloc(GMEM_MOVEABLE,len+4);if(!mem)return NULL;
+    uint8_t *dst=GlobalLock(mem);if(!dst){GlobalFree(mem);return NULL;}
+    dst[0]=(uint8_t)len;dst[1]=(uint8_t)(len>>8);dst[2]=(uint8_t)(len>>16);dst[3]=(uint8_t)(len>>24);
+    memcpy(dst+4,data,len);GlobalUnlock(mem);return mem;
+}
+static KuiDocumentClipboardData document_rich_decode(const uint8_t *data,size_t available){
+    KuiDocumentClipboardData fail={NULL,0,-1};
+    if(!data||available<4)return fail;
+    size_t len=(size_t)data[0]|((size_t)data[1]<<8)|((size_t)data[2]<<16)|((size_t)data[3]<<24);
+    if(!len||len>KUI_DOC_RICH_LIMIT||len>available-4||memchr(data+4,0,len))return fail;
+    uint8_t *out=HeapAlloc(GetProcessHeap(),0,len);if(!out)return fail;
+    memcpy(out,data+4,len);return (KuiDocumentClipboardData){out,len,1};
+}
+int32_t kui_document_clipboard_write(const uint8_t *rich,size_t rich_len,const uint8_t *plain,size_t plain_len){
+    if(!valid())return 0;
+    UINT fmt=document_clipboard_format();if(!fmt)return 0;
+    HGLOBAL r=document_rich_encode(rich,rich_len);if(!r)return 0;
+    HGLOBAL p=document_plain_encode(plain,plain_len);if(!p){GlobalFree(r);return 0;}
+    if(!OpenClipboard(win)){GlobalFree(r);GlobalFree(p);return 0;}
+    int ok=0;
+    if(EmptyClipboard()&&SetClipboardData(CF_UNICODETEXT,p)){
+        p=NULL;
+        if(SetClipboardData(fmt,r)){r=NULL;ok=1;}
+    }
+    CloseClipboard();if(p)GlobalFree(p);if(r)GlobalFree(r);
+    return ok;
+}
+KuiDocumentClipboardData kui_document_clipboard_read(void){
+    KuiDocumentClipboardData result={NULL,0,0};
+    if(!valid()||!OpenClipboard(win))return result;
+    UINT fmt=document_clipboard_format();
+    if(fmt&&IsClipboardFormatAvailable(fmt)){
+        result.kind=-1;
+        HGLOBAL mem=GetClipboardData(fmt);
+        if(mem){size_t size=GlobalSize(mem);const uint8_t *raw=GlobalLock(mem);if(raw){result=document_rich_decode(raw,size);GlobalUnlock(mem);}}
+    }else if(IsClipboardFormatAvailable(CF_UNICODETEXT)){
+        result.kind=-1;
+        HGLOBAL mem=GetClipboardData(CF_UNICODETEXT);
+        if(mem){size_t size=GlobalSize(mem);const WCHAR *raw=GlobalLock(mem);if(raw){result=document_plain_decode(raw,size/sizeof(WCHAR));GlobalUnlock(mem);}}
+    }
+    CloseClipboard();return result;
+}
+void kui_document_clipboard_free(uint8_t *data){if(data)HeapFree(GetProcessHeap(),0,data);}
 typedef struct EditLayout {IDWriteTextLayout* layout; WCHAR wide[4096];int n;} EditLayout;
 static int edit_layout_styled(EditLayout *ed,const uint8_t *text,size_t len,const uint8_t *style,size_t style_len,float size,float width){
     if(!isfinite(width)||width<0)return 0;
