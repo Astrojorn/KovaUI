@@ -1,5 +1,6 @@
 import c
 import std::ptr
+import std::unicode
 
 #c(thread_bound)
 pub fn window_open(title: own String, width: i32, height: i32) u32 {
@@ -60,7 +61,23 @@ fn (ui: Ui).publish_accessibility() {
                 enabled,
                 checked,
             )
-            if w.expose_value {
+            if w.document {
+                var mask = [4097]u8.filled(0)
+                mask[0] = 1
+                var n: usize = 0
+                for cluster in unicode::graphemes(w.value) {
+                    n += cluster.len()
+                    mask[n] = 1
+                }
+                c::kui_access_document(
+                    w.id,
+                    w.value.bytes(),
+                    w.value.len(),
+                    mask,
+                    w.selection_left,
+                    w.selection_right,
+                )
+            } else if w.expose_value {
                 c::kui_access_value(w.id, w.value.bytes(), w.value.len())
             }
         }

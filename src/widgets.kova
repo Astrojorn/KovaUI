@@ -70,6 +70,9 @@ struct Widget {
     fraction: f32,
     value: String,
     expose_value: bool,
+    document: bool,
+    selection_left: usize,
+    selection_right: usize,
 }
 
 pub struct Action {
@@ -142,6 +145,9 @@ fn (ui: mut Ui)->add(
             fraction: fraction,
             value: "",
             expose_value: false,
+            document: false,
+            selection_left: 0,
+            selection_right: 0,
         },
     )
     return true
@@ -201,6 +207,39 @@ pub fn (ui: mut Ui)->field_value(
             fraction: 0,
             value: own value,
             expose_value: true,
+            document: false,
+            selection_left: 0,
+            selection_right: 0,
+        },
+    )
+    return true
+}
+
+// Explicit opt-in to a read-only TextPattern over the committed editor document.
+pub fn (ui: mut Ui)->field_document(
+    id: u32,
+    bounds: Rect,
+    name: own String,
+    editor: TextEdit,
+    enabled: bool,
+) bool {
+    if id == 0 || ui.has_id(id) {
+        return false
+    }
+    ui.items->push(
+        Widget{
+            kind: KIND_FIELD,
+            id: id,
+            bounds: bounds,
+            text: own name,
+            enabled: enabled,
+            checked: false,
+            fraction: 0,
+            value: editor.value(),
+            expose_value: true,
+            document: true,
+            selection_left: editor.selection_start(),
+            selection_right: editor.selection_end(),
         },
     )
     return true

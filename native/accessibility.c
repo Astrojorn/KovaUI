@@ -23,6 +23,9 @@ typedef struct Node {
     WCHAR name[256];
     WCHAR *value;
     int has_value;
+    uint8_t *boundary;
+    int units, left, right, document;
+    uint64_t revision;
 } Node;
 typedef struct Snapshot { unsigned count; uint32_t focused; Node nodes[A11Y_MAX]; } Snapshot;
 struct AccessibleState {
@@ -31,6 +34,7 @@ struct AccessibleState {
     HWND hwnd;
     DWORD thread;
     uint32_t window_id;
+    uint64_t revision;
     Snapshot published, staging;
 };
 typedef struct Provider {
@@ -40,6 +44,7 @@ typedef struct Provider {
     IInvokeProvider invoke;
     IToggleProvider toggle;
     IValueProvider value;
+    ITextProvider text;
     volatile LONG refs;
     AccessibleState *state;
     uint32_t id;
@@ -50,6 +55,7 @@ static IRawElementProviderFragmentRootVtbl root_v;
 static IInvokeProviderVtbl invoke_v;
 static IToggleProviderVtbl toggle_v;
 static IValueProviderVtbl value_v;
+static ITextProviderVtbl text_v;
 static void state_ref(AccessibleState *s){InterlockedIncrement(&s->refs);}
 static void state_unref(AccessibleState *s){if(!InterlockedDecrement(&s->refs))HeapFree(GetProcessHeap(),0,s);}
 AccessibleState *access_new(HWND hwnd,uint32_t window_id){
@@ -58,7 +64,7 @@ AccessibleState *access_new(HWND hwnd,uint32_t window_id){
     s->refs=1;InitializeSRWLock(&s->lock);s->hwnd=hwnd;s->thread=GetCurrentThreadId();s->window_id=window_id;return s;
 }
 static void clear_values(Snapshot *snap){
-    for(unsigned i=0;i<snap->count;i++){WCHAR *v=snap->nodes[i].value;if(v){HeapFree(GetProcessHeap(),0,v);snap->nodes[i].value=NULL;}}
+    for(unsigned i=0;i<snap->count;i++){WCHAR *v=snap->nodes[i].value;if(v){HeapFree(GetProcessHeap(),0,v);snap->nodes[i].value=NULL;}if(snap->nodes[i].boundary){HeapFree(GetProcessHeap(),0,snap->nodes[i].boundary);snap->nodes[i].boundary=NULL;}}
     snap->count=0;
 }
 void access_destroy(AccessibleState *s){if(!s)return;AcquireSRWLockExclusive(&s->lock);s->hwnd=NULL;clear_values(&s->published);clear_values(&s->staging);ReleaseSRWLockExclusive(&s->lock);state_unref(s);}
@@ -86,13 +92,31 @@ int access_value(AccessibleState *s,uint32_t id,const uint8_t *text,size_t len){
     WCHAR *v=HeapAlloc(GetProcessHeap(),HEAP_ZERO_MEMORY,((size_t)chars+1)*sizeof(WCHAR));
     if(!v)return 0;
     if(chars&&MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,(const char*)text,(int)len,v,chars)!=chars){HeapFree(GetProcessHeap(),0,v);return 0;}
-    n->value=v;n->has_value=1;return 1;
+    n->value=v;n->has_value=1;n->units=chars;return 1;
+}
+int access_document(AccessibleState *s,uint32_t id,const uint8_t *text,size_t len,const uint8_t *boundary,size_t left,size_t right){
+    if(!boundary||left>right||right>len||len>4096||!boundary[0]||!boundary[len]||!boundary[left]||!boundary[right])return 0;
+    if(!access_value(s,id,text,len))return 0;
+    Node *n=node(&s->staging,id);
+    uint8_t *map=HeapAlloc(GetProcessHeap(),HEAP_ZERO_MEMORY,(size_t)n->units+1);
+    if(!map)return 0; // ValuePattern remains available on allocation failure.
+    int u=0;size_t b=0;
+    while(b<len){
+        if(boundary[b])map[u]=1;
+        if(b==left)n->left=u;
+        if(b==right)n->right=u;
+        unsigned c=text[b];size_t step=c<0x80?1:c<0xe0?2:c<0xf0?3:4;
+        b+=step;u+=step==4?2:1;
+    }
+    if(u!=n->units){HeapFree(GetProcessHeap(),0,map);return 0;}
+    map[u]=1;if(left==len)n->left=u;if(right==len)n->right=u;
+    n->boundary=map;n->document=1;return 1;
 }
 static Provider *provider(AccessibleState *s,uint32_t id){
     Provider *p=HeapAlloc(GetProcessHeap(),HEAP_ZERO_MEMORY,sizeof *p);
     if(!p)return NULL;
     p->simple.lpVtbl=&simple_v;p->fragment.lpVtbl=&fragment_v;p->root.lpVtbl=&root_v;
-    p->invoke.lpVtbl=&invoke_v;p->toggle.lpVtbl=&toggle_v;p->value.lpVtbl=&value_v;
+    p->invoke.lpVtbl=&invoke_v;p->toggle.lpVtbl=&toggle_v;p->value.lpVtbl=&value_v;p->text.lpVtbl=&text_v;
     p->refs=1;p->state=s;p->id=id;state_ref(s);return p;
 }
 static ULONG retain(Provider *p){return InterlockedIncrement(&p->refs);}
@@ -103,7 +127,7 @@ static int copy_node(Provider *p,Node *out,HWND *hwnd){
     AcquireSRWLockShared(&s->lock);
     if(s->hwnd){
         Node *n=node(&s->published,p->id);
-        if(!p->id||n){if(out&&n){*out=*n;out->value=NULL;}if(hwnd)*hwnd=s->hwnd;ok=1;}
+        if(!p->id||n){if(out&&n){*out=*n;out->value=NULL;out->boundary=NULL;}if(hwnd)*hwnd=s->hwnd;ok=1;}
     }
     ReleaseSRWLockShared(&s->lock);return ok;
 }
@@ -115,6 +139,7 @@ static HRESULT qi(Provider *p,REFIID iid,void **out){
     else if(p->id){
         Node n={0};
         if(copy_node(p,&n,NULL)){
+            if(n.kind==8&&n.document&&IsEqualIID(iid,&IID_ITextProvider))*out=&p->text;
             if(n.kind==8&&n.has_value&&IsEqualIID(iid,&IID_IValueProvider))*out=&p->value;
             if(n.kind==2&&IsEqualIID(iid,&IID_IInvokeProvider))*out=&p->invoke;
             if((n.kind==3||n.kind==4)&&IsEqualIID(iid,&IID_IToggleProvider))*out=&p->toggle;
@@ -133,10 +158,12 @@ LIFETIME(r,IRawElementProviderFragmentRoot,root)
 LIFETIME(i,IInvokeProvider,invoke)
 LIFETIME(t,IToggleProvider,toggle)
 LIFETIME(v,IValueProvider,value)
+LIFETIME(tx,ITextProvider,text)
 static HRESULT STDMETHODCALLTYPE options(IRawElementProviderSimple *i,enum ProviderOptions *out){(void)i;*out=ProviderOptions_ServerSideProvider;return S_OK;}
 static HRESULT STDMETHODCALLTYPE pattern(IRawElementProviderSimple *i,PATTERNID id,IUnknown **out){
     Provider *p=OBJ(i,simple);*out=NULL;Node n={0};
     if(!copy_node(p,&n,NULL))return UIA_E_ELEMENTNOTAVAILABLE;
+    if(p->id&&n.kind==8&&n.document&&id==UIA_TextPatternId){*out=(IUnknown*)&p->text;retain(p);}
     if(p->id&&n.kind==8&&n.has_value&&id==UIA_ValuePatternId){*out=(IUnknown*)&p->value;retain(p);}
     if(p->id&&n.kind==2&&id==UIA_InvokePatternId){*out=(IUnknown*)&p->invoke;retain(p);}
     if(p->id&&(n.kind==3||n.kind==4)&&id==UIA_TogglePatternId){*out=(IUnknown*)&p->toggle;retain(p);}
@@ -277,6 +304,199 @@ static HRESULT STDMETHODCALLTYPE value_readonly(IValueProvider *i,BOOL *out){
     Node n={0};if(!copy_node(OBJ(i,value),&n,NULL)||n.kind!=8||!n.has_value)return UIA_E_ELEMENTNOTAVAILABLE;
     *out=TRUE;return S_OK;
 }
+// Read-only TextPattern preview. Ranges retain identity and endpoints, never a
+// copy of the document. All reads validate the revision under the window lock.
+typedef struct TextRange {
+    ITextRangeProvider iface;
+    volatile LONG refs, packed;
+    AccessibleState *state;
+    uint32_t id;
+    uint64_t revision;
+} TextRange;
+static ITextRangeProviderVtbl range_v;
+static TextRange *range_obj(ITextRangeProvider *i){return (TextRange*)i;}
+static LONG pack_range(int a,int b){return (LONG)((unsigned)a|((unsigned)b<<16));}
+static void endpoints(TextRange *r,int *a,int *b){unsigned p=(unsigned)InterlockedCompareExchange(&r->packed,0,0);*a=p&0xffff;*b=p>>16;}
+static Node *range_node(TextRange *r){
+    Node *n=node(&r->state->published,r->id);
+    return r->state->hwnd&&n&&n->document&&n->revision==r->revision?n:NULL;
+}
+static Node *doc_node(Provider *p){Node *n=node(&p->state->published,p->id);return p->state->hwnd&&n&&n->document?n:NULL;}
+static HRESULT range_make(AccessibleState *s,uint32_t id,uint64_t revision,int a,int b,ITextRangeProvider **out){
+    *out=NULL;TextRange *r=HeapAlloc(GetProcessHeap(),HEAP_ZERO_MEMORY,sizeof *r);
+    if(!r)return E_OUTOFMEMORY;
+    r->iface.lpVtbl=&range_v;r->refs=1;r->packed=pack_range(a,b);r->state=s;r->id=id;r->revision=revision;state_ref(s);*out=&r->iface;return S_OK;
+}
+static HRESULT STDMETHODCALLTYPE range_qi(ITextRangeProvider *i,REFIID iid,void **out){
+    if(!out)return E_POINTER;*out=NULL;
+    if(!IsEqualIID(iid,&IID_IUnknown)&&!IsEqualIID(iid,&IID_ITextRangeProvider))return E_NOINTERFACE;
+    *out=i;InterlockedIncrement(&range_obj(i)->refs);return S_OK;
+}
+static ULONG STDMETHODCALLTYPE range_add(ITextRangeProvider *i){return InterlockedIncrement(&range_obj(i)->refs);}
+static ULONG STDMETHODCALLTYPE range_release(ITextRangeProvider *i){
+    TextRange *r=range_obj(i);LONG n=InterlockedDecrement(&r->refs);
+    if(!n){state_unref(r->state);HeapFree(GetProcessHeap(),0,r);}return (ULONG)n;
+}
+static int same_range(TextRange *r,ITextRangeProvider *other){
+    if(!other||other->lpVtbl!=&range_v)return 0;
+    TextRange *o=range_obj(other);return r->state==o->state&&r->id==o->id&&r->revision==o->revision;
+}
+static HRESULT STDMETHODCALLTYPE range_clone(ITextRangeProvider *i,ITextRangeProvider **out){
+    TextRange *r=range_obj(i);*out=NULL;AcquireSRWLockShared(&r->state->lock);
+    HRESULT hr=UIA_E_ELEMENTNOTAVAILABLE;
+    if(range_node(r)){int a,b;endpoints(r,&a,&b);hr=range_make(r->state,r->id,r->revision,a,b,out);}
+    ReleaseSRWLockShared(&r->state->lock);return hr;
+}
+static HRESULT STDMETHODCALLTYPE range_compare(ITextRangeProvider *i,ITextRangeProvider *other,WINBOOL *out){
+    TextRange *r=range_obj(i);*out=FALSE;AcquireSRWLockShared(&r->state->lock);
+    HRESULT hr=UIA_E_ELEMENTNOTAVAILABLE;
+    if(range_node(r)){hr=S_OK;if(same_range(r,other)){int a,b,c,d;endpoints(r,&a,&b);endpoints(range_obj(other),&c,&d);*out=a==c&&b==d;}}
+    ReleaseSRWLockShared(&r->state->lock);return hr;
+}
+static int endpoint_valid(enum TextPatternRangeEndpoint e){return e==TextPatternRangeEndpoint_Start||e==TextPatternRangeEndpoint_End;}
+static int endpoint_at(TextRange *r,enum TextPatternRangeEndpoint e){int a,b;endpoints(r,&a,&b);return e==TextPatternRangeEndpoint_Start?a:b;}
+static void set_endpoint(TextRange *r,enum TextPatternRangeEndpoint e,int pos){
+    int a,b;endpoints(r,&a,&b);
+    if(e==TextPatternRangeEndpoint_Start){a=pos;if(b<a)b=a;}else{b=pos;if(a>b)a=b;}
+    InterlockedExchange(&r->packed,pack_range(a,b));
+}
+static HRESULT STDMETHODCALLTYPE range_compare_end(ITextRangeProvider *i,enum TextPatternRangeEndpoint endpoint,ITextRangeProvider *other,enum TextPatternRangeEndpoint target,int *out){
+    TextRange *r=range_obj(i);*out=0;
+    if(!endpoint_valid(endpoint)||!endpoint_valid(target)||!same_range(r,other))return E_INVALIDARG;
+    AcquireSRWLockShared(&r->state->lock);HRESULT hr=UIA_E_ELEMENTNOTAVAILABLE;
+    if(range_node(r)){*out=endpoint_at(r,endpoint)-endpoint_at(range_obj(other),target);hr=S_OK;}
+    ReleaseSRWLockShared(&r->state->lock);return hr;
+}
+// Supported units: grapheme Character, hard Paragraph, Document. Unsupported
+// smaller units use the next larger supported unit (no claimed visual Line).
+static int unit_supported(enum TextUnit unit){return unit>=TextUnit_Character&&unit<=TextUnit_Document;}
+static int unit_boundary(Node *n,int p,enum TextUnit unit){
+    if(p==0||p==n->units)return 1;
+    if(!n->boundary[p])return 0;
+    if(unit==TextUnit_Character)return 1;
+    if(unit<=TextUnit_Paragraph)return n->value[p-1]==L'\n';
+    return 0;
+}
+static int unit_floor(Node *n,int p,enum TextUnit unit){while(p>0&&!unit_boundary(n,p,unit))p--;return p;}
+static int unit_step(Node *n,int p,enum TextUnit unit,int dir){
+    if(dir>0){if(p==n->units)return p;do{p++;}while(!unit_boundary(n,p,unit));}
+    else{if(p==0)return 0;do{p--;}while(!unit_boundary(n,p,unit));}
+    return p;
+}
+static int shift_units(Node *n,int *pos,enum TextUnit unit,int count){
+    int moved=0,dir=count<0?-1:1;
+    while(moved!=count){int next=unit_step(n,*pos,unit,dir);if(next==*pos)break;*pos=next;moved+=dir;}
+    return moved;
+}
+static HRESULT STDMETHODCALLTYPE range_expand(ITextRangeProvider *i,enum TextUnit unit){
+    if(!unit_supported(unit))return E_INVALIDARG;
+    TextRange *r=range_obj(i);AcquireSRWLockShared(&r->state->lock);Node *n=range_node(r);
+    if(n){int a,b;endpoints(r,&a,&b);a=unit_floor(n,a,unit);if(a==n->units&&a>0)a=unit_step(n,a,unit,-1);b=unit_step(n,a,unit,1);InterlockedExchange(&r->packed,pack_range(a,b));}
+    int valid=n!=NULL;ReleaseSRWLockShared(&r->state->lock);return valid?S_OK:UIA_E_ELEMENTNOTAVAILABLE;
+}
+static HRESULT STDMETHODCALLTYPE range_find_attribute(ITextRangeProvider *i,TEXTATTRIBUTEID attr,VARIANT val,WINBOOL backward,ITextRangeProvider **out){
+    (void)attr;(void)val;(void)backward;*out=NULL;TextRange *r=range_obj(i);
+    AcquireSRWLockShared(&r->state->lock);int ok=range_node(r)!=NULL;ReleaseSRWLockShared(&r->state->lock);return ok?S_OK:UIA_E_ELEMENTNOTAVAILABLE;
+}
+static HRESULT STDMETHODCALLTYPE range_find_text(ITextRangeProvider *i,BSTR text,WINBOOL backward,WINBOOL ignore_case,ITextRangeProvider **out){
+    *out=NULL;UINT len=SysStringLen(text);if(!len||len>4096)return E_INVALIDARG;
+    TextRange *r=range_obj(i);AcquireSRWLockShared(&r->state->lock);Node *n=range_node(r);HRESULT hr=UIA_E_ELEMENTNOTAVAILABLE;
+    if(n){int a,b;endpoints(r,&a,&b);hr=S_OK;
+        if((int)len<=b-a){int first=backward?b-(int)len:a,last=backward?a:b-(int)len,step=backward?-1:1;
+            for(int p=first;;p+=step){
+                if(n->boundary[p]&&n->boundary[p+len]&&CompareStringOrdinal(n->value+p,(int)len,text,(int)len,ignore_case)==CSTR_EQUAL){hr=range_make(r->state,r->id,r->revision,p,p+(int)len,out);break;}
+                if(p==last)break;
+            }
+        }
+    }
+    ReleaseSRWLockShared(&r->state->lock);return hr;
+}
+static HRESULT STDMETHODCALLTYPE range_attribute(ITextRangeProvider *i,TEXTATTRIBUTEID attr,VARIANT *out){
+    VariantInit(out);TextRange *r=range_obj(i);
+    AcquireSRWLockShared(&r->state->lock);int ok=range_node(r)!=NULL;ReleaseSRWLockShared(&r->state->lock);
+    if(!ok)return UIA_E_ELEMENTNOTAVAILABLE;
+    (void)attr;IUnknown *unknown=NULL;HRESULT hr=UiaGetReservedNotSupportedValue(&unknown);
+    if(SUCCEEDED(hr)){out->vt=VT_UNKNOWN;out->punkVal=unknown;}return hr;
+}
+static HRESULT range_unimplemented(TextRange *r){
+    AcquireSRWLockShared(&r->state->lock);int ok=range_node(r)!=NULL;ReleaseSRWLockShared(&r->state->lock);
+    return ok?UIA_E_NOTSUPPORTED:UIA_E_ELEMENTNOTAVAILABLE;
+}
+static HRESULT STDMETHODCALLTYPE range_rectangles(ITextRangeProvider *i,SAFEARRAY **out){*out=NULL;return range_unimplemented(range_obj(i));}
+static HRESULT STDMETHODCALLTYPE range_enclosing(ITextRangeProvider *i,IRawElementProviderSimple **out){
+    *out=NULL;TextRange *r=range_obj(i);AcquireSRWLockShared(&r->state->lock);HRESULT hr=UIA_E_ELEMENTNOTAVAILABLE;
+    if(range_node(r)){Provider *p=provider(r->state,r->id);if(p){*out=&p->simple;hr=S_OK;}else hr=E_OUTOFMEMORY;}
+    ReleaseSRWLockShared(&r->state->lock);return hr;
+}
+static HRESULT STDMETHODCALLTYPE range_text(ITextRangeProvider *i,int max,BSTR *out){
+    *out=NULL;if(max< -1)return E_INVALIDARG;
+    TextRange *r=range_obj(i);AcquireSRWLockShared(&r->state->lock);Node *n=range_node(r);HRESULT hr=UIA_E_ELEMENTNOTAVAILABLE;
+    if(n){int a,b;endpoints(r,&a,&b);
+        // A length limit never splits an extended grapheme or surrogate pair.
+        if(max>=0&&max<b-a){b=a+max;while(b>a&&!n->boundary[b])b--;}
+        *out=SysAllocStringLen(n->value+a,(UINT)(b-a));hr=*out?S_OK:E_OUTOFMEMORY;
+    }
+    ReleaseSRWLockShared(&r->state->lock);return hr;
+}
+static HRESULT STDMETHODCALLTYPE range_move(ITextRangeProvider *i,enum TextUnit unit,int count,int *out){
+    *out=0;if(!unit_supported(unit))return E_INVALIDARG;
+    TextRange *r=range_obj(i);AcquireSRWLockShared(&r->state->lock);Node *n=range_node(r);
+    if(n&&count){int a,b;endpoints(r,&a,&b);int degenerate=a==b;
+        a=unit_floor(n,a,unit);
+        *out=shift_units(n,&a,unit,count);
+        if(!degenerate&&a==n->units&&a>0){a=unit_step(n,a,unit,-1);if(*out>0)(*out)--;}
+        b=degenerate?a:unit_step(n,a,unit,1);
+        InterlockedExchange(&r->packed,pack_range(a,b));
+    }
+    int valid=n!=NULL;ReleaseSRWLockShared(&r->state->lock);return valid?S_OK:UIA_E_ELEMENTNOTAVAILABLE;
+}
+static HRESULT STDMETHODCALLTYPE range_move_end(ITextRangeProvider *i,enum TextPatternRangeEndpoint endpoint,enum TextUnit unit,int count,int *out){
+    *out=0;if(!endpoint_valid(endpoint)||!unit_supported(unit))return E_INVALIDARG;
+    TextRange *r=range_obj(i);AcquireSRWLockShared(&r->state->lock);Node *n=range_node(r);
+    if(n&&count){int pos=endpoint_at(r,endpoint);*out=shift_units(n,&pos,unit,count);set_endpoint(r,endpoint,pos);}
+    int valid=n!=NULL;ReleaseSRWLockShared(&r->state->lock);return valid?S_OK:UIA_E_ELEMENTNOTAVAILABLE;
+}
+static HRESULT STDMETHODCALLTYPE range_move_to(ITextRangeProvider *i,enum TextPatternRangeEndpoint endpoint,ITextRangeProvider *other,enum TextPatternRangeEndpoint target){
+    TextRange *r=range_obj(i);if(!endpoint_valid(endpoint)||!endpoint_valid(target)||!same_range(r,other))return E_INVALIDARG;
+    AcquireSRWLockShared(&r->state->lock);Node *n=range_node(r);
+    if(n)set_endpoint(r,endpoint,endpoint_at(range_obj(other),target));
+    int valid=n!=NULL;ReleaseSRWLockShared(&r->state->lock);return valid?S_OK:UIA_E_ELEMENTNOTAVAILABLE;
+}
+static HRESULT STDMETHODCALLTYPE range_select(ITextRangeProvider *i){return range_unimplemented(range_obj(i));}
+static HRESULT STDMETHODCALLTYPE range_scroll(ITextRangeProvider *i,WINBOOL top){(void)top;return range_unimplemented(range_obj(i));}
+static HRESULT STDMETHODCALLTYPE range_children(ITextRangeProvider *i,SAFEARRAY **out){
+    *out=NULL;TextRange *r=range_obj(i);AcquireSRWLockShared(&r->state->lock);int ok=range_node(r)!=NULL;ReleaseSRWLockShared(&r->state->lock);
+    if(!ok)return UIA_E_ELEMENTNOTAVAILABLE;
+    *out=SafeArrayCreateVector(VT_UNKNOWN,0,0);return *out?S_OK:E_OUTOFMEMORY;
+}
+static ITextRangeProviderVtbl range_v={range_qi,range_add,range_release,range_clone,range_compare,range_compare_end,range_expand,range_find_attribute,range_find_text,range_attribute,range_rectangles,range_enclosing,range_text,range_move,range_move_end,range_move_to,range_select,range_select,range_select,range_scroll,range_children};
+static HRESULT STDMETHODCALLTYPE text_selection(ITextProvider *i,SAFEARRAY **out){
+    *out=NULL;Provider *p=OBJ(i,text);AccessibleState *s=p->state;ITextRangeProvider *range=NULL;
+    AcquireSRWLockShared(&s->lock);Node *n=doc_node(p);HRESULT hr=n?range_make(s,p->id,n->revision,n->left,n->right,&range):UIA_E_ELEMENTNOTAVAILABLE;
+    ReleaseSRWLockShared(&s->lock);if(FAILED(hr))return hr;
+    SAFEARRAY *a=SafeArrayCreateVector(VT_UNKNOWN,0,1);if(!a){ITextRangeProvider_Release(range);return E_OUTOFMEMORY;}
+    LONG index=0;hr=SafeArrayPutElement(a,&index,range);ITextRangeProvider_Release(range);
+    if(FAILED(hr)){SafeArrayDestroy(a);return hr;}*out=a;return S_OK;
+}
+static HRESULT text_unimplemented(Provider *p){
+    AcquireSRWLockShared(&p->state->lock);int ok=doc_node(p)!=NULL;ReleaseSRWLockShared(&p->state->lock);
+    return ok?UIA_E_NOTSUPPORTED:UIA_E_ELEMENTNOTAVAILABLE;
+}
+static HRESULT STDMETHODCALLTYPE text_visible(ITextProvider *i,SAFEARRAY **out){*out=NULL;return text_unimplemented(OBJ(i,text));}
+static HRESULT STDMETHODCALLTYPE text_child(ITextProvider *i,IRawElementProviderSimple *child,ITextRangeProvider **out){(void)child;*out=NULL;return text_unimplemented(OBJ(i,text));}
+static HRESULT STDMETHODCALLTYPE text_point(ITextProvider *i,struct UiaPoint point,ITextRangeProvider **out){(void)point;*out=NULL;return text_unimplemented(OBJ(i,text));}
+static HRESULT STDMETHODCALLTYPE text_document(ITextProvider *i,ITextRangeProvider **out){
+    *out=NULL;Provider *p=OBJ(i,text);AcquireSRWLockShared(&p->state->lock);Node *n=doc_node(p);
+    HRESULT hr=n?range_make(p->state,p->id,n->revision,0,n->units,out):UIA_E_ELEMENTNOTAVAILABLE;
+    ReleaseSRWLockShared(&p->state->lock);return hr;
+}
+static HRESULT STDMETHODCALLTYPE text_supported(ITextProvider *i,enum SupportedTextSelection *out){
+    Provider *p=OBJ(i,text);AcquireSRWLockShared(&p->state->lock);int ok=doc_node(p)!=NULL;ReleaseSRWLockShared(&p->state->lock);
+    if(!ok)return UIA_E_ELEMENTNOTAVAILABLE;
+    *out=SupportedTextSelection_None;return S_OK; // Current selection can be queried; no automation mutation.
+}
+static ITextProviderVtbl text_v={tx_qi,tx_add,tx_release,text_selection,text_visible,text_child,text_point,text_document,text_supported};
+
 static IValueProviderVtbl value_v={v_qi,v_add,v_release,value_set,value_get,value_readonly};
 static IRawElementProviderSimpleVtbl simple_v={s_qi,s_add,s_release,options,pattern,property,host};
 static IRawElementProviderFragmentVtbl fragment_v={f_qi,f_add,f_release,navigate,runtime_id,bounds,embedded,set_focus,get_root};
@@ -296,6 +516,15 @@ void access_commit(AccessibleState *s){
         if(prev&&prev->kind==n->kind){
             if(prev->enabled!=n->enabled)changes[count++]=(struct Change){n->id,UIA_IsEnabledPropertyId,prev->enabled,n->enabled};
             if((n->kind==3||n->kind==4)&&prev->checked!=n->checked)changes[count++]=(struct Change){n->id,UIA_ToggleToggleStatePropertyId,prev->checked,n->checked};
+        }
+    }
+    // Ranges survive caret-only redraws, but never document edits, removal or re-opt-in.
+    for(unsigned j=0;j<s->staging.count;j++){
+        Node *n=&s->staging.nodes[j],*p=node(&s->published,n->id);
+        if(n->document){
+            if(p&&p->document&&p->units==n->units&&!memcmp(p->value,n->value,(size_t)n->units*sizeof(WCHAR)))n->revision=p->revision;
+            else if(s->revision!=UINT64_MAX)n->revision=++s->revision;
+            else n->document=0;
         }
     }
     clear_values(&s->published);

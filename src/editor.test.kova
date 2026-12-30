@@ -202,3 +202,31 @@ test "multiline enter event is an edit and bounded text rejects overflow" {
     testing::expect(e->insert(big))
     testing::expect(!e->insert("\n") && e.value().len() == MAX_EDIT_BYTES)
 }
+
+test "wrapped editor is opt-in and single-line cannot wrap" {
+    var plain = TextEdit.new("a")
+    plain->set_wrap(true)
+    testing::expect(!plain.wrap_enabled())
+    var multi = TextEdit.new_multiline("a\nb")
+    testing::expect(!multi.wrap_enabled())
+    multi->set_wrap(true)
+    testing::expect(multi.wrap_enabled() && multi.value() == "a\nb")
+    multi->set_wrap(false)
+    testing::expect(!multi.wrap_enabled())
+    var wrapped = TextEdit.new_wrapped("a\nb")
+    testing::expect(wrapped.is_multiline() && wrapped.wrap_enabled())
+    testing::expect(!wrapped.dragging())
+    wrapped->cancel_pointer()
+    testing::expect(!wrapped.dragging())
+}
+
+test "document field retains interactive identity and rejects duplicates" {
+    var ui = Ui.new()
+    let editor = TextEdit.new_wrapped("Unicode")
+    let bounds = Rect.new(0, 0, 100, 40)
+    testing::expect(!ui->field_document(0, bounds, "Invalid", editor, true))
+    testing::expect(ui->field_document(10, bounds, "Document", editor, true))
+    testing::expect(!ui->field_document(10, bounds, "Duplicate", editor, true))
+    ui->focus_next(false)
+    testing::expect(ui.focus_id() == 10)
+}

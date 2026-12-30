@@ -22,6 +22,9 @@ pub struct TextEdit {
     scroll_y: f32,
     follow_caret: bool,
     vertical_column: usize,
+    wrap: bool,
+    drag_active: bool,
+    visual_x: f32,
 }
 
 pub fn TextEdit.new(text: String) TextEdit {
@@ -30,6 +33,31 @@ pub fn TextEdit.new(text: String) TextEdit {
 
 pub fn TextEdit.new_multiline(text: String) TextEdit {
     return TextEdit.make(text, true)
+}
+
+pub fn TextEdit.new_wrapped(text: String) TextEdit {
+    var e = TextEdit.make(text, true)
+    e.wrap = true
+    return e
+}
+
+pub fn (e: TextEdit).wrap_enabled() bool {
+    return e.wrap
+}
+
+pub fn (e: mut TextEdit)->set_wrap(enabled: bool) {
+    e.wrap = enabled && e.multiline
+    e.scroll = 0
+    e.follow_caret = true
+    e.visual_x = -1
+}
+
+pub fn (e: TextEdit).dragging() bool {
+    return e.drag_active
+}
+
+pub fn (e: mut TextEdit)->cancel_pointer() {
+    e.drag_active = false
 }
 
 fn TextEdit.make(text: String, multiline: bool) TextEdit {
@@ -47,6 +75,9 @@ fn TextEdit.make(text: String, multiline: bool) TextEdit {
         scroll_y: 0,
         follow_caret: true,
         vertical_column: MAX_EDIT_BYTES + 1,
+        wrap: false,
+        drag_active: false,
+        visual_x: -1,
     }
 }
 
@@ -178,6 +209,7 @@ pub fn (e: mut TextEdit)->set_caret(offset: usize, extend: bool) {
     e.cursor = floor_boundary(e.text, offset)
     e.follow_caret = true
     e.vertical_column = MAX_EDIT_BYTES + 1
+    e.visual_x = -1
     if !extend {
         e.anchor = e.cursor
     }
@@ -189,6 +221,7 @@ pub fn (e: mut TextEdit)->select_all() {
     e.cursor = e.text.len()
     e.follow_caret = true
     e.vertical_column = MAX_EDIT_BYTES + 1
+    e.visual_x = -1
     e.preedit->clear()
 }
 
@@ -231,6 +264,7 @@ fn (e: mut TextEdit)->restore(snap: own EditSnapshot) {
     e.anchor = snap.anchor
     e.follow_caret = true
     e.vertical_column = MAX_EDIT_BYTES + 1
+    e.visual_x = -1
     e.preedit->clear()
 }
 
@@ -273,6 +307,7 @@ fn (e: mut TextEdit)->replace(start: usize, end: usize, insert: String) bool {
     fresh->append(e.text[end..])
     e.follow_caret = true
     e.vertical_column = MAX_EDIT_BYTES + 1
+    e.visual_x = -1
     if fresh == e.text {
         e.cursor = ceil_boundary(fresh, start + insert.len())
         e.anchor = e.cursor

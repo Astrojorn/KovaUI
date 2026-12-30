@@ -56,26 +56,90 @@ fn (e: mut TextEdit)->click_at(bounds: Rect, t: Theme, x: f32, y: f32, extend: b
     if e.multiline {
         at_y = y - inner.y + e.scroll_y
     }
-    let offset: usize = c::kui_edit_hit_at(
+    let offset: usize = c::kui_edit_hit_width(
         e.text.bytes(),
         e.text.len(),
         t.text_size,
+        e.wrap_width(inner),
         x - inner.x + e.scroll,
         at_y,
     )
     e->set_caret(offset, extend)
 }
 
+fn (e: TextEdit).wrap_width(inner: Rect) f32 {
+    if e.wrap && inner.w > 0 {
+        return inner.w
+    }
+    return 0
+}
+
+#c(thread_bound)
+fn (e: mut TextEdit)->visual_vertical(bounds: Rect, t: Theme, down: bool, extend: bool) bool {
+    let width: f32 = e.wrap_width(bounds.inset(t.padding))
+    if width <= 0 {
+        return e->move_vertical(down, extend)
+    }
+    var preferred: f32 = e.visual_x
+    if preferred < 0 {
+        let m: c::KuiEditMetrics = c::kui_edit_metrics_width(
+            e.text.bytes(),
+            e.text.len(),
+            e.cursor,
+            t.text_size,
+            width,
+        )
+        preferred = m.x
+    }
+    var direction: i32 = 0
+    if down {
+        direction = 1
+    }
+    let next: usize = c::kui_edit_vertical(
+        e.text.bytes(),
+        e.text.len(),
+        e.cursor,
+        t.text_size,
+        width,
+        preferred,
+        direction,
+    )
+    if next == e.cursor {
+        return false
+    }
+    e->set_caret(next, extend)
+    e.visual_x = preferred
+    return true
+}
+
 pub fn (e: mut TextEdit)->event(input: Event, bounds: Rect, theme: Theme) bool {
     let extend: bool = (input.mods & MOD_SHIFT) != 0
     let ctrl: bool = (input.mods & MOD_CTRL) != 0
-    if input.kind == EVENT_CLICK && bounds.contains(input.x, input.y) {
+    if input.kind == EVENT_POINTER_CANCEL {
+        let active: bool = e.drag_active
+        e->cancel_pointer()
+        return active
+    }
+    if input.kind == EVENT_POINTER_MOVE && e.drag_active {
+        e->click_at(bounds, theme, input.x, input.y, true)
+        return true
+    }
+    if (input.kind == EVENT_CLICK || input.kind == EVENT_POINTER_UP) && e.drag_active {
+        e->click_at(bounds, theme, input.x, input.y, true)
+        e->cancel_pointer()
+        return true
+    }
+    if (
+        ((input.kind == EVENT_POINTER_DOWN && input.value == 1) || input.kind == EVENT_CLICK)
+        && bounds.contains(input.x, input.y)
+    ) {
         if e.has_composition() {
             ime_focus(false)
             ime_focus(true)
             e->cancel_composition()
         }
         e->click_at(bounds, theme, input.x, input.y, extend)
+        e.drag_active = input.kind == EVENT_POINTER_DOWN
         return true
     }
     if input.kind == EVENT_SCROLL && e.multiline && bounds.contains(input.x, input.y) {
@@ -135,6 +199,9 @@ pub fn (e: mut TextEdit)->event(input: Event, bounds: Rect, theme: Theme) bool {
         return e->insert("\n")
     }
     if e.multiline && (input.value == 38 || input.value == 40) {
+        if e.wrap {
+            return e->visual_vertical(bounds, theme, input.value == 40, extend)
+        }
         return e->move_vertical(input.value == 40, extend)
     }
     if input.value == 37 {
@@ -189,11 +256,12 @@ pub fn (e: mut TextEdit)->draw(bounds: Rect, t: Theme, focused: bool) {
         right = left + e.preedit.len()
         caret = right
     }
-    let metrics: c::KuiEditMetrics = c::kui_edit_metrics(
+    let metrics: c::KuiEditMetrics = c::kui_edit_metrics_width(
         display.bytes(),
         display.len(),
         caret,
         t.text_size,
+        e.wrap_width(inner),
     )
     let x: f32 = metrics.x
     if e.follow_caret {
@@ -219,7 +287,7 @@ pub fn (e: mut TextEdit)->draw(bounds: Rect, t: Theme, focused: bool) {
     if !e.multiline {
         e.scroll_y = 0
     }
-    if display.len() == 0 {
+    if display.len() == 0 || e.wrap {
         e.scroll = 0
     }
     var f: i32 = 0
@@ -235,7 +303,7 @@ pub fn (e: mut TextEdit)->draw(bounds: Rect, t: Theme, focused: bool) {
     if focused {
         selection = t.control
     }
-    c::kui_edit_render_at(
+    c::kui_edit_render_width(
         display.bytes(),
         display.len(),
         left,
@@ -248,6 +316,7 @@ pub fn (e: mut TextEdit)->draw(bounds: Rect, t: Theme, focused: bool) {
         e.scroll,
         e.scroll_y,
         t.text_size,
+        e.wrap_width(inner),
         t.text,
         selection,
         t.accent,

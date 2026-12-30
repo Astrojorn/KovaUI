@@ -54,3 +54,7 @@ Canvas.reserve_cards(additional) reserves up to a million total cards for known 
 ## Version 0.10.0
 
 `TextEdit.new_multiline(text)`, `is_multiline()`, `move_home(document,extend)`, `move_end(document,extend)`, `move_vertical(down,extend)`, and `vertical_scroll()` extend the existing editor model without changing single-line construction. `Ui.field_value(id,bounds,name,value,enabled)` opts a named field into read-only UIA value access. See [editor](EDITOR.md) and [Windows accessibility](WINDOWS.md).
+
+## Version 0.11.0
+
+`TextEdit.new_wrapped(text)`, `set_wrap(enabled)`, `wrap_enabled()`, `dragging()` and `cancel_pointer()` add optional wrapping and captured drag handling. `TextEdit.event` uses visual Up/Down in wrapped mode; `move_vertical` remains logical. `Ui.field_document(id,bounds,name,editor,enabled)` explicitly enables a read-only UIA TextPattern range preview in addition to ValuePattern. See [EDITOR.md](EDITOR.md) and [WINDOWS.md](WINDOWS.md) for the consumer routing and incomplete UIA operations.

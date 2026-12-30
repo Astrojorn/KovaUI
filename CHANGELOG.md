@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0 - Wrapped native editor and accessible ranges
+
+- Opt-in DirectWrite wrapping, live reflow, visual row Up/Down and retained preferred x.
+- Captured drag selection, cancellation, and grapheme-safe hit testing.
+- Explicit document TextPattern read preview: document/selection ranges, grapheme movement, search, compare and revision-safe invalidation. ValuePattern remains compatible.
+- New native wrap and real GUI/UIA QA; no claim of full TextPattern geometry or automation selection.
+
 ## 0.10.0 - Native multiline editor and opt-in accessible value
 
 - Explicit multiline mode with normalized LF, grapheme-column navigation, vertical wheel/caret scrolling and native DirectWrite two-dimensional hit testing.
