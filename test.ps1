@@ -7,13 +7,13 @@ if($ClangBin){$env:Path="$ClangBin;$env:Path"}
 if($LASTEXITCODE){throw 'Unit tests failed'}
 if(!$SkipGpu){
   & "$PSScriptRoot/build.ps1" -Kova $Kova -ClangBin $ClangBin
-  & "$PSScriptRoot/dist/v0.5.0/smoke.exe"
+  & "$PSScriptRoot/dist/v0.6.0/smoke.exe"
   if($LASTEXITCODE){throw "GPU smoke failed: $LASTEXITCODE"}
   Write-Host 'GPU smoke passed'
-  & "$PSScriptRoot/dist/v0.5.0/image_smoke.exe"
+  & "$PSScriptRoot/dist/v0.6.0/image_smoke.exe"
   if($LASTEXITCODE){throw "Image smoke failed: $LASTEXITCODE"}
   Write-Host 'Image smoke passed'
-  & "$PSScriptRoot/dist/v0.5.0/window_smoke.exe"
+  & "$PSScriptRoot/dist/v0.6.0/window_smoke.exe"
   if($LASTEXITCODE){throw "Window smoke failed: $LASTEXITCODE"}
   Write-Host 'Window smoke passed'
 }

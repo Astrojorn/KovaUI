@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0 - Reproducible native performance benchmark
+
+- Dedicated Kova 10,000-card canvas load test with bounded warmup, normal/dense pan and per-frame monotonic samples.
+- Isolated runner: startup, idle, synthetic Win32 input latency, active CPU/RAM/GPU/VRAM sampling and cooldown; repeatable JSON and CSV with optional Argus PID metrics.
+- No new dependency in the production renderer; historical version artifacts and public API retained.
+- Distinguishes frame submission completion from physically displayed FPS, resident memory from private commit, and software latency from click-to-photon.
+
 ## 0.5.0 - Multiple native windows, menus and UI Automation
 
 - Independent top-level native windows, bounded event queue, per-window drawing and input state; shared CPU image handles with per-window GPU cache.

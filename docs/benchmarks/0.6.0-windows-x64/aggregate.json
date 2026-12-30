@@ -1,0 +1,158 @@
+{
+  "machine": {
+    "os": "Microsoft Windows NT 10.0.26300.0",
+    "logicalProcessors": 16,
+    "outerWidth": 1280,
+    "outerHeight": 800,
+    "cpuName": "AMD Ryzen 7 5700X 8-Core Processor             ",
+    "videoControllers": [
+      {
+        "Name": "AMD Radeon RX 9060 XT",
+        "DriverVersion": "32.0.32031.5009",
+        "CurrentHorizontalResolution": 2560,
+        "CurrentVerticalResolution": 1440,
+        "CurrentRefreshRate": 180
+      }
+    ]
+  },
+  "geometry": [
+    {
+      "run": 1,
+      "dpi": 144,
+      "clientWidth": 1258,
+      "clientHeight": 744
+    },
+    {
+      "run": 2,
+      "dpi": 144,
+      "clientWidth": 1258,
+      "clientHeight": 744
+    },
+    {
+      "run": 3,
+      "dpi": 144,
+      "clientWidth": 1258,
+      "clientHeight": 744
+    }
+  ],
+  "exeSha256": "AD28514C4EC857C7032E67573F58DBE9644B9E61ECC65AB40DDDFDA6175AC9AE",
+  "exeBytes": 326144,
+  "argusVersion": "0.10.1",
+  "argusFailedSamples": 0,
+  "startupExternalMs": [
+    204.305,
+    252.783,
+    189.897
+  ],
+  "startupInternalMs": [
+    151.28,
+    202.188,
+    139.942
+  ],
+  "frames": 12965,
+  "latency": {
+    "externalP95Ms": 13.3776,
+    "internalP50Ms": 1.236,
+    "n": 90,
+    "externalP50Ms": 11.6818,
+    "internalMaxMs": 2.645,
+    "externalMaxMs": 20.0585,
+    "internalP95Ms": 1.695
+  },
+  "scenarios": {
+    "idle": {
+      "resourceSamples": 30,
+      "foregroundSamples": 0,
+      "cpuTotalPercent": 0.0,
+      "privateResidentMiB": 16.92,
+      "privateResidentPeakMiB": 17.0,
+      "workingSetMiB": 43.1926,
+      "workingSetPeakMiB": 43.2344,
+      "privateCommitMiB": 37.1581,
+      "gpuPercent": 0.0,
+      "gpuPeakPercent": 0.0,
+      "gpuDedicatedMiB": 20.5,
+      "gpuDedicatedPeakMiB": 20.5,
+      "gpuSharedMiB": 2.8
+    },
+    "normal": {
+      "resourceSamples": 33,
+      "foregroundSamples": 0,
+      "cpuTotalPercent": 1.10671,
+      "privateResidentMiB": 17.0455,
+      "privateResidentPeakMiB": 17.1,
+      "workingSetMiB": 43.3513,
+      "workingSetPeakMiB": 43.3984,
+      "privateCommitMiB": 37.0121,
+      "gpuPercent": 2.6939,
+      "gpuPeakPercent": 2.7,
+      "gpuDedicatedMiB": 20.5,
+      "gpuDedicatedPeakMiB": 20.5,
+      "gpuSharedMiB": 2.8,
+      "frames": 6483,
+      "submissionsPerSecond": [
+        180.011,
+        180.012,
+        180.01
+      ],
+      "visibleMean": 20.3665,
+      "visiblePeak": 24.0,
+      "imagesMean": 4.3665,
+      "drawP50Ms": 5.499,
+      "drawP95Ms": 6.142,
+      "drawP99Ms": 6.372,
+      "intervalP50Ms": 5.546,
+      "intervalP95Ms": 6.187,
+      "intervalP99Ms": 6.457,
+      "intervalMaxMs": 8.647,
+      "intervalsOver10Ms": 0
+    },
+    "dense": {
+      "resourceSamples": 33,
+      "foregroundSamples": 0,
+      "cpuTotalPercent": 3.01235,
+      "privateResidentMiB": 17.5303,
+      "privateResidentPeakMiB": 17.6,
+      "workingSetMiB": 43.8678,
+      "workingSetPeakMiB": 43.8789,
+      "privateCommitMiB": 41.0059,
+      "gpuPercent": 8.2061,
+      "gpuPeakPercent": 8.3,
+      "gpuDedicatedMiB": 22.8,
+      "gpuDedicatedPeakMiB": 22.8,
+      "gpuSharedMiB": 2.8,
+      "frames": 6482,
+      "submissionsPerSecond": [
+        179.999,
+        180.011,
+        179.997
+      ],
+      "visibleMean": 69.8979,
+      "visiblePeak": 80.0,
+      "imagesMean": 12.3755,
+      "drawP50Ms": 5.503,
+      "drawP95Ms": 6.134,
+      "drawP99Ms": 6.358,
+      "intervalP50Ms": 5.551,
+      "intervalP95Ms": 6.182,
+      "intervalP99Ms": 6.428,
+      "intervalMaxMs": 7.805,
+      "intervalsOver10Ms": 0
+    },
+    "cooldown": {
+      "resourceSamples": 15,
+      "foregroundSamples": 0,
+      "cpuTotalPercent": 0.0,
+      "privateResidentMiB": 17.6,
+      "privateResidentPeakMiB": 17.6,
+      "workingSetMiB": 43.9596,
+      "workingSetPeakMiB": 43.9648,
+      "privateCommitMiB": 41.013,
+      "gpuPercent": 0.0,
+      "gpuPeakPercent": 0.0,
+      "gpuDedicatedMiB": 22.8,
+      "gpuDedicatedPeakMiB": 22.8,
+      "gpuSharedMiB": 2.8
+    }
+  }
+}

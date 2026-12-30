@@ -1,0 +1,1136 @@
+{
+  "schema": 1,
+  "utc": "2026-12-30T21:03:55.5904626Z",
+  "exeSha256": "AD28514C4EC857C7032E67573F58DBE9644B9E61ECC65AB40DDDFDA6175AC9AE",
+  "exeBytes": 326144,
+  "machine": {
+    "os": "Microsoft Windows NT 10.0.26300.0",
+    "logicalProcessors": 16,
+    "outerWidth": 1280,
+    "outerHeight": 800,
+    "cpuName": "AMD Ryzen 7 5700X 8-Core Processor             ",
+    "videoControllers": [
+      {
+        "Name": "AMD Radeon RX 9060 XT",
+        "DriverVersion": "32.0.32031.5009",
+        "CurrentHorizontalResolution": 2560,
+        "CurrentVerticalResolution": 1440,
+        "CurrentRefreshRate": 180
+      }
+    ]
+  },
+  "argusVersion": "0.10.1",
+  "argusFailedSamples": 0,
+  "repeats": 3,
+  "idleSeconds": 10,
+  "latencySamples": 30,
+  "runs": [
+    {
+      "run": 1,
+      "startupExternalMs": 204.305,
+      "startupInternalMs": 151.28,
+      "dpi": 144,
+      "clientWidth": 1258,
+      "clientHeight": 744,
+      "idle": {
+        "samples": 10,
+        "foregroundSamples": 0,
+        "seconds": 10.0057,
+        "cpuTotalPercent": 0.0,
+        "cpuSingleCoreEquivalentPercent": 0.0,
+        "workingSetMiB": {
+          "n": 10,
+          "mean": 43.1504,
+          "min": 43.1172,
+          "p50": 43.168,
+          "p95": 43.168,
+          "p99": 43.168,
+          "max": 43.168
+        },
+        "privateCommitMiB": {
+          "n": 10,
+          "mean": 37.1164,
+          "min": 37.0781,
+          "p50": 37.1367,
+          "p95": 37.1367,
+          "p99": 37.1367,
+          "max": 37.1367
+        },
+        "privateResidentMiB": {
+          "n": 10,
+          "mean": 16.86,
+          "min": 16.8,
+          "p50": 16.9,
+          "p95": 16.9,
+          "p99": 16.9,
+          "max": 16.9
+        },
+        "gpuPercent": {
+          "n": 10,
+          "mean": 0.0,
+          "min": 0.0,
+          "p50": 0.0,
+          "p95": 0.0,
+          "p99": 0.0,
+          "max": 0.0
+        },
+        "gpuDedicatedMiB": {
+          "n": 10,
+          "mean": 20.5,
+          "min": 20.5,
+          "p50": 20.5,
+          "p95": 20.5,
+          "p99": 20.5,
+          "max": 20.5
+        },
+        "gpuSharedMiB": {
+          "n": 10,
+          "mean": 2.8,
+          "min": 2.8,
+          "p50": 2.8,
+          "p95": 2.8,
+          "p99": 2.8,
+          "max": 2.8
+        }
+      },
+      "cooldown": {
+        "samples": 5,
+        "foregroundSamples": 0,
+        "seconds": 5.0095,
+        "cpuTotalPercent": 0.0,
+        "cpuSingleCoreEquivalentPercent": 0.0,
+        "workingSetMiB": {
+          "n": 5,
+          "mean": 43.9648,
+          "min": 43.9648,
+          "p50": 43.9648,
+          "p95": 43.9648,
+          "p99": 43.9648,
+          "max": 43.9648
+        },
+        "privateCommitMiB": {
+          "n": 5,
+          "mean": 40.9609,
+          "min": 40.9609,
+          "p50": 40.9609,
+          "p95": 40.9609,
+          "p99": 40.9609,
+          "max": 40.9609
+        },
+        "privateResidentMiB": {
+          "n": 5,
+          "mean": 17.6,
+          "min": 17.6,
+          "p50": 17.6,
+          "p95": 17.6,
+          "p99": 17.6,
+          "max": 17.6
+        },
+        "gpuPercent": {
+          "n": 5,
+          "mean": 0.0,
+          "min": 0.0,
+          "p50": 0.0,
+          "p95": 0.0,
+          "p99": 0.0,
+          "max": 0.0
+        },
+        "gpuDedicatedMiB": {
+          "n": 5,
+          "mean": 22.8,
+          "min": 22.8,
+          "p50": 22.8,
+          "p95": 22.8,
+          "p99": 22.8,
+          "max": 22.8
+        },
+        "gpuSharedMiB": {
+          "n": 5,
+          "mean": 2.8,
+          "min": 2.8,
+          "p50": 2.8,
+          "p95": 2.8,
+          "p99": 2.8,
+          "max": 2.8
+        }
+      },
+      "latency": {
+        "drawMs": {
+          "n": 30,
+          "mean": 1.1833,
+          "min": 0.988,
+          "p50": 1.155,
+          "p95": 1.5,
+          "p99": 1.517,
+          "max": 1.517
+        },
+        "postToTitleMs": {
+          "n": 30,
+          "mean": 12.1912,
+          "min": 10.3955,
+          "p50": 11.3413,
+          "p95": 19.4462,
+          "p99": 20.0585,
+          "max": 20.0585
+        },
+        "eventToEndDrawMs": {
+          "n": 30,
+          "mean": 1.3605,
+          "min": 1.064,
+          "p50": 1.257,
+          "p95": 1.819,
+          "p99": 2.645,
+          "max": 2.645
+        }
+      },
+      "phases": {
+        "normal": {
+          "title": "KUIBENCH|done|1|2161|12004812",
+          "resources": {
+            "samples": 11,
+            "foregroundSamples": 0,
+            "seconds": 11.0007,
+            "cpuTotalPercent": 0.90548,
+            "cpuSingleCoreEquivalentPercent": 14.4877,
+            "workingSetMiB": {
+              "n": 11,
+              "mean": 43.348,
+              "min": 43.3203,
+              "p50": 43.3438,
+              "p95": 43.3984,
+              "p99": 43.3984,
+              "max": 43.3984
+            },
+            "privateCommitMiB": {
+              "n": 11,
+              "mean": 36.9623,
+              "min": 36.9609,
+              "p50": 36.9609,
+              "p95": 36.9688,
+              "p99": 36.9688,
+              "max": 36.9688
+            },
+            "privateResidentMiB": {
+              "n": 11,
+              "mean": 17.0182,
+              "min": 17.0,
+              "p50": 17.0,
+              "p95": 17.1,
+              "p99": 17.1,
+              "max": 17.1
+            },
+            "gpuPercent": {
+              "n": 11,
+              "mean": 2.7,
+              "min": 2.7,
+              "p50": 2.7,
+              "p95": 2.7,
+              "p99": 2.7,
+              "max": 2.7
+            },
+            "gpuDedicatedMiB": {
+              "n": 11,
+              "mean": 20.5,
+              "min": 20.5,
+              "p50": 20.5,
+              "p95": 20.5,
+              "p99": 20.5,
+              "max": 20.5
+            },
+            "gpuSharedMiB": {
+              "n": 11,
+              "mean": 2.8,
+              "min": 2.8,
+              "p50": 2.8,
+              "p95": 2.8,
+              "p99": 2.8,
+              "max": 2.8
+            }
+          },
+          "elapsedSeconds": 12.004812,
+          "zoomPermille": 1000,
+          "frames": 2161,
+          "submittedFramesPerSecond": 180.011,
+          "drawMs": {
+            "n": 2161,
+            "mean": 5.4972,
+            "min": 2.276,
+            "p50": 5.501,
+            "p95": 6.161,
+            "p99": 6.498,
+            "max": 8.615
+          },
+          "completionIntervalMs": {
+            "n": 2161,
+            "mean": 5.5548,
+            "min": 2.593,
+            "p50": 5.546,
+            "p95": 6.202,
+            "p99": 6.562,
+            "max": 8.647
+          },
+          "visible": {
+            "n": 2161,
+            "mean": 20.3665,
+            "min": 20.0,
+            "p50": 20.0,
+            "p95": 24.0,
+            "p99": 24.0,
+            "max": 24.0
+          },
+          "images": {
+            "n": 2161,
+            "mean": 4.3665,
+            "min": 4.0,
+            "p50": 4.0,
+            "p95": 8.0,
+            "p99": 8.0,
+            "max": 8.0
+          }
+        },
+        "dense": {
+          "title": "KUIBENCH|done|2|2161|12005602",
+          "resources": {
+            "samples": 11,
+            "foregroundSamples": 0,
+            "seconds": 11.0008,
+            "cpuTotalPercent": 3.16028,
+            "cpuSingleCoreEquivalentPercent": 50.5644,
+            "workingSetMiB": {
+              "n": 11,
+              "mean": 43.8718,
+              "min": 43.8008,
+              "p50": 43.8789,
+              "p95": 43.8789,
+              "p99": 43.8789,
+              "max": 43.8789
+            },
+            "privateCommitMiB": {
+              "n": 11,
+              "mean": 40.9534,
+              "min": 40.8789,
+              "p50": 40.9609,
+              "p95": 40.9609,
+              "p99": 40.9609,
+              "max": 40.9609
+            },
+            "privateResidentMiB": {
+              "n": 11,
+              "mean": 17.5,
+              "min": 17.5,
+              "p50": 17.5,
+              "p95": 17.5,
+              "p99": 17.5,
+              "max": 17.5
+            },
+            "gpuPercent": {
+              "n": 11,
+              "mean": 8.2182,
+              "min": 8.2,
+              "p50": 8.2,
+              "p95": 8.3,
+              "p99": 8.3,
+              "max": 8.3
+            },
+            "gpuDedicatedMiB": {
+              "n": 11,
+              "mean": 22.8,
+              "min": 22.8,
+              "p50": 22.8,
+              "p95": 22.8,
+              "p99": 22.8,
+              "max": 22.8
+            },
+            "gpuSharedMiB": {
+              "n": 11,
+              "mean": 2.8,
+              "min": 2.8,
+              "p50": 2.8,
+              "p95": 2.8,
+              "p99": 2.8,
+              "max": 2.8
+            }
+          },
+          "elapsedSeconds": 12.005602,
+          "zoomPermille": 507,
+          "frames": 2161,
+          "submittedFramesPerSecond": 179.999,
+          "drawMs": {
+            "n": 2161,
+            "mean": 5.4934,
+            "min": 3.15,
+            "p50": 5.498,
+            "p95": 6.152,
+            "p99": 6.339,
+            "max": 7.103
+          },
+          "completionIntervalMs": {
+            "n": 2161,
+            "mean": 5.5551,
+            "min": 3.777,
+            "p50": 5.548,
+            "p95": 6.2,
+            "p99": 6.429,
+            "max": 7.163
+          },
+          "visible": {
+            "n": 2161,
+            "mean": 69.8968,
+            "min": 63.0,
+            "p50": 70.0,
+            "p95": 80.0,
+            "p99": 80.0,
+            "max": 80.0
+          },
+          "images": {
+            "n": 2161,
+            "mean": 12.3758,
+            "min": 7.0,
+            "p50": 14.0,
+            "p95": 16.0,
+            "p99": 16.0,
+            "max": 16.0
+          }
+        }
+      }
+    },
+    {
+      "run": 2,
+      "startupExternalMs": 252.783,
+      "startupInternalMs": 202.188,
+      "dpi": 144,
+      "clientWidth": 1258,
+      "clientHeight": 744,
+      "idle": {
+        "samples": 10,
+        "foregroundSamples": 0,
+        "seconds": 10.0008,
+        "cpuTotalPercent": 0.0,
+        "cpuSingleCoreEquivalentPercent": 0.0,
+        "workingSetMiB": {
+          "n": 10,
+          "mean": 43.2023,
+          "min": 43.1836,
+          "p50": 43.2148,
+          "p95": 43.2148,
+          "p99": 43.2148,
+          "max": 43.2148
+        },
+        "privateCommitMiB": {
+          "n": 10,
+          "mean": 37.2367,
+          "min": 37.1992,
+          "p50": 37.2617,
+          "p95": 37.2617,
+          "p99": 37.2617,
+          "max": 37.2617
+        },
+        "privateResidentMiB": {
+          "n": 10,
+          "mean": 16.9,
+          "min": 16.9,
+          "p50": 16.9,
+          "p95": 16.9,
+          "p99": 16.9,
+          "max": 16.9
+        },
+        "gpuPercent": {
+          "n": 10,
+          "mean": 0.0,
+          "min": 0.0,
+          "p50": 0.0,
+          "p95": 0.0,
+          "p99": 0.0,
+          "max": 0.0
+        },
+        "gpuDedicatedMiB": {
+          "n": 10,
+          "mean": 20.5,
+          "min": 20.5,
+          "p50": 20.5,
+          "p95": 20.5,
+          "p99": 20.5,
+          "max": 20.5
+        },
+        "gpuSharedMiB": {
+          "n": 10,
+          "mean": 2.8,
+          "min": 2.8,
+          "p50": 2.8,
+          "p95": 2.8,
+          "p99": 2.8,
+          "max": 2.8
+        }
+      },
+      "cooldown": {
+        "samples": 5,
+        "foregroundSamples": 0,
+        "seconds": 5.0001,
+        "cpuTotalPercent": 0.0,
+        "cpuSingleCoreEquivalentPercent": 0.0,
+        "workingSetMiB": {
+          "n": 5,
+          "mean": 43.9648,
+          "min": 43.9648,
+          "p50": 43.9648,
+          "p95": 43.9648,
+          "p99": 43.9648,
+          "max": 43.9648
+        },
+        "privateCommitMiB": {
+          "n": 5,
+          "mean": 41.1328,
+          "min": 41.1328,
+          "p50": 41.1328,
+          "p95": 41.1328,
+          "p99": 41.1328,
+          "max": 41.1328
+        },
+        "privateResidentMiB": {
+          "n": 5,
+          "mean": 17.6,
+          "min": 17.6,
+          "p50": 17.6,
+          "p95": 17.6,
+          "p99": 17.6,
+          "max": 17.6
+        },
+        "gpuPercent": {
+          "n": 5,
+          "mean": 0.0,
+          "min": 0.0,
+          "p50": 0.0,
+          "p95": 0.0,
+          "p99": 0.0,
+          "max": 0.0
+        },
+        "gpuDedicatedMiB": {
+          "n": 5,
+          "mean": 22.8,
+          "min": 22.8,
+          "p50": 22.8,
+          "p95": 22.8,
+          "p99": 22.8,
+          "max": 22.8
+        },
+        "gpuSharedMiB": {
+          "n": 5,
+          "mean": 2.8,
+          "min": 2.8,
+          "p50": 2.8,
+          "p95": 2.8,
+          "p99": 2.8,
+          "max": 2.8
+        }
+      },
+      "latency": {
+        "drawMs": {
+          "n": 30,
+          "mean": 1.1621,
+          "min": 0.972,
+          "p50": 1.089,
+          "p95": 1.495,
+          "p99": 1.56,
+          "max": 1.56
+        },
+        "postToTitleMs": {
+          "n": 30,
+          "mean": 11.4476,
+          "min": 2.9714,
+          "p50": 11.5967,
+          "p95": 12.8463,
+          "p99": 13.3776,
+          "max": 13.3776
+        },
+        "eventToEndDrawMs": {
+          "n": 30,
+          "mean": 1.3025,
+          "min": 1.086,
+          "p50": 1.22,
+          "p95": 1.624,
+          "p99": 1.795,
+          "max": 1.795
+        }
+      },
+      "phases": {
+        "normal": {
+          "title": "KUIBENCH|done|1|2161|12004758",
+          "resources": {
+            "samples": 11,
+            "foregroundSamples": 0,
+            "seconds": 11.0004,
+            "cpuTotalPercent": 1.02091,
+            "cpuSingleCoreEquivalentPercent": 16.3346,
+            "workingSetMiB": {
+              "n": 11,
+              "mean": 43.3441,
+              "min": 43.3164,
+              "p50": 43.3398,
+              "p95": 43.3945,
+              "p99": 43.3945,
+              "max": 43.3945
+            },
+            "privateCommitMiB": {
+              "n": 11,
+              "mean": 37.0895,
+              "min": 37.0859,
+              "p50": 37.0859,
+              "p95": 37.1055,
+              "p99": 37.1055,
+              "max": 37.1055
+            },
+            "privateResidentMiB": {
+              "n": 11,
+              "mean": 17.0182,
+              "min": 17.0,
+              "p50": 17.0,
+              "p95": 17.1,
+              "p99": 17.1,
+              "max": 17.1
+            },
+            "gpuPercent": {
+              "n": 11,
+              "mean": 2.6818,
+              "min": 2.6,
+              "p50": 2.7,
+              "p95": 2.7,
+              "p99": 2.7,
+              "max": 2.7
+            },
+            "gpuDedicatedMiB": {
+              "n": 11,
+              "mean": 20.5,
+              "min": 20.5,
+              "p50": 20.5,
+              "p95": 20.5,
+              "p99": 20.5,
+              "max": 20.5
+            },
+            "gpuSharedMiB": {
+              "n": 11,
+              "mean": 2.8,
+              "min": 2.8,
+              "p50": 2.8,
+              "p95": 2.8,
+              "p99": 2.8,
+              "max": 2.8
+            }
+          },
+          "elapsedSeconds": 12.004758,
+          "zoomPermille": 1000,
+          "frames": 2161,
+          "submittedFramesPerSecond": 180.012,
+          "drawMs": {
+            "n": 2161,
+            "mean": 5.4909,
+            "min": 3.72,
+            "p50": 5.495,
+            "p95": 6.14,
+            "p99": 6.352,
+            "max": 6.99
+          },
+          "completionIntervalMs": {
+            "n": 2161,
+            "mean": 5.5547,
+            "min": 3.809,
+            "p50": 5.545,
+            "p95": 6.184,
+            "p99": 6.425,
+            "max": 7.088
+          },
+          "visible": {
+            "n": 2161,
+            "mean": 20.3665,
+            "min": 20.0,
+            "p50": 20.0,
+            "p95": 24.0,
+            "p99": 24.0,
+            "max": 24.0
+          },
+          "images": {
+            "n": 2161,
+            "mean": 4.3665,
+            "min": 4.0,
+            "p50": 4.0,
+            "p95": 8.0,
+            "p99": 8.0,
+            "max": 8.0
+          }
+        },
+        "dense": {
+          "title": "KUIBENCH|done|2|2161|12004850",
+          "resources": {
+            "samples": 11,
+            "foregroundSamples": 0,
+            "seconds": 11.0011,
+            "cpuTotalPercent": 3.03593,
+            "cpuSingleCoreEquivalentPercent": 48.5749,
+            "workingSetMiB": {
+              "n": 11,
+              "mean": 43.8707,
+              "min": 43.7891,
+              "p50": 43.8789,
+              "p95": 43.8789,
+              "p99": 43.8789,
+              "max": 43.8789
+            },
+            "privateCommitMiB": {
+              "n": 11,
+              "mean": 41.1243,
+              "min": 41.0391,
+              "p50": 41.1328,
+              "p95": 41.1328,
+              "p99": 41.1328,
+              "max": 41.1328
+            },
+            "privateResidentMiB": {
+              "n": 11,
+              "mean": 17.5,
+              "min": 17.5,
+              "p50": 17.5,
+              "p95": 17.5,
+              "p99": 17.5,
+              "max": 17.5
+            },
+            "gpuPercent": {
+              "n": 11,
+              "mean": 8.2,
+              "min": 8.2,
+              "p50": 8.2,
+              "p95": 8.2,
+              "p99": 8.2,
+              "max": 8.2
+            },
+            "gpuDedicatedMiB": {
+              "n": 11,
+              "mean": 22.8,
+              "min": 22.8,
+              "p50": 22.8,
+              "p95": 22.8,
+              "p99": 22.8,
+              "max": 22.8
+            },
+            "gpuSharedMiB": {
+              "n": 11,
+              "mean": 2.8,
+              "min": 2.8,
+              "p50": 2.8,
+              "p95": 2.8,
+              "p99": 2.8,
+              "max": 2.8
+            }
+          },
+          "elapsedSeconds": 12.00485,
+          "zoomPermille": 507,
+          "frames": 2161,
+          "submittedFramesPerSecond": 180.011,
+          "drawMs": {
+            "n": 2161,
+            "mean": 5.4963,
+            "min": 3.714,
+            "p50": 5.509,
+            "p95": 6.124,
+            "p99": 6.366,
+            "max": 7.284
+          },
+          "completionIntervalMs": {
+            "n": 2161,
+            "mean": 5.5548,
+            "min": 3.821,
+            "p50": 5.559,
+            "p95": 6.166,
+            "p99": 6.415,
+            "max": 7.344
+          },
+          "visible": {
+            "n": 2161,
+            "mean": 69.8968,
+            "min": 63.0,
+            "p50": 70.0,
+            "p95": 80.0,
+            "p99": 80.0,
+            "max": 80.0
+          },
+          "images": {
+            "n": 2161,
+            "mean": 12.3758,
+            "min": 7.0,
+            "p50": 14.0,
+            "p95": 16.0,
+            "p99": 16.0,
+            "max": 16.0
+          }
+        }
+      }
+    },
+    {
+      "run": 3,
+      "startupExternalMs": 189.897,
+      "startupInternalMs": 139.942,
+      "dpi": 144,
+      "clientWidth": 1258,
+      "clientHeight": 744,
+      "idle": {
+        "samples": 10,
+        "foregroundSamples": 0,
+        "seconds": 10.0003,
+        "cpuTotalPercent": 0.0,
+        "cpuSingleCoreEquivalentPercent": 0.0,
+        "workingSetMiB": {
+          "n": 10,
+          "mean": 43.225,
+          "min": 43.2109,
+          "p50": 43.2344,
+          "p95": 43.2344,
+          "p99": 43.2344,
+          "max": 43.2344
+        },
+        "privateCommitMiB": {
+          "n": 10,
+          "mean": 37.1211,
+          "min": 37.0625,
+          "p50": 37.1602,
+          "p95": 37.1602,
+          "p99": 37.1602,
+          "max": 37.1602
+        },
+        "privateResidentMiB": {
+          "n": 10,
+          "mean": 17.0,
+          "min": 17.0,
+          "p50": 17.0,
+          "p95": 17.0,
+          "p99": 17.0,
+          "max": 17.0
+        },
+        "gpuPercent": {
+          "n": 10,
+          "mean": 0.0,
+          "min": 0.0,
+          "p50": 0.0,
+          "p95": 0.0,
+          "p99": 0.0,
+          "max": 0.0
+        },
+        "gpuDedicatedMiB": {
+          "n": 10,
+          "mean": 20.5,
+          "min": 20.5,
+          "p50": 20.5,
+          "p95": 20.5,
+          "p99": 20.5,
+          "max": 20.5
+        },
+        "gpuSharedMiB": {
+          "n": 10,
+          "mean": 2.8,
+          "min": 2.8,
+          "p50": 2.8,
+          "p95": 2.8,
+          "p99": 2.8,
+          "max": 2.8
+        }
+      },
+      "cooldown": {
+        "samples": 5,
+        "foregroundSamples": 0,
+        "seconds": 5.0064,
+        "cpuTotalPercent": 0.0,
+        "cpuSingleCoreEquivalentPercent": 0.0,
+        "workingSetMiB": {
+          "n": 5,
+          "mean": 43.9492,
+          "min": 43.9492,
+          "p50": 43.9492,
+          "p95": 43.9492,
+          "p99": 43.9492,
+          "max": 43.9492
+        },
+        "privateCommitMiB": {
+          "n": 5,
+          "mean": 40.9453,
+          "min": 40.9453,
+          "p50": 40.9453,
+          "p95": 40.9453,
+          "p99": 40.9453,
+          "max": 40.9453
+        },
+        "privateResidentMiB": {
+          "n": 5,
+          "mean": 17.6,
+          "min": 17.6,
+          "p50": 17.6,
+          "p95": 17.6,
+          "p99": 17.6,
+          "max": 17.6
+        },
+        "gpuPercent": {
+          "n": 5,
+          "mean": 0.0,
+          "min": 0.0,
+          "p50": 0.0,
+          "p95": 0.0,
+          "p99": 0.0,
+          "max": 0.0
+        },
+        "gpuDedicatedMiB": {
+          "n": 5,
+          "mean": 22.8,
+          "min": 22.8,
+          "p50": 22.8,
+          "p95": 22.8,
+          "p99": 22.8,
+          "max": 22.8
+        },
+        "gpuSharedMiB": {
+          "n": 5,
+          "mean": 2.8,
+          "min": 2.8,
+          "p50": 2.8,
+          "p95": 2.8,
+          "p99": 2.8,
+          "max": 2.8
+        }
+      },
+      "latency": {
+        "drawMs": {
+          "n": 30,
+          "mean": 1.1194,
+          "min": 0.954,
+          "p50": 1.081,
+          "p95": 1.397,
+          "p99": 1.542,
+          "max": 1.542
+        },
+        "postToTitleMs": {
+          "n": 30,
+          "mean": 11.6441,
+          "min": 7.3647,
+          "p50": 11.6952,
+          "p95": 13.1334,
+          "p99": 13.4652,
+          "max": 13.4652
+        },
+        "eventToEndDrawMs": {
+          "n": 30,
+          "mean": 1.2693,
+          "min": 1.035,
+          "p50": 1.22,
+          "p95": 1.656,
+          "p99": 1.695,
+          "max": 1.695
+        }
+      },
+      "phases": {
+        "normal": {
+          "title": "KUIBENCH|done|1|2161|12004900",
+          "resources": {
+            "samples": 11,
+            "foregroundSamples": 0,
+            "seconds": 11.0007,
+            "cpuTotalPercent": 1.39373,
+            "cpuSingleCoreEquivalentPercent": 22.2997,
+            "workingSetMiB": {
+              "n": 11,
+              "mean": 43.3619,
+              "min": 43.3359,
+              "p50": 43.3594,
+              "p95": 43.3906,
+              "p99": 43.3906,
+              "max": 43.3906
+            },
+            "privateCommitMiB": {
+              "n": 11,
+              "mean": 36.9844,
+              "min": 36.9844,
+              "p50": 36.9844,
+              "p95": 36.9844,
+              "p99": 36.9844,
+              "max": 36.9844
+            },
+            "privateResidentMiB": {
+              "n": 11,
+              "mean": 17.1,
+              "min": 17.1,
+              "p50": 17.1,
+              "p95": 17.1,
+              "p99": 17.1,
+              "max": 17.1
+            },
+            "gpuPercent": {
+              "n": 11,
+              "mean": 2.7,
+              "min": 2.7,
+              "p50": 2.7,
+              "p95": 2.7,
+              "p99": 2.7,
+              "max": 2.7
+            },
+            "gpuDedicatedMiB": {
+              "n": 11,
+              "mean": 20.5,
+              "min": 20.5,
+              "p50": 20.5,
+              "p95": 20.5,
+              "p99": 20.5,
+              "max": 20.5
+            },
+            "gpuSharedMiB": {
+              "n": 11,
+              "mean": 2.8,
+              "min": 2.8,
+              "p50": 2.8,
+              "p95": 2.8,
+              "p99": 2.8,
+              "max": 2.8
+            }
+          },
+          "elapsedSeconds": 12.0049,
+          "zoomPermille": 1000,
+          "frames": 2161,
+          "submittedFramesPerSecond": 180.01,
+          "drawMs": {
+            "n": 2161,
+            "mean": 5.4879,
+            "min": 3.6,
+            "p50": 5.499,
+            "p95": 6.128,
+            "p99": 6.315,
+            "max": 7.027
+          },
+          "completionIntervalMs": {
+            "n": 2161,
+            "mean": 5.5548,
+            "min": 3.633,
+            "p50": 5.549,
+            "p95": 6.179,
+            "p99": 6.368,
+            "max": 7.077
+          },
+          "visible": {
+            "n": 2161,
+            "mean": 20.3665,
+            "min": 20.0,
+            "p50": 20.0,
+            "p95": 24.0,
+            "p99": 24.0,
+            "max": 24.0
+          },
+          "images": {
+            "n": 2161,
+            "mean": 4.3665,
+            "min": 4.0,
+            "p50": 4.0,
+            "p95": 8.0,
+            "p99": 8.0,
+            "max": 8.0
+          }
+        },
+        "dense": {
+          "title": "KUIBENCH|done|2|2160|12000222",
+          "resources": {
+            "samples": 11,
+            "foregroundSamples": 0,
+            "seconds": 11.0003,
+            "cpuTotalPercent": 2.84083,
+            "cpuSingleCoreEquivalentPercent": 45.4533,
+            "workingSetMiB": {
+              "n": 11,
+              "mean": 43.8608,
+              "min": 43.7969,
+              "p50": 43.8672,
+              "p95": 43.8672,
+              "p99": 43.8672,
+              "max": 43.8672
+            },
+            "privateCommitMiB": {
+              "n": 11,
+              "mean": 40.94,
+              "min": 40.8867,
+              "p50": 40.9453,
+              "p95": 40.9453,
+              "p99": 40.9453,
+              "max": 40.9453
+            },
+            "privateResidentMiB": {
+              "n": 11,
+              "mean": 17.5909,
+              "min": 17.5,
+              "p50": 17.6,
+              "p95": 17.6,
+              "p99": 17.6,
+              "max": 17.6
+            },
+            "gpuPercent": {
+              "n": 11,
+              "mean": 8.2,
+              "min": 8.2,
+              "p50": 8.2,
+              "p95": 8.2,
+              "p99": 8.2,
+              "max": 8.2
+            },
+            "gpuDedicatedMiB": {
+              "n": 11,
+              "mean": 22.8,
+              "min": 22.8,
+              "p50": 22.8,
+              "p95": 22.8,
+              "p99": 22.8,
+              "max": 22.8
+            },
+            "gpuSharedMiB": {
+              "n": 11,
+              "mean": 2.8,
+              "min": 2.8,
+              "p50": 2.8,
+              "p95": 2.8,
+              "p99": 2.8,
+              "max": 2.8
+            }
+          },
+          "elapsedSeconds": 12.000222,
+          "zoomPermille": 507,
+          "frames": 2160,
+          "submittedFramesPerSecond": 179.997,
+          "drawMs": {
+            "n": 2160,
+            "mean": 5.4978,
+            "min": 2.963,
+            "p50": 5.5,
+            "p95": 6.133,
+            "p99": 6.385,
+            "max": 7.751
+          },
+          "completionIntervalMs": {
+            "n": 2160,
+            "mean": 5.5552,
+            "min": 3.005,
+            "p50": 5.547,
+            "p95": 6.179,
+            "p99": 6.447,
+            "max": 7.805
+          },
+          "visible": {
+            "n": 2160,
+            "mean": 69.9,
+            "min": 63.0,
+            "p50": 70.0,
+            "p95": 80.0,
+            "p99": 80.0,
+            "max": 80.0
+          },
+          "images": {
+            "n": 2160,
+            "mean": 12.375,
+            "min": 7.0,
+            "p50": 14.0,
+            "p95": 16.0,
+            "p99": 16.0,
+            "max": 16.0
+          }
+        }
+      }
+    }
+  ]
+}

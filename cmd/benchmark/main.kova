@@ -1,0 +1,266 @@
+import kovaui
+import std
+import std::time
+import std::stdout
+
+const COUNT: i32 = 10000
+const WARMUP: std::Duration = 2s
+const MEASURE: std::Duration = 12s
+const MAX_SAMPLES: usize = 16384
+
+struct Sample {
+    draw_us: i64,
+    interval_us: i64,
+    visible: usize,
+    images: usize,
+}
+
+fn checker() u32 {
+    var pixels = [12288]u8.filled(0)
+    for y in 0..<48 {
+        for x in 0..<64 {
+            let i: usize = (y * 64 + x) * 4
+            pixels[i] = 55
+            pixels[i + 1] = 117
+            pixels[i + 2] = 128
+            if ((x / 8 + y / 8) % 2) == 0 {
+                pixels[i] = 129
+                pixels[i + 1] = 211
+                pixels[i + 2] = 162
+            }
+            pixels[i + 3] = 255
+        }
+    }
+    return kovaui::image_rgba(64, 48, pixels)
+}
+
+fn build(image: u32) kovaui::Canvas {
+    var board = kovaui::Canvas.new()
+    for i in 0..<COUNT {
+        var picture: u32 = 0
+        if i % 5 == 0 {
+            picture = image
+        }
+        board->add_card(
+            u32(i) + 1,
+            kovaui::Rect.new(f32(i % 100) * 180, f32(i / 100) * 120, 160, 100),
+            "Card ${i+1}",
+            0x263946,
+            picture,
+        )
+    }
+    return board
+}
+
+fn pointer(kind: i32, x: f32, y: f32) kovaui::Event {
+    return kovaui::Event{
+        kind: kind,
+        x: x,
+        y: y,
+        width: 0,
+        height: 0,
+        value: kovaui::POINTER_MIDDLE,
+        ..
+    }
+}
+
+fn advance(board: mut kovaui::Canvas, view: kovaui::Rect, step: usize) {
+    var dx: f32 = f32(step % 120)
+    if dx > 60 {
+        dx = 120 - dx
+    }
+    board->event(
+        pointer(kovaui::EVENT_POINTER_MOVE, view.x + 150 - dx * 2, view.y + 100 - dx),
+        view,
+    )
+}
+
+fn start_pan(board: mut kovaui::Canvas, view: kovaui::Rect, dense: bool) {
+    board->home()
+    if dense {
+        board->event(
+            kovaui::Event{
+                kind: kovaui::EVENT_SCROLL,
+                x: view.x + 1,
+                y: view.y + 1,
+                width: 0,
+                height: 0,
+                value: -720,
+                ..
+            },
+            view,
+        )
+    }
+    board->event(pointer(kovaui::EVENT_POINTER_DOWN, view.x + 150, view.y + 100), view)
+}
+
+fn emit(samples: []Sample, mode: i32, elapsed: i64, zoom: i32, io: std::Io) !std::IoError {
+    var result = "phase,${mode},${elapsed},${zoom},${samples.len()}\n"
+    var index: usize = 0
+    for sample in samples {
+        index += 1
+        result->append(
+            "frame,${mode},${index},${sample.draw_us},${sample.interval_us},${sample.visible},${sample.images}\n",
+        )
+    }
+    try stdout::print(result, io)
+}
+
+fn run(started: std::Instant, io: std::Io) u8!std::IoError {
+    let image: u32 = checker()
+    if image == 0 {
+        return 3
+    }
+    var board: kovaui::Canvas = build(image)
+    if board.count() != usize(COUNT) {
+        return 4
+    }
+    let theme = kovaui::Theme.dark()
+    var view = kovaui::Rect.new(0, 0, 0, 0)
+    var mode: i32 = 0
+    var active = false
+    var measuring = false
+    var phase_start: std::Instant = time::monotonic(io)
+    var last_end: std::Instant = phase_start
+    var samples = List<Sample>.new()
+    samples->reserve(2048)
+    var step: usize = 0
+    var ack: usize = 0
+    var pending_ack = false
+    var input_start: std::Instant = phase_start
+    var first_us: i64 = 0
+    var status: u8 = 0
+    for {
+        let e: kovaui::Event = kovaui::next_event()
+        if e.kind == kovaui::EVENT_CLOSE || (e.kind == kovaui::EVENT_KEY && e.value == 27) {
+            if active {
+                status = 9
+            }
+            break
+        }
+        if e.kind == kovaui::EVENT_KEY && !active && view.w > 0 {
+            if e.value == 65 || e.value == 66 {
+                mode = e.value - 64
+                active = true
+                measuring = false
+                step = 0
+                samples->clear()
+                start_pan(mut board, view, mode == 2)
+                phase_start = time::monotonic(io)
+                kovaui::set_title("KUIBENCH|warmup|${mode}")
+                kovaui::invalidate()
+            }
+            if e.value == 76 && !pending_ack {
+                if ack == 0 {
+                    start_pan(mut board, view, false)
+                }
+                pending_ack = true
+                input_start = time::monotonic(io)
+                ack += 1
+                advance(mut board, view, ack)
+                kovaui::invalidate()
+            }
+        }
+        if e.kind != kovaui::EVENT_DRAW {
+            continue
+        }
+        view = kovaui::Rect.new(24, 76, e.width - 48, e.height - 96)
+        if view.w <= 0 || view.h <= 0 {
+            status = 5
+            break
+        }
+        let begin: std::Instant = time::monotonic(io)
+        if active {
+            step += 1
+            advance(mut board, view, step)
+        }
+        if !kovaui::begin_frame(theme.background) {
+            status = 6
+            break
+        }
+        kovaui::Rect.new(24, 15, e.width - 48, 36).label(
+            "KovaUI 0.6 / 10,000-card benchmark",
+            24,
+            theme.text,
+            true,
+        )
+        let stats: kovaui::CanvasStats = board.draw(view, theme)
+        kovaui::Rect.new(24, 50, e.width - 48, 24).label(
+            "A: normal pan / B: dense pan / L: latency / Esc: quit",
+            14,
+            theme.muted,
+            false,
+        )
+        if kovaui::end_frame() != 1 {
+            status = 7
+            break
+        }
+        let finish: std::Instant = time::monotonic(io)
+        let draw_us: i64 = (finish - begin) / 1us
+        if first_us == 0 {
+            first_us = (finish - started) / 1us
+        }
+        if active {
+            if !measuring {
+                if finish - phase_start >= WARMUP {
+                    measuring = true
+                    phase_start = finish
+                    last_end = finish
+                    kovaui::set_title("KUIBENCH|running|${mode}")
+                }
+            } else {
+                if samples.len() >= MAX_SAMPLES {
+                    status = 8
+                    break
+                }
+                samples->push(
+                    Sample{
+                        draw_us: draw_us,
+                        interval_us: (finish - last_end) / 1us,
+                        visible: stats.visible,
+                        images: stats.images,
+                    },
+                )
+                last_end = finish
+                if finish - phase_start >= MEASURE {
+                    let elapsed: i64 = (finish - phase_start) / 1us
+                    let zoom: i32 = i32(board.view_camera().scale() * 1000 + 0.5)
+                    active = false
+                    measuring = false
+                    board->event(
+                        pointer(kovaui::EVENT_POINTER_UP, view.x + 150, view.y + 100),
+                        view,
+                    )
+                    try emit(samples, mode, elapsed, zoom, io)
+                    kovaui::set_title("KUIBENCH|done|${mode}|${samples.len()}|${elapsed}")
+                }
+            }
+            if active {
+                kovaui::invalidate()
+            }
+        } else if pending_ack {
+            let latency: i64 = (finish - input_start) / 1us
+            pending_ack = false
+            kovaui::set_title("KUIBENCH|ack|${ack}|${latency}|${draw_us}")
+        } else if mode == 0 && ack == 0 {
+            kovaui::set_title(
+                "KUIBENCH|ready|${first_us}|${i32(e.width)}|${i32(e.height)}|${stats.visible}|${stats.images}",
+            )
+        }
+    }
+    kovaui::image_release(image)
+    return status
+}
+
+fn main(io: std::Io) u8!std::IoError {
+    let started: std::Instant = time::monotonic(io)
+    if !kovaui::open("KUIBENCH|starting", 1280, 800) {
+        return 2
+    }
+    let result: u8!std::IoError = run(started, io)
+    kovaui::close()
+    if result.error != null {
+        return result.error
+    }
+    return result
+}
