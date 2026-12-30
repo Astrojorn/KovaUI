@@ -1,0 +1,24 @@
+# KovaUI 0.1 API
+
+This is an experimental Kova API. Public geometry is in logical device-independent pixels (DIPs), colors are opaque 0xRRGGBB. Window size arguments are initial outer window sizes in physical pixels. Use the event's width and height for client dimensions. All native operations must run on the thread that opened the window. One window per process at a time. Call close() on every exit path, including errors. No network access, browser runtime or service is used.
+
+| API | Behavior |
+|---|---|
+| open(title, width, height) | Return true on successful Win32 window and hardware target creation; false otherwise. |
+| close() | Destroy window, release text and drawing resources; required even after WM_CLOSE. |
+| next_event() | Wait for a native message, returning Event with kind, coordinates, client width/height and value. |
+| invalidate() | Request a future paint; redraw only after state changes. |
+| set_title(title) | Change native window title; returns false on failure. |
+| begin_frame(rgb) | Start clearing and drawing; returns false if not possible. |
+| Rect.new(x,y,w,h) | Geometry constructor, clamps negative dimensions to zero. |
+| Rect.contains(x,y) | Half-open bounds hit test. |
+| Rect.inset(padding) | Nonnegative inset, clamped dimensions. |
+| Rect.fill(radius,rgb) | Fill a rectangle or rounded rectangle within an active frame. |
+| Rect.label(text,size,rgb,bold) | Draw a single line of UTF-8 text clipped to its bounds, Segoe UI, max 4096 UTF-8 bytes. |
+| Rect.clip() / unclip() | Push/pop a positive-area clipping rect, max 64 active clips. End frame closes remaining clips. Balance valid pushes and pops. |
+| end_frame() | 1 presented; 0 target lost and redraw requested; -1 error. |
+| visible_rows(count,row_h,viewport_h,scroll) | Half-open row index range with up to one extra bottom row. |
+| clamp_scroll(count,row_h,viewport_h,scroll) | Clamp scroll to available content. |
+| frame_count() | Successful frame count since last open. |
+
+Events: CLOSE=0, DRAW=1, CLICK=2 (left release), KEY=3 (Win32 virtual key), SCROLL=4 (mouse wheel delta). RESIZE=5 is reserved; native resize triggers paint using current client size. Close and fatal renderer failure end the loop; do not draw outside a frame or call close from another thread. Draw is not continuous; call invalidate() when application state changes. If end_frame returns 0, wait for the requested redraw. No accessibility tree or text input features are claimed at this stage.

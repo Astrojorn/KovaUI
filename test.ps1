@@ -1,0 +1,13 @@
+param([string]$Kova=$env:KOVA_EXE,[string]$ClangBin=$env:KOVA_CLANG_BIN,[switch]$SkipGpu)
+$ErrorActionPreference='Stop'
+Set-Location $PSScriptRoot
+if(!$Kova){$Kova=(Get-Command kova -ErrorAction Stop).Source}
+if($ClangBin){$env:Path="$ClangBin;$env:Path"}
+& $Kova test --release
+if($LASTEXITCODE){throw 'Unit tests failed'}
+if(!$SkipGpu){
+  & "$PSScriptRoot/build.ps1" -Kova $Kova -ClangBin $ClangBin
+  & "$PSScriptRoot/dist/smoke.exe"
+  if($LASTEXITCODE){throw "GPU smoke failed: $LASTEXITCODE"}
+  Write-Host 'GPU smoke passed'
+}

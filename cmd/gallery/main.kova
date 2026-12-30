@@ -1,0 +1,148 @@
+import kovaui
+
+const BG: u32 = 0x101419
+const PANEL: u32 = 0x191f27
+const BORDER: u32 = 0x25303a
+const TEXT: u32 = 0xe8edf2
+const MUTED: u32 = 0x9caab9
+const ACCENT: u32 = 0x75e0ad
+const COUNT: i32 = 10000
+const ROW: f32 = 44
+
+fn draw(w: f32, h: f32, scroll: f32, selected: i32, active: bool) i32 {
+    if !kovaui::begin_frame(BG) {
+        return -1
+    }
+    kovaui::Rect.new(24, 18, 300, 48).label("KovaUI", 32, TEXT, true)
+    kovaui::Rect.new(25, 65, 440, 28).label(
+        "Native Windows toolkit / Direct2D + DirectWrite",
+        15,
+        MUTED,
+        false,
+    )
+    let button = kovaui::Rect.new(24, 106, 196, 40)
+    if active {
+        button.fill(9, ACCENT)
+        button.inset(10).label("Accent: ON", 14, BG, true)
+    } else {
+        button.fill(9, PANEL)
+        button.inset(10).label("Accent: OFF", 14, TEXT, true)
+    }
+    kovaui::Rect.new(245, 116, 500, 28).label(
+        "10,000 items / virtualized drawing",
+        14,
+        MUTED,
+        false,
+    )
+    let list = kovaui::Rect.new(24, 166, w - 48, h - 210)
+    list.fill(10, PANEL)
+    list.clip()
+    let range: kovaui::Range = kovaui::visible_rows(COUNT, ROW, list.h, scroll)
+    for i in range.first..<range.end {
+        let y: f32 = list.y + f32(i) * ROW - scroll
+        let row = kovaui::Rect.new(list.x + 8, y + 3, list.w - 16, ROW - 6)
+        if i == selected {
+            row.fill(7, 0x354d48)
+        } else {
+            row.fill(7, BORDER)
+        }
+        kovaui::Rect.new(row.x + 12, row.y + 9, row.w - 24, 24).label(
+            "Item ${i+1}  /  Virtual list",
+            16,
+            TEXT,
+            i == selected,
+        )
+    }
+    kovaui::unclip()
+    kovaui::Rect.new(25, h - 34, w - 50, 24).label(
+        "Scroll / Up or Down / Click to select / Esc to exit",
+        13,
+        MUTED,
+        false,
+    )
+    return kovaui::end_frame()
+}
+
+fn update_title(selected: i32, active: bool) {
+    if active {
+        kovaui::set_title("KovaUI / Gallery - selected ${selected+1} - accent on")
+    } else {
+        kovaui::set_title("KovaUI / Gallery - selected ${selected+1} - accent off")
+    }
+}
+
+fn main() u8 {
+    if !kovaui::open("KovaUI / Gallery", 940, 680) {
+        return 2
+    }
+    var scroll: f32 = 0
+    var selected: i32 = -1
+    var active = true
+    var status: u8 = 0
+    for {
+        let e: kovaui::Event = kovaui::next_event()
+        if e.kind == kovaui::EVENT_CLOSE {
+            break
+        }
+        let viewport: f32 = e.height - 210
+        scroll = kovaui::clamp_scroll(COUNT, ROW, viewport, scroll)
+        if e.kind == kovaui::EVENT_DRAW {
+            if draw(e.width, e.height, scroll, selected, active) < 0 {
+                status = 3
+                break
+            }
+        }
+        if e.kind == kovaui::EVENT_SCROLL {
+            let list = kovaui::Rect.new(24, 166, e.width - 48, viewport)
+            if list.contains(e.x, e.y) {
+                scroll = kovaui::clamp_scroll(COUNT, ROW, viewport, scroll - f32(e.value) * 0.6)
+                kovaui::invalidate()
+            }
+        }
+        if e.kind == kovaui::EVENT_CLICK {
+            if kovaui::Rect.new(24, 106, 196, 40).contains(e.x, e.y) {
+                active = !active
+            }
+            let list = kovaui::Rect.new(24, 166, e.width - 48, viewport)
+            if list.contains(e.x, e.y) {
+                let idx = i32((e.y - list.y + scroll) / ROW)
+                if idx >= 0 && idx < COUNT {
+                    selected = idx
+                }
+            }
+            update_title(selected, active)
+            kovaui::invalidate()
+        }
+        if e.kind == kovaui::EVENT_KEY {
+            if e.value == 27 {
+                break
+            }
+            if e.value == 40 && selected < COUNT - 1 {
+                selected += 1
+            }
+            if e.value == 38 && selected > 0 {
+                selected -= 1
+            }
+            if e.value == 36 {
+                selected = 0
+            }
+            if e.value == 35 {
+                selected = COUNT - 1
+            }
+            if selected >= 0 {
+                let top = f32(selected) * ROW
+                if top < scroll {
+                    scroll = top
+                }
+                if top + ROW > scroll + viewport {
+                    scroll = top + ROW - viewport
+                }
+                scroll = kovaui::clamp_scroll(COUNT, ROW, viewport, scroll)
+            }
+            update_title(selected, active)
+            kovaui::invalidate()
+        }
+    }
+    kovaui::close()
+    return status
+}

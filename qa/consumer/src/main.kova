@@ -1,0 +1,22 @@
+import kovaui
+
+fn main() u8 {
+    let r = kovaui::Rect.new(0, 0, 320, 240)
+    if !r.contains(20, 20) {
+        return 1
+    }
+    if !kovaui::open("KovaUI consumer test", 320, 240) {
+        return 2
+    }
+    if !kovaui::begin_frame(0x101419) {
+        kovaui::close()
+        return 3
+    }
+    r.fill(8, 0x75e0ad)
+    let result: i32 = kovaui::end_frame()
+    kovaui::close()
+    if result != 1 {
+        return 4
+    }
+    return 0
+}

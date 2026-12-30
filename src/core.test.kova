@@ -1,0 +1,32 @@
+import std::testing
+
+test "rect half-open hit test" {
+    let r = Rect.new(10, 20, 30, 40)
+    testing::expect(r.contains(10, 20))
+    testing::expect(r.contains(39, 59))
+    testing::expect(!r.contains(40, 60))
+    testing::expect(!r.contains(9, 20))
+}
+
+test "inset never negative" {
+    let r = Rect.new(0, 0, 10, 8).inset(6)
+    testing::expect(r.w == 0 && r.h == 0)
+}
+
+test "virtual list only visits visible range" {
+    let r: Range = visible_rows(10000, 40, 200, 400)
+    testing::expect(r.first == 10 && r.end == 16)
+}
+
+test "virtual list clamps at end" {
+    let r: Range = visible_rows(10000, 40, 200, 999999)
+    testing::expect(r.first == 9995 && r.end == 10000)
+}
+
+test "empty and invalid viewports" {
+    let a: Range = visible_rows(0, 40, 200, 10)
+    let b: Range = visible_rows(100, 0, 200, 10)
+    testing::expect(a.end == 0 && b.end == 0)
+    testing::expect(clamp_scroll(2, 20, 100, 30) == 0)
+    testing::expect(clamp_scroll(100, 20, 100, -1) == 0)
+}

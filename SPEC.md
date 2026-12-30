@@ -1,0 +1,9 @@
+# KovaUI technical specification
+
+Goal: independent native UI library in Kova, starting with a narrowly scoped Windows x64 preview. Pure Kova geometry and public state API; native C boundary for window messages, Direct2D and DirectWrite. No embedded web engine, background service or network.
+
+Version 0.1.0 acceptance: build on Kova 0.3.3; hardware render target, text, rounded shapes, click, wheel and keyboard interaction; 10,000-item fixed-height virtual list; close releases window/GPU and permits reopen; deterministic geometry tests; runnable gallery and docs. Scope does not include a full replacement of any existing app, UI Automation or rich editing, and there is no migration of Anvil Space or Astro Overlay.
+
+Rendering contract: draw on WM_PAINT after invalidation, no animation/timer loop. The host owns D2D/DirectWrite COM objects; release target on device loss and request redraw. Coordinates are DIP; no user input passed to shell. Bound text size and clip depth. Use explicit status codes, no software fallback in preview. Call native API only from opening thread.
+
+Benchmark: report CPU, memory and elapsed time with conditions; don't equate executable size to resident RAM or assume performance across platforms. See docs/VALIDATION.md.

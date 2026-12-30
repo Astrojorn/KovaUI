@@ -1,0 +1,10 @@
+/kova-out/
+/dist/
+/tools/
+/qa/local/
+*.exe
+*.dll
+*.pdb
+*.obj
+*.a
+.env

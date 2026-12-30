@@ -1,0 +1,158 @@
+import c
+import std::ptr
+
+pub const EVENT_CLOSE: i32 = 0
+pub const EVENT_DRAW: i32 = 1
+pub const EVENT_CLICK: i32 = 2
+pub const EVENT_KEY: i32 = 3
+pub const EVENT_SCROLL: i32 = 4
+pub const EVENT_RESIZE: i32 = 5
+
+pub struct Rect {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
+pub fn Rect.new(x: f32, y: f32, w: f32, h: f32) Rect {
+    return Rect{ x: x, y: y, w: nonneg(w), h: nonneg(h) }
+}
+
+pub fn (r: Rect).contains(x: f32, y: f32) bool {
+    return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h
+}
+
+pub fn (r: Rect).inset(padding: f32) Rect {
+    let p: f32 = nonneg(padding)
+    return Rect.new(r.x + p, r.y + p, r.w - p * 2, r.h - p * 2)
+}
+
+pub struct Range {
+    pub first: i32,
+    pub end: i32,
+}
+
+pub fn visible_rows(count: i32, row_h: f32, viewport_h: f32, scroll: f32) Range {
+    if count <= 0 || !(row_h > 0) || !(viewport_h > 0) {
+        return Range{ first: 0, end: 0 }
+    }
+    let offset: f32 = clamp_scroll(count, row_h, viewport_h, scroll)
+    var first: i32 = count
+    if offset / row_h < f32(count) {
+        first = i32(offset / row_h)
+    }
+    let bottom: f32 = (offset + viewport_h) / row_h
+    var end: i32 = count
+    if bottom < f32(count) {
+        end = i32(bottom) + 1
+    }
+    return Range{ first: first, end: end }
+}
+
+pub fn clamp_scroll(count: i32, row_h: f32, viewport_h: f32, scroll: f32) f32 {
+    if count <= 0 || !(row_h > 0) || !(viewport_h > 0) {
+        return 0
+    }
+    let max = f32(count) * row_h - viewport_h
+    if !(scroll > 0) || !(max > 0) {
+        return 0
+    }
+    if scroll >= max {
+        return max
+    }
+    return scroll
+}
+
+pub struct Event {
+    pub kind: i32,
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    pub value: i32,
+}
+
+#c(thread_bound)
+pub fn open(title: own String, width: i32, height: i32) bool {
+    let z: ?ptr::CString = ptr::CString.from(own title)
+    if z == null {
+        return false
+    }
+    return c::kui_open(z, width, height) == 1
+}
+
+#c(thread_bound)
+pub fn close() {
+    c::kui_close()
+}
+
+#c(thread_bound)
+pub fn next_event() Event {
+    let e: c::KuiEvent = c::kui_next()
+    return Event{ kind: e.kind, x: e.x, y: e.y, width: e.width, height: e.height, value: e.value }
+}
+
+#c(thread_bound)
+pub fn invalidate() {
+    c::kui_invalidate()
+}
+
+#c(thread_bound)
+pub fn set_title(title: own String) bool {
+    let z: ?ptr::CString = ptr::CString.from(own title)
+    if z == null {
+        return false
+    }
+    return c::kui_title(z) == 1
+}
+
+#c(thread_bound)
+pub fn begin_frame(color: u32) bool {
+    return c::kui_begin(color) == 1
+}
+
+#c(thread_bound)
+pub fn end_frame() i32 {
+    return c::kui_end()
+}
+
+#c(thread_bound)
+pub fn (r: Rect).fill(radius: f32, color: u32) {
+    if r.w > 0 && r.h > 0 {
+        c::kui_fill(r.x, r.y, r.w, r.h, radius, color)
+    }
+}
+
+#c(thread_bound)
+pub fn (r: Rect).label(text: String, size: f32, color: u32, bold: bool) {
+    if r.w > 0 && r.h > 0 && size > 0 {
+        var weight: i32 = 0
+        if bold {
+            weight = 1
+        }
+        c::kui_label(text.bytes(), text.bytes().len(), r.x, r.y, r.w, r.h, size, color, weight)
+    }
+}
+
+#c(thread_bound)
+pub fn (r: Rect).clip() {
+    c::kui_clip(r.x, r.y, r.w, r.h)
+}
+
+#c(thread_bound)
+pub fn unclip() {
+    c::kui_unclip()
+}
+
+#c(thread_bound)
+pub fn frame_count() i32 {
+    return c::kui_frames()
+}
+
+fn nonneg(v: f32) f32 {
+    if v > 0 {
+        return v
+    }
+    return 0
+}

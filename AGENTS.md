@@ -1,0 +1,2 @@
+# KovaUI
+Experimental native UI toolkit for Kova. Work only in this project. Keep the public API in Kova, isolate platform code behind C ABI, no WebView, Electron, network, drivers or elevated runtime. Preserve deterministic geometry tests. Run build.ps1 and test.ps1 before releases. Document actual measured behavior, limitations and supported platforms; don't claim untested support. Keep releases and Git history intact. Do not commit local toolchains, secrets or personal paths.
