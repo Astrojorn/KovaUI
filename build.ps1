@@ -5,23 +5,23 @@ if(!$Kova){$Kova=(Get-Command kova -ErrorAction Stop).Source}
 if($ClangBin){$env:Path="$ClangBin;$env:Path"}
 & $Kova --version
 if($LASTEXITCODE){throw 'Kova unavailable'}
-& $Kova build --release --out-dir=dist/v0.17.0
+& $Kova build --release --out-dir=dist/v0.18.0
 if($LASTEXITCODE){throw 'Kova build failed'}
 
 $Objcopy=(Get-Command llvm-objcopy -ErrorAction Stop).Source
-& $Objcopy --subsystem=windows --strip-all "$PSScriptRoot/dist/v0.17.0/gallery.exe"
+& $Objcopy --subsystem=windows --strip-all "$PSScriptRoot/dist/v0.18.0/gallery.exe"
 if($LASTEXITCODE){throw 'GUI subsystem conversion failed'}
-& $Objcopy --subsystem=windows --strip-all "$PSScriptRoot/dist/v0.17.0/widgets.exe"
+& $Objcopy --subsystem=windows --strip-all "$PSScriptRoot/dist/v0.18.0/widgets.exe"
 if($LASTEXITCODE){throw 'Widgets GUI subsystem conversion failed'}
-& $Objcopy --subsystem=windows --strip-all "$PSScriptRoot/dist/v0.17.0/editor.exe"
+& $Objcopy --subsystem=windows --strip-all "$PSScriptRoot/dist/v0.18.0/editor.exe"
 if($LASTEXITCODE){throw 'Editor GUI subsystem conversion failed'}
-& $Objcopy --subsystem=windows --strip-all "$PSScriptRoot/dist/v0.17.0/canvas.exe"
+& $Objcopy --subsystem=windows --strip-all "$PSScriptRoot/dist/v0.18.0/canvas.exe"
 if($LASTEXITCODE){throw 'Canvas GUI subsystem conversion failed'}
-& $Objcopy --subsystem=windows --strip-all "$PSScriptRoot/dist/v0.17.0/windows.exe"
+& $Objcopy --subsystem=windows --strip-all "$PSScriptRoot/dist/v0.18.0/windows.exe"
 if($LASTEXITCODE){throw 'Windows GUI subsystem conversion failed'}
 
-& $Objcopy --subsystem=windows --strip-all "$PSScriptRoot/dist/v0.17.0/multiline.exe"
+& $Objcopy --subsystem=windows --strip-all "$PSScriptRoot/dist/v0.18.0/multiline.exe"
 if($LASTEXITCODE){throw "Multiline GUI conversion failed"}
 
-& $Objcopy --subsystem=windows --strip-all "$PSScriptRoot/dist/v0.17.0/document.exe"
+& $Objcopy --subsystem=windows --strip-all "$PSScriptRoot/dist/v0.18.0/document.exe"
 if($LASTEXITCODE){throw "Document GUI conversion failed"}

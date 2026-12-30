@@ -35,15 +35,15 @@ int main(void){
     ULONGLONG ta=0,tb=0;
     for(int i=0;i<32&&(!ta||!tb);i++){
         KuiEvent e=kui_next();CHECK(e.kind!=0&&!(e.kind==3&&e.value==VK_F9),12);
-        if(e.kind==1&&e.window==a){ta=GetTickCount64()-start;CHECK(!kui_frame_scheduled(),13);}
-        if(e.kind==1&&e.window==b){tb=GetTickCount64()-start;CHECK(!kui_frame_scheduled(),14);}
+        if(e.kind==1&&e.window==a){ta=GetTickCount64()-start;CHECK(!kui_frame_scheduled()&&kui_take_frame_tick()&&!kui_take_frame_tick(),13);}
+        if(e.kind==1&&e.window==b){tb=GetTickCount64()-start;CHECK(!kui_frame_scheduled()&&kui_take_frame_tick()&&!kui_take_frame_tick(),14);}
     }
     CHECK(ta>=100&&tb>=25&&ta<2000&&tb<2000,15);
-    CHECK(kui_window_select(a)&&kui_schedule_frame(500)&&kui_cancel_scheduled_frame()&&!kui_frame_scheduled(),16);
+    CHECK(kui_window_select(a)&&kui_schedule_frame(500)&&kui_cancel_scheduled_frame()&&!kui_frame_scheduled()&&!kui_take_frame_tick(),16);
     CHECK(kui_begin(0)&&!kui_schedule_frame(20)&&!kui_cancel_scheduled_frame()&&kui_end()==1,17);
     CHECK(kui_window_select(b)&&kui_schedule_frame(500),18);
     ShowWindow(hb,SW_MINIMIZE);CHECK(IsIconic(hb)&&!kui_frame_scheduled()&&!kui_schedule_frame(30),19);
-    ShowWindow(hb,SW_RESTORE);CHECK(!IsIconic(hb)&&kui_schedule_frame(0)&&!kui_frame_scheduled(),20);
+    ShowWindow(hb,SW_RESTORE);CHECK(!IsIconic(hb)&&kui_schedule_frame(0)&&!kui_frame_scheduled()&&!kui_take_frame_tick(),20);
     CHECK(kui_schedule_frame(300)&&kui_window_close(b)&&kui_window_select(a)&&!kui_frame_scheduled(),21);
     printf("frame scheduler: A=%llu ms B=%llu ms; replacement, cancellation, minimize, close passed\n",(unsigned long long)ta,(unsigned long long)tb);
     result=0;

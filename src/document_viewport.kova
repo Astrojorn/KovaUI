@@ -191,3 +191,100 @@ pub fn (r: Rect).intersection(other: Rect) Rect {
     }
     return Rect.new(x, y, right - x, bottom - y)
 }
+
+pub const DRAG_SCROLL_INTERVAL_MS: u32 = 40
+
+// Positive: down, negative: up. A narrow band begins within the viewport, and distance outside it
+// accelerates, but a tick is always <=64 DIP.
+pub fn (area: Rect).drag_scroll_delta(y: f32) f32 {
+    if !(area.h > 0) || !(area.w > 0) || !(y >= -1000000 && y <= 1000000) {
+        return 0
+    }
+    var band: f32 = 24
+    if area.h / 3 < band {
+        band = area.h / 3
+    }
+    var pressure: f32 = 0
+    var sign: f32 = 1
+    if y < area.y + band {
+        pressure = area.y + band - y
+        sign = -1
+    } else if y > area.y + area.h - band {
+        pressure = y - (area.y + area.h - band)
+    } else {
+        return 0
+    }
+    var step: f32 = 8 + pressure * 1.4
+    if step > 64 {
+        step = 64
+    }
+    return sign * step
+}
+
+pub struct DragScroll {
+    active: bool,
+    moved: bool,
+    blocked: bool,
+    pub x: f32,
+    pub y: f32,
+}
+
+pub fn DragScroll.new() DragScroll {
+    return DragScroll{ active: false, moved: false, blocked: false, x: 0, y: 0 }
+}
+
+pub fn (s: mut DragScroll)->begin(x: f32, y: f32) {
+    s.active = true
+    s.moved = false
+    s.blocked = false
+    s.x = x
+    s.y = y
+}
+
+pub fn (s: mut DragScroll)->move(x: f32, y: f32) {
+    if !s.active {
+        return
+    }
+    if x != s.x || y != s.y {
+        s.blocked = false
+        s.moved = true
+    }
+    s.x = x
+    s.y = y
+}
+
+pub fn (s: mut DragScroll)->stop() {
+    s.active = false
+    s.moved = false
+    s.blocked = false
+}
+
+pub fn (s: mut DragScroll)->block_at_end() {
+    s.blocked = true
+}
+
+pub fn (s: DragScroll).delta(area: Rect) f32 {
+    if !s.active || !s.moved || s.blocked {
+        return 0
+    }
+    return area.drag_scroll_delta(s.y)
+}
+
+// Clamp the captured hit to the actually visible viewport. Preserve x for normal text hit testing
+// even when the pointer is horizontally outside it.
+pub fn (s: DragScroll).hit_y(area: Rect) f32 {
+    if area.h <= 0 {
+        return area.y
+    }
+    var inset: f32 = 1
+    if area.h < 2 {
+        inset = area.h / 2
+    }
+    if s.y < area.y + inset {
+        return area.y + inset
+    }
+    if s.y > area.y + area.h - inset {
+        return area.y + area.h - inset
+    }
+    return s.y
+}

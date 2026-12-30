@@ -15,3 +15,19 @@ pub fn cancel_scheduled_frame() bool {
 pub fn frame_scheduled() bool {
     return c::kui_frame_scheduled() == 1
 }
+
+// A scheduled timer has a one-shot provenance flag, separate from an ordinary paint.
+#c(thread_bound)
+pub fn take_frame_tick() bool {
+    return c::kui_take_frame_tick() == 1
+}
+
+#c(thread_bound)
+pub fn pointer_captured() bool {
+    return c::kui_pointer_captured() == 1
+}
+
+#c(thread_bound)
+pub fn cancel_pointer_capture() bool {
+    return c::kui_cancel_pointer_capture() == 1
+}

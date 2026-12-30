@@ -66,3 +66,47 @@ test "viewport intersection handles disjoint and partial rectangles" {
     testing::expect(b.x == 3 && b.y == 8 && b.w == 7 && b.h == 2)
     testing::expect(a.intersection(Rect.new(20, 0, 10, 10)).w == 0)
 }
+
+test "drag scroll speed is signed bounded and inactive in the middle" {
+    let area = Rect.new(10, 100, 500, 200)
+    testing::expect(area.drag_scroll_delta(200) == 0)
+    testing::expect(area.drag_scroll_delta(105) < 0 && area.drag_scroll_delta(295) > 0)
+    testing::expect(area.drag_scroll_delta(-1000) == -64 && area.drag_scroll_delta(1000) == 64)
+    testing::expect(area.drag_scroll_delta(100) > -64 && area.drag_scroll_delta(300) < 64)
+    testing::expect(Rect.new(0, 0, 0, 30).drag_scroll_delta(-5) == 0)
+    testing::expect(Rect.new(0, 0, 30, 6).drag_scroll_delta(3) == 0)
+}
+
+test "drag scroll only starts after movement and stops at edge or release" {
+    let area = Rect.new(0, 100, 400, 200)
+    var s = DragScroll.new()
+    testing::expect(s.delta(area) == 0)
+    s->begin(10, 299)
+    testing::expect(s.delta(area) == 0)
+    s->move(10, 299)
+    testing::expect(s.delta(area) == 0)
+    s->move(10, 350)
+    testing::expect(s.delta(area) == 64 && s.hit_y(area) == 299)
+    s->block_at_end()
+    testing::expect(s.delta(area) == 0)
+    s->move(10, 350)
+    testing::expect(s.delta(area) == 0)
+    s->move(10, 90)
+    testing::expect(s.delta(area) < 0 && s.hit_y(area) == 101)
+    s->move(10, 200)
+    testing::expect(s.delta(area) == 0 && s.hit_y(area) == 200)
+    s->stop()
+    s->move(50, 350)
+    testing::expect(s.delta(area) == 0)
+}
+
+test "drag hit clamps to a tiny viewport without inverting coordinates" {
+    var s = DragScroll.new()
+    s->begin(10, -100)
+    s->move(10, -101)
+    let small = Rect.new(0, 20, 40, 1)
+    testing::expect(s.hit_y(small) == 20.5 && s.delta(small) == -64)
+    s->move(10, 1000)
+    testing::expect(s.hit_y(small) == 20.5 && s.delta(small) == 64)
+    testing::expect(s.hit_y(Rect.new(0, 20, 40, 0)) == 20)
+}

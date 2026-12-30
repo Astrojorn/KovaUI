@@ -32,6 +32,7 @@ typedef struct WindowState {
     int is_drawing, nframes, nclips, render_failed, ending, recreate_pending;
     UINT32 pixel_width,pixel_height;
     ULONGLONG scheduled_due;
+    int frame_tick_pending;
 #ifdef KUI_TEST_FAULTS
     int inject_recreate;
 #endif
@@ -200,6 +201,9 @@ static void signal_event(int kind, float x,float y,int value){
     queue_event((KuiEvent){kind,x,y,(rect.right-rect.left)*96.f/dpi,(rect.bottom-rect.top)*96.f/dpi,value,((GetKeyState(VK_SHIFT)<0)?1u:0u)|((GetKeyState(VK_CONTROL)<0)?2u:0u),current->id});
 
 }
+static void cancel_pointer_capture(HWND h){
+    if(pointer_button){pointer_button=0;if(GetCapture()==h)ReleaseCapture();signal_event(POINTER_CANCEL,0,0,0);}
+}
 static LRESULT proc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     switch(msg){
     case WM_ERASEBKGND: return 1;
@@ -207,7 +211,7 @@ static LRESULT proc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         if(wp==KUI_FRAME_TIMER){
             if(current->scheduled_due&&GetTickCount64()>=current->scheduled_due){
                 cancel_scheduled_for(current);
-                if(IsWindowVisible(h)&&!IsIconic(h))InvalidateRect(h,NULL,FALSE);
+                if(IsWindowVisible(h)&&!IsIconic(h)){current->frame_tick_pending=1;InvalidateRect(h,NULL,FALSE);}
             }
             return 0;
         }
@@ -228,7 +232,7 @@ static LRESULT proc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     case WM_PAINT: {PAINTSTRUCT ps;BeginPaint(h,&ps);EndPaint(h,&ps); if(IsWindowVisible(h)&&!IsIconic(h))signal_event(DRAW,0,0,0);return 0;}
     case WM_SIZE:
         if(wp==SIZE_MINIMIZED){
-            cancel_scheduled_for(current);
+            cancel_scheduled_for(current);current->frame_tick_pending=0;cancel_pointer_capture(h);
             if(target){if(drawing||current->ending)current->recreate_pending=1;
                 else{release_target();resource_counts.minimized_releases++;}}
             return 0;
@@ -250,7 +254,8 @@ static LRESULT proc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     case WM_DPICHANGED: dpi=(float)HIWORD(wp);if(dpi<=0)dpi=96;
         if(target){if(drawing||current->ending)current->recreate_pending=1;else ID2D1HwndRenderTarget_SetDpi(target,dpi,dpi);}
         {RECT *r=(RECT*)lp;SetWindowPos(h,NULL,r->left,r->top,r->right-r->left,r->bottom-r->top,SWP_NOZORDER|SWP_NOACTIVATE);}return 0;
-    case WM_KILLFOCUS: high_surrogate=0;return DefWindowProcW(h,msg,wp,lp);
+    case WM_SHOWWINDOW: if(!wp){cancel_scheduled_for(current);current->frame_tick_pending=0;cancel_pointer_capture(h);}break;
+    case WM_KILLFOCUS: high_surrogate=0;cancel_pointer_capture(h);return DefWindowProcW(h,msg,wp,lp);
     case WM_LBUTTONDOWN: case WM_MBUTTONDOWN: case WM_RBUTTONDOWN: {
         if(pointer_button)return 0;
         pointer_button=msg==WM_LBUTTONDOWN?1:msg==WM_MBUTTONDOWN?2:3;
@@ -268,7 +273,7 @@ static LRESULT proc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         signal_event(button==1?CLICK:POINTER_UP,GET_X_LPARAM(lp)*96.f/dpi,GET_Y_LPARAM(lp)*96.f/dpi,button==1?0:button);return 0;
     }
     case WM_CAPTURECHANGED: case WM_CANCELMODE:
-        if(pointer_button){pointer_button=0;if(GetCapture()==h)ReleaseCapture();signal_event(POINTER_CANCEL,0,0,0);return 0;}
+        if(pointer_button){cancel_pointer_capture(h);return 0;}
         break;
     case WM_KEYDOWN: signal_event(KEY,0,0,(int)wp);return 0;
     case WM_CHAR: {
@@ -417,10 +422,10 @@ KuiEvent kui_next(void){
         if(event_overflow)return (KuiEvent){0};
     }
 }
-void kui_invalidate(void){if(valid()){cancel_scheduled_for(current);InvalidateRect(win,NULL,FALSE);}}
+void kui_invalidate(void){if(valid()){cancel_scheduled_for(current);current->frame_tick_pending=0;InvalidateRect(win,NULL,FALSE);}}
 int32_t kui_schedule_frame(uint32_t delay_ms){
     if(!valid()||drawing||current->ending||failed||delay_ms>60000||IsIconic(win)||!IsWindowVisible(win))return 0;
-    cancel_scheduled_for(current);
+    cancel_scheduled_for(current);current->frame_tick_pending=0;
     if(!delay_ms){return InvalidateRect(win,NULL,FALSE)!=0;}
     // Win32 clamps SetTimer below USER_TIMER_MINIMUM; no global time-resolution change.
     if(delay_ms<USER_TIMER_MINIMUM)delay_ms=USER_TIMER_MINIMUM;
@@ -430,10 +435,13 @@ int32_t kui_schedule_frame(uint32_t delay_ms){
 }
 int32_t kui_cancel_scheduled_frame(void){
     if(!valid()||drawing||current->ending)return 0;
-    cancel_scheduled_for(current);return 1;
+    cancel_scheduled_for(current);current->frame_tick_pending=0;return 1;
 }
 int32_t kui_frame_scheduled(void){return valid()&&current->scheduled_due!=0;}
-int32_t kui_title(const char* title){WCHAR text[256];if(!valid()||!title||!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,title,-1,text,256))return 0;return SetWindowTextW(win,text)!=0;}
+int32_t kui_take_frame_tick(void){if(!valid()||drawing)return 0;int fired=current->frame_tick_pending;current->frame_tick_pending=0;return fired;}
+int32_t kui_pointer_captured(void){return valid()&&pointer_button==1&&GetCapture()==win&&IsWindowVisible(win)&&!IsIconic(win);}
+int32_t kui_cancel_pointer_capture(void){if(!valid()||drawing)return 0;cancel_pointer_capture(win);return 1;}
+int32_t kui_title(const char* title){WCHAR text[512];if(!valid()||!title||!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,title,-1,text,512))return 0;return SetWindowTextW(win,text)!=0;}
 int32_t kui_menu_add(const char *group,const char *name,uint32_t command){
     if(!valid()||drawing||!group||!name||!command||command>65535)return 0;
     WCHAR g[128],n[128];
@@ -783,6 +791,39 @@ size_t kui_edit_vertical_styled(const uint8_t *text,size_t len,const uint8_t *st
         }
     }
     IDWriteTextLayout_Release(ed.layout);return result;
+}
+// Return an explicit edge status instead of conflating "same byte" with
+// "no adjacent visual row". Edge entry uses the same layout/hit affinity.
+KuiVisualStep kui_edit_visual_step(const uint8_t *text,size_t len,const uint8_t *style,size_t style_len,size_t pos,float size,float width,float preferred_x,int32_t direction,int32_t enter){
+    KuiVisualStep out={pos,preferred_x,0};EditLayout ed={0};
+    if((direction!=1&&direction!=-1)||(enter!=0&&enter!=1)||!isfinite(preferred_x)||pos>len||(len&&!text)||(pos<len&&(text[pos]&0xc0)==0x80)||!edit_layout_styled(&ed,text,len,style,style_len,size,width))return out;
+    float y=0,h=size*1.3f;
+    size_t initial=enter?(direction>0?0:len):pos;
+    float x=caret_layout(&ed,prefix_units(text,len,initial),&y,&h);
+    if(h<=0)h=size*1.3f;
+    if(preferred_x<0)preferred_x=x;
+    out.preferred_x=preferred_x;
+    float target_y=enter?y+h*0.5f:(direction>0?y+h+0.5f:y-0.5f);
+    DWRITE_TEXT_METRICS tm={0};
+    if(SUCCEEDED(IDWriteTextLayout_GetMetrics(ed.layout,&tm))){
+        float end_y=0,end_h=size*1.3f;
+        caret_layout(&ed,(UINT32)ed.n,&end_y,&end_h);
+        if(end_h<=0)end_h=size*1.3f;
+        float content=fmaxf(tm.height,end_y+end_h);
+        if(!enter&&(target_y<0||target_y>=content)){out.kind=2;}
+        else{
+            size_t result=hit_edit_layout(&ed,preferred_x,target_y);
+            // A soft boundary belongs to the next row; retreat by UTF-8
+            // scalar boundaries so a wide preferred x cannot skip a row.
+            while(result>0){
+                float hit_y=0;caret_layout(&ed,prefix_units(text,len,result),&hit_y,NULL);
+                if(hit_y<=target_y)break;
+                size_t prev=result-1;while(prev>0&&(text[prev]&0xc0)==0x80)prev--;result=prev;
+            }
+            out.offset=result;out.kind=1;
+        }
+    }
+    IDWriteTextLayout_Release(ed.layout);return out;
 }
 size_t kui_edit_vertical(const uint8_t *text,size_t len,size_t pos,float size,float width,float preferred_x,int32_t down){return kui_edit_vertical_styled(text,len,NULL,0,pos,size,width,preferred_x,down);}
 size_t kui_edit_hit(const uint8_t *text,size_t len,float size,float x){

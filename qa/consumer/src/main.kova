@@ -22,6 +22,53 @@ fn main() u8 {
         return 4
     }
     let theme = kovaui::Theme.dark()
+    // External consumer exercises the public committed-document vertical API.
+    var doc = kovaui::RichDocument.new()
+    doc->append_text("abcdef")
+    doc->append_text("x")
+    doc->append_text("abcdef")
+    let first: ?kovaui::DocumentVerticalStep = doc.vertical_step(
+        kovaui::DocumentPosition{ block: 0, offset: 4 },
+        300,
+        theme,
+        -1,
+        true,
+    )
+    if first == null {
+        kovaui::close()
+        return 7
+    }
+    if first.position.block != 1 || first.position.offset != 1 {
+        kovaui::close()
+        return 8
+    }
+    let next: ?kovaui::DocumentVerticalStep = doc.vertical_step(
+        first.position,
+        300,
+        theme,
+        first.preferred_x,
+        true,
+    )
+    if next == null {
+        kovaui::close()
+        return 9
+    }
+    if next.position.block != 2 || next.position.offset != 4 {
+        kovaui::close()
+        return 10
+    }
+    var drag = kovaui::DragScroll.new()
+    drag->begin(10, 0)
+    drag->move(10, 200)
+    if drag.delta(kovaui::Rect.new(0, 0, 100, 100)) != 64 {
+        kovaui::close()
+        return 11
+    }
+    drag->stop()
+    if drag.delta(kovaui::Rect.new(0, 0, 100, 100)) != 0 {
+        kovaui::close()
+        return 12
+    }
     if !kovaui::begin_frame(theme.background) {
         kovaui::close()
         return 5

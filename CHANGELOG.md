@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.18.0 - Visual vertical movement and captured autoscroll
+
+- Global Up/Down across styled wrapped rows and block boundaries, sticky horizontal x and vertical selection extension.
+- Captured edge autoscroll with bounded speed, one-shot scheduling, visible hit clamp and automatic cancellation at release, focus/capture loss and document ends.
+- Single-use native timer provenance, explicit visual-row edge result, capture control and larger bounded diagnostic title.
+- Real 1000-block navigation/autoscroll evidence and unchanged KUIDOC1/history constraints.
+
 ## 0.17.0 - Continuous virtual rich document
 
 - Continuous native text surface with lazy variable-height segment geometry, a block-relative scroll anchor, and a bounded visible pass.

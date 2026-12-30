@@ -82,3 +82,7 @@ RichDocument exposes block-size/query methods, bounded document-level undo/redo 
 ## Version 0.17.0
 
 `DocumentViewport` is a block-relative virtual geometry cache with `configure`, `height`, `remember`, `forget`, `jump`, `advance`, `visible`, `cached_count`, `first_block`, `offset`; `DocumentSegment`, `MAX_VIEWPORT_SEGMENTS` (80), `Rect.intersection`. On Windows, `TextEdit.segment_metrics/draw_segment/segment_hit/segment_automation`, `RichDocument.segment_height/draw_segment/segment_hit`, and `Ui.field_document_slice` provide exact wrapped geometry, clipped drawing and active viewport UIA. See [DOCUMENT.md](DOCUMENT.md).
+
+## Version 0.18.0
+
+`TextEdit.segment_vertical(width,theme,preferred_x,down)` -> `SegmentVertical { kind, offset, preferred_x }`; `RichDocument.segment_enter(index,width,theme,preferred_x,down)` -> optional byte offset; `RichDocument.vertical_step(p,width,theme,preferred_x,down)` -> optional `DocumentVerticalStep`. `Rect.drag_scroll_delta(y)`, `DragScroll.new/begin/move/stop/block_at_end/delta/hit_y`, `DRAG_SCROLL_INTERVAL_MS` (40). `take_frame_tick()` consumes expiration of the window-local scheduled frame once; `pointer_captured()` checks visible left capture; `cancel_pointer_capture()` releases current capture. See [DOCUMENT.md](DOCUMENT.md).

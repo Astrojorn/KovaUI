@@ -736,3 +736,143 @@ pub fn (e: mut TextEdit)->segment_automation(
     }
     return SegmentAction{ kind: action.kind, offset: nonneg(offset) }
 }
+
+pub struct SegmentVertical {
+    pub kind: i32,
+    pub offset: usize,
+    pub preferred_x: f32,
+}
+
+#c(thread_bound)
+fn segment_vertical(
+    text: String,
+    styles: String,
+    at: usize,
+    width: f32,
+    theme: Theme,
+    preferred_x: f32,
+    down: bool,
+    enter: bool,
+) SegmentVertical {
+    let inner: f32 = width - 2 * theme.padding
+    if inner <= 0 || at > text.len() {
+        return SegmentVertical{ kind: 0, offset: at, preferred_x: preferred_x }
+    }
+    var direction: i32 = -1
+    var edge: i32 = 0
+    if down {
+        direction = 1
+    }
+    if enter {
+        edge = 1
+    }
+    let step: c::KuiVisualStep = c::kui_edit_visual_step(
+        text.bytes(),
+        text.len(),
+        styles.bytes(),
+        styles.len(),
+        at,
+        theme.text_size,
+        inner,
+        preferred_x,
+        direction,
+        edge,
+    )
+    return SegmentVertical{
+        kind: step.kind,
+        offset: floor_boundary(text, step.offset),
+        preferred_x: step.preferred_x,
+    }
+}
+
+// kind: 0 invalid geometry, 1 target row exists, 2 block boundary. This is read-only; the caller
+// owns the sticky horizontal x and selection.
+pub fn (e: TextEdit).segment_vertical(
+    width: f32,
+    theme: Theme,
+    preferred_x: f32,
+    down: bool,
+) SegmentVertical {
+    if e.has_composition() {
+        return SegmentVertical{ kind: 0, offset: e.cursor, preferred_x: preferred_x }
+    }
+    return segment_vertical(e.text, e.styles, e.cursor, width, theme, preferred_x, down, false)
+}
+
+// Enter the first (down) or last (up) visual row of the adjacent block.
+pub fn (d: RichDocument).segment_enter(
+    index: usize,
+    width: f32,
+    theme: Theme,
+    preferred_x: f32,
+    down: bool,
+) ?usize {
+    if index >= d.blocks.len() {
+        return null
+    }
+    let b: DocumentBlock = d.blocks[index]
+    let result: SegmentVertical = segment_vertical(
+        b.text,
+        b.styles,
+        0,
+        width,
+        theme,
+        preferred_x,
+        down,
+        true,
+    )
+    if result.kind != 1 {
+        return null
+    }
+    return result.offset
+}
+
+pub struct DocumentVerticalStep {
+    pub position: DocumentPosition,
+    pub preferred_x: f32,
+}
+
+// Read-only traversal for a committed document. An absent row at the document end returns the
+// original position, retaining the preferred x.
+pub fn (d: RichDocument).vertical_step(
+    p: DocumentPosition,
+    width: f32,
+    theme: Theme,
+    preferred_x: f32,
+    down: bool,
+) ?DocumentVerticalStep {
+    if !d.valid_position(p) {
+        return null
+    }
+    let b: DocumentBlock = d.blocks[p.block]
+    let move: SegmentVertical = segment_vertical(
+        b.text,
+        b.styles,
+        p.offset,
+        width,
+        theme,
+        preferred_x,
+        down,
+        false,
+    )
+    if move.kind == 0 {
+        return null
+    }
+    var next: DocumentPosition = p
+    if move.kind == 1 {
+        next.offset = move.offset
+    } else if (down && p.block + 1 < d.blocks.len()) || (!down && p.block > 0) {
+        var index: usize = p.block
+        if down {
+            index += 1
+        } else {
+            index -= 1
+        }
+        let at: ?usize = d.segment_enter(index, width, theme, move.preferred_x, down)
+        if at == null {
+            return null
+        }
+        next = DocumentPosition{ block: index, offset: at }
+    }
+    return DocumentVerticalStep{ position: next, preferred_x: move.preferred_x }
+}
