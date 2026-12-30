@@ -128,3 +128,15 @@ test "empty and half-open spatial boundaries" {
     testing::expect(s.hit_test(view, Point{ x: 9, y: 9 }) == 0)
     testing::expect(s.visible_count(Rect.new(0, 0, 0, 10)) == 0)
 }
+
+test "canvas reserve preserves entries and bounds explicit allocation" {
+    var s = Canvas.new()
+    testing::expect(!s->reserve_cards(1000001))
+    testing::expect(s->reserve_cards(1000))
+    testing::expect(s.count() == 0)
+    testing::expect(s->add_card(1, Rect.new(10, 10, 100, 80), "one", 0, 0))
+    testing::expect(s->reserve_cards(256))
+    testing::expect(s.count() == 1)
+    testing::expect(s.visible_count(Rect.new(0, 0, 400, 400)) == 1)
+    testing::expect(!s->add_card(1, Rect.new(0, 0, 10, 10), "duplicate", 0, 0))
+}

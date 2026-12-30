@@ -46,3 +46,7 @@ Canvas.query_stats(view) reports broad-phase candidates and exact visibility. te
 ## Version 0.8.0
 
 resource_stats(), trim_resources() and reset_window_graphics(id) expose owned resource counts and explicit lifecycle controls outside active frames. Minimized windows release their target automatically. See [resource lifetime](RESOURCES.md).
+
+## Version 0.9.0
+
+Canvas.reserve_cards(additional) reserves up to a million total cards for known batches. schedule_frame(delay_ms), cancel_scheduled_frame() and frame_scheduled() provide optional per-window one-shot invalidation. See [profiling and scheduling](PROFILING.md).

@@ -3,7 +3,7 @@ import std
 import std::time
 import std::stdout
 
-const DURATION: std::Duration = 120s
+const DURATION: std::Duration = 240s
 
 fn draw_window(id: u32, shared: u32, other: u32, cycle: usize) bool {
     if !kovaui::select_window(id) || !kovaui::begin_frame(0x101419) {
@@ -143,8 +143,9 @@ fn run(primary: u32, io: std::Io) u8!std::IoError {
             last_report = now
             kovaui::set_title("KUISTABILITY|running|${cycle}")
         }
-        try time::sleep(100ms, io)
-        kovaui::invalidate()
+        if !kovaui::schedule_frame(100) {
+            return 18
+        }
     }
 }
 

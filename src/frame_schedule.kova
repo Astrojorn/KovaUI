@@ -1,0 +1,17 @@
+import c
+
+// One coalesced, window-local deferred invalidation; no timer by default.
+#c(thread_bound)
+pub fn schedule_frame(delay_ms: u32) bool {
+    return c::kui_schedule_frame(delay_ms) == 1
+}
+
+#c(thread_bound)
+pub fn cancel_scheduled_frame() bool {
+    return c::kui_cancel_scheduled_frame() == 1
+}
+
+#c(thread_bound)
+pub fn frame_scheduled() bool {
+    return c::kui_frame_scheduled() == 1
+}

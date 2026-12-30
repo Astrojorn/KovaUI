@@ -1,0 +1,38 @@
+{
+  "intervention": "scene_reserve",
+  "utc": "2026-12-30T21:37:56.9826539Z",
+  "exeSha256": "EA62526E10C1D5C89270760DC15CE831F58106A490839422C80E349424CF4D1E",
+  "pairs": 2,
+  "idleSeconds": 5,
+  "inputEvents": 30,
+  "scenarios": {
+    "off/initial_idle": {
+      "samples": 10,
+      "privateCommitMeanMiB": 66.0965,
+      "privateCommitMinMiB": 65.9883,
+      "privateCommitMaxMiB": 66.2422,
+      "workingSetMeanMiB": 41.9426
+    },
+    "off/after_input_idle": {
+      "samples": 10,
+      "privateCommitMeanMiB": 66.1465,
+      "privateCommitMinMiB": 66.0508,
+      "privateCommitMaxMiB": 66.2422,
+      "workingSetMeanMiB": 42.0
+    },
+    "on/initial_idle": {
+      "samples": 10,
+      "privateCommitMeanMiB": 66.157,
+      "privateCommitMinMiB": 66.0898,
+      "privateCommitMaxMiB": 66.2617,
+      "workingSetMeanMiB": 41.7777
+    },
+    "on/after_input_idle": {
+      "samples": 10,
+      "privateCommitMeanMiB": 66.2402,
+      "privateCommitMinMiB": 66.1523,
+      "privateCommitMaxMiB": 66.3281,
+      "workingSetMeanMiB": 41.8964
+    }
+  }
+}

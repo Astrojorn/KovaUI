@@ -8,7 +8,10 @@ param(
  [ValidateRange(480,2160)][int]$Height=800,
  [ValidateRange(10,100)][int]$LatencySamples=30,
  [string]$ArgusExe=(Join-Path $env:ProgramFiles 'Argus\argus.exe'),
- [switch]$NoArgus
+ [switch]$NoArgus,
+ [switch]$Paced60,
+ [switch]$GpuCounters,
+ [switch]$LazyCommit
 )
 $ErrorActionPreference='Stop'
 [Threading.Thread]::CurrentThread.CurrentCulture=[Globalization.CultureInfo]::InvariantCulture
@@ -102,6 +105,21 @@ function Wait-Title($p,[IntPtr]$h,[string]$Pattern,[int]$Timeout=8000) {
 function Key([IntPtr]$h,[int]$key) {
  if(![KuiBench]::PostMessage($h,0x100,[IntPtr]$key,[IntPtr]::Zero)){throw 'PostMessage failed'}
 }
+$script:cimFailures=0
+function Windows-GpuSample([int]$ProcessId){
+ if(!$GpuCounters){return $null}
+ try{
+  # WQL literal underscores constrain the query to this particular PID.
+  $filter="Name LIKE 'pid[_]${ProcessId}[_]%'"
+  $prefix='^pid_'+$ProcessId+'_'
+  $timer=[Diagnostics.Stopwatch]::StartNew()
+  $eng=@(Get-CimInstance -ClassName Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine -Filter $filter -Property Name,UtilizationPercentage -ErrorAction Stop|Where-Object Name -match $prefix)
+  $mem=@(Get-CimInstance -ClassName Win32_PerfFormattedData_GPUPerformanceCounters_GPUProcessMemory -Filter $filter -Property Name,DedicatedUsage,SharedUsage,TotalCommitted -ErrorAction Stop|Where-Object Name -match $prefix)
+  if(!$eng.Count -or !$mem.Count){$script:cimFailures++;return $null}
+  $threeD=@($eng|Where-Object Name -match 'engtype_3D$')
+  return [pscustomobject]@{engineCount=$eng.Count;engineMax=($eng|Measure-Object UtilizationPercentage -Maximum).Maximum;engineSum=($eng|Measure-Object UtilizationPercentage -Sum).Sum;threeDMax=if($threeD.Count){($threeD|Measure-Object UtilizationPercentage -Maximum).Maximum}else{$null};dedicatedMiB=($mem|Measure-Object DedicatedUsage -Sum).Sum/1MB;sharedMiB=($mem|Measure-Object SharedUsage -Sum).Sum/1MB;committedMiB=($mem|Measure-Object TotalCommitted -Sum).Sum/1MB;queryMs=$timer.Elapsed.TotalMilliseconds}
+ }catch{$script:cimFailures++;return $null}
+}
 function Snapshot($p,$clock) {
  $p.Refresh()
  if($p.HasExited){throw 'Process exited during sample'}
@@ -109,7 +127,8 @@ function Snapshot($p,$clock) {
  $cpu=$p.TotalProcessorTime.TotalSeconds
  $ws=$p.WorkingSet64/1MB;$commit=$p.PrivateMemorySize64/1MB
  $a=Argus-Sample $p.Id
- return [pscustomobject]@{t=$stamp;cpu=$cpu;workingSetMiB=[math]::Round($ws,4);privateCommitMiB=[math]::Round($commit,4);privateResidentMiB=$a.privateMemoryMiB;gpuPercent=$a.gpuPercent;gpuDedicatedMiB=$a.gpuDedicatedMiB;gpuSharedMiB=$a.gpuSharedMiB}
+ $g=Windows-GpuSample $p.Id
+ return [pscustomobject]@{t=$stamp;cpu=$cpu;workingSetMiB=[math]::Round($ws,4);privateCommitMiB=[math]::Round($commit,4);privateResidentMiB=$a.privateMemoryMiB;gpuPercent=$a.gpuPercent;gpuDedicatedMiB=$a.gpuDedicatedMiB;gpuSharedMiB=$a.gpuSharedMiB;windowsEngineCount=$g.engineCount;windowsEngineMax=$g.engineMax;windowsEngineSum=$g.engineSum;windows3DMax=$g.threeDMax;windowsDedicatedMiB=$g.dedicatedMiB;windowsSharedMiB=$g.sharedMiB;windowsCommittedMiB=$g.committedMiB;windowsQueryMs=$g.queryMs}
 }
 function Resource-Phase($p,[IntPtr]$h,[int]$Run,[string]$Phase,[int]$Seconds,[string]$DonePattern='') {
  $clock=[Diagnostics.Stopwatch]::StartNew()
@@ -126,7 +145,7 @@ function Resource-Phase($p,[IntPtr]$h,[int]$Run,[string]$Phase,[int]$Seconds,[st
   if($DonePattern -and [KuiBench]::Title($h) -match $DonePattern){break}
   $dt=$s.t-$prev.t
   if($dt -gt 0){
-   $list.Add([pscustomobject]@{run=$Run;phase=$Phase;elapsedSeconds=[math]::Round($s.t,5);intervalSeconds=[math]::Round($dt,5);cpuSeconds=[math]::Round($s.cpu-$prev.cpu,6);cpuTotalPercent=[math]::Round(($s.cpu-$prev.cpu)/$dt/[Environment]::ProcessorCount*100,5);workingSetMiB=$s.workingSetMiB;privateCommitMiB=$s.privateCommitMiB;foreground=([KuiBench]::GetForegroundWindow() -eq $h);privateResidentMiB=$s.privateResidentMiB;gpuPercent=$s.gpuPercent;gpuDedicatedMiB=$s.gpuDedicatedMiB;gpuSharedMiB=$s.gpuSharedMiB})
+   $list.Add([pscustomobject]@{run=$Run;phase=$Phase;elapsedSeconds=[math]::Round($s.t,5);intervalSeconds=[math]::Round($dt,5);cpuSeconds=[math]::Round($s.cpu-$prev.cpu,6);cpuTotalPercent=[math]::Round(($s.cpu-$prev.cpu)/$dt/[Environment]::ProcessorCount*100,5);workingSetMiB=$s.workingSetMiB;privateCommitMiB=$s.privateCommitMiB;foreground=([KuiBench]::GetForegroundWindow() -eq $h);privateResidentMiB=$s.privateResidentMiB;gpuPercent=$s.gpuPercent;gpuDedicatedMiB=$s.gpuDedicatedMiB;gpuSharedMiB=$s.gpuSharedMiB;windowsEngineCount=$s.windowsEngineCount;windowsEngineMax=$s.windowsEngineMax;windowsEngineSum=$s.windowsEngineSum;windows3DMax=$s.windows3DMax;windowsDedicatedMiB=$s.windowsDedicatedMiB;windowsSharedMiB=$s.windowsSharedMiB;windowsCommittedMiB=$s.windowsCommittedMiB;windowsQueryMs=$s.windowsQueryMs})
   }
   $prev=$s
   $next=[math]::Floor($clock.Elapsed.TotalSeconds)+1
@@ -137,7 +156,7 @@ function Resource-Phase($p,[IntPtr]$h,[int]$Run,[string]$Phase,[int]$Seconds,[st
 function Resource-Summary($Rows) {
  $elapsed=($Rows|Measure-Object intervalSeconds -Sum).Sum
  $cpu=($Rows|Measure-Object cpuSeconds -Sum).Sum
- return [ordered]@{samples=$Rows.Count;foregroundSamples=@($Rows|Where-Object foreground).Count;seconds=[math]::Round($elapsed,4);cpuTotalPercent=[math]::Round($cpu/$elapsed/[Environment]::ProcessorCount*100,5);cpuSingleCoreEquivalentPercent=[math]::Round($cpu/$elapsed*100,4);workingSetMiB=(Stats $Rows.workingSetMiB);privateCommitMiB=(Stats $Rows.privateCommitMiB);privateResidentMiB=(Stats $Rows.privateResidentMiB);gpuPercent=(Stats $Rows.gpuPercent);gpuDedicatedMiB=(Stats $Rows.gpuDedicatedMiB);gpuSharedMiB=(Stats $Rows.gpuSharedMiB)}
+ return [ordered]@{samples=$Rows.Count;foregroundSamples=@($Rows|Where-Object foreground).Count;seconds=[math]::Round($elapsed,4);cpuTotalPercent=[math]::Round($cpu/$elapsed/[Environment]::ProcessorCount*100,5);cpuSingleCoreEquivalentPercent=[math]::Round($cpu/$elapsed*100,4);workingSetMiB=(Stats $Rows.workingSetMiB);privateCommitMiB=(Stats $Rows.privateCommitMiB);privateResidentMiB=(Stats $Rows.privateResidentMiB);gpuPercent=(Stats $Rows.gpuPercent);gpuDedicatedMiB=(Stats $Rows.gpuDedicatedMiB);gpuSharedMiB=(Stats $Rows.gpuSharedMiB);windowsEngineMax=(Stats $Rows.windowsEngineMax);windowsEngineSum=(Stats $Rows.windowsEngineSum);windows3DMax=(Stats $Rows.windows3DMax);windowsDedicatedMiB=(Stats $Rows.windowsDedicatedMiB);windowsSharedMiB=(Stats $Rows.windowsSharedMiB);windowsCommittedMiB=(Stats $Rows.windowsCommittedMiB);windowsQueryMs=(Stats $Rows.windowsQueryMs)}
 }
 $machine=[ordered]@{os=[Environment]::OSVersion.VersionString;logicalProcessors=[Environment]::ProcessorCount;outerWidth=$Width;outerHeight=$Height;cpuName=$env:PROCESSOR_IDENTIFIER}
 try{$machine.cpuName=(Get-CimInstance Win32_Processor -ErrorAction Stop|Select-Object -First 1 -ExpandProperty Name)}catch{}
@@ -152,7 +171,7 @@ try{
  for($run=1;$run -le $Repeats;$run++){
   Write-Host "Run $run/$Repeats"
   $psi=[Diagnostics.ProcessStartInfo]::new()
-  $psi.FileName=$Exe;$psi.UseShellExecute=$false;$psi.CreateNoWindow=$true
+  $psi.FileName=$Exe;if($Paced60){$psi.Arguments="--paced-60"};if($LazyCommit){$psi.Environment["MIMALLOC_EAGER_COMMIT"]="0"};$psi.UseShellExecute=$false;$psi.CreateNoWindow=$true
   $psi.RedirectStandardOutput=$true;$psi.RedirectStandardError=$true
   $launch=[Diagnostics.Stopwatch]::StartNew()
   $p=[Diagnostics.Process]::Start($psi)
@@ -238,7 +257,7 @@ try{
  $allResources|Export-Csv -LiteralPath (Join-Path $OutputDir 'resources.csv') -NoTypeInformation -Encoding UTF8
  $allLatency|Export-Csv -LiteralPath (Join-Path $OutputDir 'latency.csv') -NoTypeInformation -Encoding UTF8
  $allFrames|Export-Csv -LiteralPath (Join-Path $OutputDir 'frames.csv') -NoTypeInformation -Encoding UTF8
- $summary=[ordered]@{schema=1;utc=[DateTime]::UtcNow.ToString('o');exeSha256=(Get-FileHash -LiteralPath $Exe).Hash;exeBytes=(Get-Item -LiteralPath $Exe).Length;machine=$machine;argusVersion=$script:argusVersion;argusFailedSamples=$script:argusFailures;repeats=$Repeats;idleSeconds=$IdleSeconds;latencySamples=$LatencySamples;runs=$runs.ToArray()}
+ $summary=[ordered]@{schema=1;utc=[DateTime]::UtcNow.ToString('o');exeSha256=(Get-FileHash -LiteralPath $Exe).Hash;exeBytes=(Get-Item -LiteralPath $Exe).Length;machine=$machine;argusVersion=$script:argusVersion;argusFailedSamples=$script:argusFailures;paced60=[bool]$Paced60;lazyCommit=[bool]$LazyCommit;windowsGpuCounters=[bool]$GpuCounters;windowsGpuFailedSamples=$script:cimFailures;repeats=$Repeats;idleSeconds=$IdleSeconds;latencySamples=$LatencySamples;runs=$runs.ToArray()}
  $summary|ConvertTo-Json -Depth 12|Set-Content -LiteralPath (Join-Path $OutputDir 'summary.json') -Encoding UTF8
  Write-Host "Results: $OutputDir"
 }finally{

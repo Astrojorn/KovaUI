@@ -34,8 +34,11 @@ fn checker() u32 {
     return kovaui::image_rgba(64, 48, pixels)
 }
 
-fn build(image: u32) kovaui::Canvas {
+fn build(image: u32, reserve: bool) kovaui::Canvas {
     var board = kovaui::Canvas.new()
+    if reserve {
+        board->reserve_cards(usize(COUNT))
+    }
     for i in 0..<COUNT {
         var picture: u32 = 0
         if i % 5 == 0 {
@@ -106,12 +109,12 @@ fn emit(samples: []Sample, mode: i32, elapsed: i64, zoom: i32, io: std::Io) !std
     try stdout::print(result, io)
 }
 
-fn run(started: std::Instant, io: std::Io) u8!std::IoError {
+fn run(started: std::Instant, reserve: bool, paced: bool, io: std::Io) u8!std::IoError {
     let image: u32 = checker()
     if image == 0 {
         return 3
     }
-    var board: kovaui::Canvas = build(image)
+    var board: kovaui::Canvas = build(image, reserve)
     if board.count() != usize(COUNT) {
         return 4
     }
@@ -225,6 +228,7 @@ fn run(started: std::Instant, io: std::Io) u8!std::IoError {
                 if finish - phase_start >= MEASURE {
                     let elapsed: i64 = (finish - phase_start) / 1us
                     let zoom: i32 = i32(board.view_camera().scale() * 1000 + 0.5)
+                    kovaui::cancel_scheduled_frame()
                     active = false
                     measuring = false
                     board->event(
@@ -236,7 +240,21 @@ fn run(started: std::Instant, io: std::Io) u8!std::IoError {
                 }
             }
             if active {
-                kovaui::invalidate()
+                if paced {
+                    // Aim near 60 updates/s without blocking input or changing system timer
+                    // resolution.
+                    let remaining: i64 = (16667 - draw_us + 999) / 1000
+                    if remaining > 0 {
+                        if !kovaui::schedule_frame(u32(remaining)) {
+                            status = 10
+                            break
+                        }
+                    } else {
+                        kovaui::invalidate()
+                    }
+                } else {
+                    kovaui::invalidate()
+                }
             }
         } else if pending_ack {
             let latency: i64 = (finish - input_start) / 1us
@@ -253,18 +271,29 @@ fn run(started: std::Instant, io: std::Io) u8!std::IoError {
 }
 
 fn main(args: []String, io: std::Io) u8!std::IoError {
-    if args.len() > 2 || (args.len() == 2 && args[1] != "--no-text-cache") {
-        return 2
+    var reserve = true
+    var paced = false
+    var cache = true
+    for i in 1..<args.len() {
+        if args[i] == "--no-reserve" {
+            reserve = false
+        } else if args[i] == "--paced-60" {
+            paced = true
+        } else if args[i] == "--no-text-cache" {
+            cache = false
+        } else {
+            return 2
+        }
     }
     let started: std::Instant = time::monotonic(io)
     if !kovaui::open("KUIBENCH|starting", 1280, 800) {
         return 2
     }
-    if args.len() == 2 && !kovaui::text_cache_enable(false) {
+    if !cache && !kovaui::text_cache_enable(false) {
         kovaui::close()
         return 2
     }
-    let result: u8!std::IoError = run(started, io)
+    let result: u8!std::IoError = run(started, reserve, paced, io)
     kovaui::close()
     if result.error != null {
         return result.error

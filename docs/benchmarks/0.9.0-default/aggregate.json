@@ -1,0 +1,170 @@
+{
+  "machine": {
+    "os": "Microsoft Windows NT 10.0.26300.0",
+    "logicalProcessors": 16,
+    "outerWidth": 1280,
+    "outerHeight": 800,
+    "cpuName": "AMD Ryzen 7 5700X 8-Core Processor             ",
+    "videoControllers": [
+      {
+        "Name": "AMD Radeon RX 9060 XT",
+        "DriverVersion": "32.0.32031.5009",
+        "CurrentHorizontalResolution": 2560,
+        "CurrentVerticalResolution": 1440,
+        "CurrentRefreshRate": 180
+      }
+    ]
+  },
+  "geometry": [
+    {
+      "run": 1,
+      "dpi": 144,
+      "clientWidth": 1258,
+      "clientHeight": 744
+    }
+  ],
+  "exeSha256": "EA62526E10C1D5C89270760DC15CE831F58106A490839422C80E349424CF4D1E",
+  "exeBytes": 339456,
+  "argusVersion": "0.10.1",
+  "argusFailedSamples": 0,
+  "paced60": false,
+  "lazyCommit": false,
+  "windowsGpuCounters": true,
+  "windowsGpuFailedSamples": 0,
+  "startupExternalMs": [
+    163.069
+  ],
+  "startupInternalMs": [
+    125.363
+  ],
+  "frames": 4322,
+  "latency": {
+    "externalP95Ms": 36.0798,
+    "externalMaxMs": 36.0798,
+    "externalP50Ms": 12.1792,
+    "internalP50Ms": 0.927,
+    "n": 10,
+    "internalMaxMs": 1.502,
+    "internalP95Ms": 1.502
+  },
+  "scenarios": {
+    "idle": {
+      "resourceSamples": 5,
+      "foregroundSamples": 0,
+      "cpuTotalPercent": 0.0,
+      "privateResidentMiB": 16.9,
+      "privateResidentPeakMiB": 16.9,
+      "workingSetMiB": 40.6875,
+      "workingSetPeakMiB": 40.7344,
+      "privateCommitMiB": 66.2078,
+      "gpuPercent": 0.0,
+      "gpuPeakPercent": 0.0,
+      "gpuDedicatedMiB": 4.1,
+      "gpuDedicatedPeakMiB": 20.5,
+      "gpuSharedMiB": 0.56,
+      "windowsEngineMaxPercent": 0.0,
+      "windowsEngineSumPercent": 0.0,
+      "windows3DMaxPercent": 0.0,
+      "windowsDedicatedMiB": 20.5117,
+      "windowsSharedMiB": 2.8477,
+      "windowsCommittedMiB": 23.3594,
+      "windowsQueryMs": 283.9972
+    },
+    "normal": {
+      "resourceSamples": 11,
+      "foregroundSamples": 0,
+      "cpuTotalPercent": 0.77233,
+      "privateResidentMiB": 16.9909,
+      "privateResidentPeakMiB": 17.0,
+      "workingSetMiB": 40.8154,
+      "workingSetPeakMiB": 40.8555,
+      "privateCommitMiB": 66.2631,
+      "gpuPercent": 2.1818,
+      "gpuPeakPercent": 2.7,
+      "gpuDedicatedMiB": 20.5,
+      "gpuDedicatedPeakMiB": 20.5,
+      "gpuSharedMiB": 2.8,
+      "windowsEngineMaxPercent": 2.0,
+      "windowsEngineSumPercent": 2.0,
+      "windows3DMaxPercent": 2.0,
+      "windowsDedicatedMiB": 20.5117,
+      "windowsSharedMiB": 2.8477,
+      "windowsCommittedMiB": 23.3594,
+      "windowsQueryMs": 282.7061,
+      "frames": 2161,
+      "submissionsPerSecond": [
+        180.013
+      ],
+      "visibleMean": 20.3665,
+      "visiblePeak": 24.0,
+      "imagesMean": 4.3665,
+      "drawP50Ms": 5.49,
+      "drawP95Ms": 6.122,
+      "drawP99Ms": 6.288,
+      "intervalP50Ms": 5.549,
+      "intervalP95Ms": 6.166,
+      "intervalP99Ms": 6.323,
+      "intervalMaxMs": 7.096,
+      "intervalsOver10Ms": 0
+    },
+    "dense": {
+      "resourceSamples": 11,
+      "foregroundSamples": 0,
+      "cpuTotalPercent": 2.12125,
+      "privateResidentMiB": 17.8909,
+      "privateResidentPeakMiB": 18.1,
+      "workingSetMiB": 41.8949,
+      "workingSetPeakMiB": 41.9375,
+      "privateCommitMiB": 69.9339,
+      "gpuPercent": 6.7455,
+      "gpuPeakPercent": 8.2,
+      "gpuDedicatedMiB": 22.3818,
+      "gpuDedicatedPeakMiB": 22.8,
+      "gpuSharedMiB": 2.8,
+      "windowsEngineMaxPercent": 8.0,
+      "windowsEngineSumPercent": 8.0,
+      "windows3DMaxPercent": 8.0,
+      "windowsDedicatedMiB": 22.7617,
+      "windowsSharedMiB": 2.8477,
+      "windowsCommittedMiB": 25.6094,
+      "windowsQueryMs": 284.203,
+      "frames": 2161,
+      "submissionsPerSecond": [
+        180.009
+      ],
+      "visibleMean": 69.8968,
+      "visiblePeak": 80.0,
+      "imagesMean": 12.3758,
+      "drawP50Ms": 5.503,
+      "drawP95Ms": 6.081,
+      "drawP99Ms": 6.264,
+      "intervalP50Ms": 5.553,
+      "intervalP95Ms": 6.118,
+      "intervalP99Ms": 6.292,
+      "intervalMaxMs": 6.835,
+      "intervalsOver10Ms": 0
+    },
+    "cooldown": {
+      "resourceSamples": 5,
+      "foregroundSamples": 0,
+      "cpuTotalPercent": 0.0,
+      "privateResidentMiB": 18.1,
+      "privateResidentPeakMiB": 18.1,
+      "workingSetMiB": 42.0273,
+      "workingSetPeakMiB": 42.0273,
+      "privateCommitMiB": 69.9766,
+      "gpuPercent": 6.24,
+      "gpuPeakPercent": 7.8,
+      "gpuDedicatedMiB": 22.8,
+      "gpuDedicatedPeakMiB": 22.8,
+      "gpuSharedMiB": 2.8,
+      "windowsEngineMaxPercent": 0.0,
+      "windowsEngineSumPercent": 0.0,
+      "windows3DMaxPercent": 0.0,
+      "windowsDedicatedMiB": 22.7617,
+      "windowsSharedMiB": 2.8477,
+      "windowsCommittedMiB": 25.6094,
+      "windowsQueryMs": 281.1833
+    }
+  }
+}

@@ -20,6 +20,7 @@
 
 enum { DRAW=1, CLICK=2, KEY=3, SCROLL=4, RESIZE=5, TEXT_INPUT=6, IME_UPDATE=7, IME_COMMIT=8, POINTER_DOWN=9, POINTER_MOVE=10, POINTER_UP=11, POINTER_CANCEL=12, WINDOW_CLOSED=13, MENU=14, ACCESS_ACTION=15, ACCESS_FOCUS=16 };
 #define WINDOW_LIMIT 8
+#define KUI_FRAME_TIMER ((UINT_PTR)0x4B55)
 typedef struct AccessibleState AccessibleState;
 typedef struct WindowState {
     HWND hwnd;
@@ -29,6 +30,7 @@ typedef struct WindowState {
     ID2D1Bitmap *bitmaps[16];
     int is_drawing, nframes, nclips, render_failed, ending, recreate_pending;
     UINT32 pixel_width,pixel_height;
+    ULONGLONG scheduled_due;
 #ifdef KUI_TEST_FAULTS
     int inject_recreate;
 #endif
@@ -111,6 +113,10 @@ static void queue_event(KuiEvent e) {
 static void ime_read(HWND h,DWORD flag,int event);
 
 static int valid(void){return current && win && owner==GetCurrentThreadId();}
+static void cancel_scheduled_for(WindowState *w){
+    if(w->scheduled_due&&w->hwnd)KillTimer(w->hwnd,KUI_FRAME_TIMER);
+    w->scheduled_due=0;
+}
 #define IMAGE_SLOTS 16
 #define IMAGE_BUDGET (64u*1024u*1024u)
 typedef struct ImageSlot {uint32_t id,width,height;size_t bytes;uint8_t *pixels;} ImageSlot;
@@ -196,6 +202,15 @@ static void signal_event(int kind, float x,float y,int value){
 static LRESULT proc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     switch(msg){
     case WM_ERASEBKGND: return 1;
+    case WM_TIMER:
+        if(wp==KUI_FRAME_TIMER){
+            if(current->scheduled_due&&GetTickCount64()>=current->scheduled_due){
+                cancel_scheduled_for(current);
+                if(IsWindowVisible(h)&&!IsIconic(h))InvalidateRect(h,NULL,FALSE);
+            }
+            return 0;
+        }
+        break;
     case WM_GETOBJECT: if(lp==UiaRootObjectId&&current->accessible)return access_getobject(current->accessible,wp,lp);break;
     case KUI_ACCESS_INVOKE: case KUI_ACCESS_FOCUS:
         if((uint32_t)lp==current->id&&access_enabled(current->accessible,(uint32_t)wp,msg==KUI_ACCESS_INVOKE)){
@@ -205,6 +220,7 @@ static LRESULT proc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     case WM_PAINT: {PAINTSTRUCT ps;BeginPaint(h,&ps);EndPaint(h,&ps); if(IsWindowVisible(h)&&!IsIconic(h))signal_event(DRAW,0,0,0);return 0;}
     case WM_SIZE:
         if(wp==SIZE_MINIMIZED){
+            cancel_scheduled_for(current);
             if(target){if(drawing||current->ending)current->recreate_pending=1;
                 else{release_target();resource_counts.minimized_releases++;}}
             return 0;
@@ -284,6 +300,7 @@ static LRESULT proc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         }
         break;
     case WM_DESTROY:
+        cancel_scheduled_for(current);
         pointer_button=0;
         if(drawing&&!current->ending){while(clips>0){ID2D1HwndRenderTarget_PopAxisAlignedClip(target);clips--;}ID2D1HwndRenderTarget_EndDraw(target,NULL,NULL);drawing=0;}
         if(current->accessible){AccessibleState *a=current->accessible;current->accessible=NULL;access_destroy(a);UiaReturnRawElementProvider(h,0,0,NULL);}
@@ -392,7 +409,22 @@ KuiEvent kui_next(void){
         if(event_overflow)return (KuiEvent){0};
     }
 }
-void kui_invalidate(void){if(valid())InvalidateRect(win,NULL,FALSE);}
+void kui_invalidate(void){if(valid()){cancel_scheduled_for(current);InvalidateRect(win,NULL,FALSE);}}
+int32_t kui_schedule_frame(uint32_t delay_ms){
+    if(!valid()||drawing||current->ending||failed||delay_ms>60000||IsIconic(win)||!IsWindowVisible(win))return 0;
+    cancel_scheduled_for(current);
+    if(!delay_ms){return InvalidateRect(win,NULL,FALSE)!=0;}
+    // Win32 clamps SetTimer below USER_TIMER_MINIMUM; no global time-resolution change.
+    if(delay_ms<USER_TIMER_MINIMUM)delay_ms=USER_TIMER_MINIMUM;
+    ULONGLONG due=GetTickCount64()+delay_ms;
+    if(!SetTimer(win,KUI_FRAME_TIMER,delay_ms,NULL))return 0;
+    current->scheduled_due=due;return 1;
+}
+int32_t kui_cancel_scheduled_frame(void){
+    if(!valid()||drawing||current->ending)return 0;
+    cancel_scheduled_for(current);return 1;
+}
+int32_t kui_frame_scheduled(void){return valid()&&current->scheduled_due!=0;}
 int32_t kui_title(const char* title){WCHAR text[256];if(!valid()||!title||!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,title,-1,text,256))return 0;return SetWindowTextW(win,text)!=0;}
 int32_t kui_menu_add(const char *group,const char *name,uint32_t command){
     if(!valid()||drawing||!group||!name||!command||command>65535)return 0;

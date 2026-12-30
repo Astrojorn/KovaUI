@@ -1,6 +1,8 @@
 param(
- [string]$Exe=(Join-Path $PSScriptRoot '..\dist\v0.8.0\stability.exe'),
- [string]$OutputDir=(Join-Path $PSScriptRoot ('local\stability-'+[DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss')))
+ [string]$Exe=(Join-Path $PSScriptRoot '..\dist\v0.9.0\stability.exe'),
+ [ValidateRange(120,600)][int]$ExpectedSeconds=240,
+ [string]$OutputDir=(Join-Path $PSScriptRoot ('local\stability-'+[DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss'))),
+ [switch]$LazyCommit
 )
 $ErrorActionPreference='Stop'
 [Threading.Thread]::CurrentThread.CurrentCulture=[Globalization.CultureInfo]::InvariantCulture
@@ -16,7 +18,7 @@ public static class KuiSoakResource {
 }
 '@
 $psi=[Diagnostics.ProcessStartInfo]::new();$psi.FileName=$Exe;$psi.UseShellExecute=$false;$psi.CreateNoWindow=$true
-$psi.RedirectStandardOutput=$true;$psi.RedirectStandardError=$true
+$psi.RedirectStandardOutput=$true;$psi.RedirectStandardError=$true;if($LazyCommit){$psi.Environment["MIMALLOC_EAGER_COMMIT"]="0"}
 $p=$null
 $list=[Collections.Generic.List[object]]::new()
 try{
@@ -27,7 +29,7 @@ try{
  while(!$p.HasExited){
   Start-Sleep -Seconds 2
   $p.Refresh();if($p.HasExited){break}
-  $t=$clock.Elapsed.TotalSeconds;if($t -gt 155){throw 'Soak timeout'}
+  $t=$clock.Elapsed.TotalSeconds;if($t -gt ($ExpectedSeconds+35)){throw 'Soak timeout'}
   $cpu=$p.TotalProcessorTime.TotalSeconds;$dt=$t-$prevT
   $list.Add([pscustomobject]@{elapsedSeconds=[math]::Round($t,3);workingSetMiB=[math]::Round($p.WorkingSet64/1MB,4);privateCommitMiB=[math]::Round($p.PrivateMemorySize64/1MB,4);handles=$p.HandleCount;gdi=[KuiSoakResource]::GetGuiResources($p.Handle,0);user=[KuiSoakResource]::GetGuiResources($p.Handle,1);cpuTotalPercent=[math]::Round(($cpu-$prevCpu)/$dt/[Environment]::ProcessorCount*100,5)})
   $prevT=$t;$prevCpu=$cpu
@@ -41,13 +43,13 @@ try{
  $raw=Import-Csv -LiteralPath (Join-Path $OutputDir 'resources.csv')
  $done=@($raw|Where-Object stage -eq 'done');$closed=@($raw|Where-Object stage -eq 'closed')
  $samples=@($raw|Where-Object stage -eq 'sample')
- if($done.Count -ne 1 -or $closed.Count -ne 1 -or [long]$done[0].elapsed_ms -lt 120000 -or [long]$done[0].cycle -lt 200 -or $samples.Count -lt 100){throw 'Incomplete soak'}
+ if($done.Count -ne 1 -or $closed.Count -ne 1 -or [long]$done[0].elapsed_ms -lt ($ExpectedSeconds*1000) -or [long]$done[0].cycle -lt 200 -or $samples.Count -lt ($ExpectedSeconds-25)){throw 'Incomplete soak'}
  foreach($row in @($samples)+@($done)){if([int]$row.windows -ne 2 -or [int]$row.targets -ne 2 -or [int]$row.bitmaps -ne 2 -or [int]$row.images -ne 1 -or [int]$row.fonts -gt 16 -or [int]$row.layouts -gt 256 -or [int]$row.image_cpu_bytes -ne 16384 -or [int]$row.image_gpu_bytes -ne 32768){throw 'Resource invariant violated'}}
  foreach($key in 'windows','targets','bitmaps','images','fonts','layouts','image_cpu_bytes','image_gpu_bytes'){if([long]$closed[0].$key -ne 0){throw 'Session resource cleanup failed'}}
  function Stat($rows,$field){$v=@($rows|ForEach-Object {[double]$_.$field});if(!$v.Count){return $null};$m=$v|Measure-Object -Average -Minimum -Maximum;return @{mean=[math]::Round($m.Average,4);min=$m.Minimum;max=$m.Maximum}}
  $early=@($list|Where-Object {$_.elapsedSeconds -ge 10 -and $_.elapsedSeconds -le 30})
- $late=@($list|Where-Object {$_.elapsedSeconds -ge 100})
- $summary=[ordered]@{utc=[DateTime]::UtcNow.ToString('o');exeSha256=(Get-FileHash -LiteralPath $Exe).Hash;elapsedSeconds=[double]$done[0].elapsed_ms/1000;cycles=[long]$done[0].cycle;resourceSamples=$samples.Count;processSamples=$list.Count;targetCreations=[long]$done[0].target_creations;targetLosses=[long]$done[0].target_losses;explicitResets=[long]$done[0].explicit_resets;trimCalls=[long]$done[0].trim_calls;sessionClean=$true;workingSetMiB=@{all=(Stat $list workingSetMiB);early=(Stat $early workingSetMiB);late=(Stat $late workingSetMiB)};privateCommitMiB=@{all=(Stat $list privateCommitMiB);early=(Stat $early privateCommitMiB);late=(Stat $late privateCommitMiB)};handles=@{early=(Stat $early handles);late=(Stat $late handles);all=(Stat $list handles)};gdi=@{early=(Stat $early gdi);late=(Stat $late gdi)};user=@{early=(Stat $early user);late=(Stat $late user)};cpuTotalPercent=(Stat $list cpuTotalPercent)}
+ $late=@($list|Where-Object {$_.elapsedSeconds -ge ($ExpectedSeconds-20)})
+ $summary=[ordered]@{utc=[DateTime]::UtcNow.ToString('o');exeSha256=(Get-FileHash -LiteralPath $Exe).Hash;elapsedSeconds=[double]$done[0].elapsed_ms/1000;cycles=[long]$done[0].cycle;lazyCommit=[bool]$LazyCommit;resourceSamples=$samples.Count;processSamples=$list.Count;targetCreations=[long]$done[0].target_creations;targetLosses=[long]$done[0].target_losses;explicitResets=[long]$done[0].explicit_resets;trimCalls=[long]$done[0].trim_calls;sessionClean=$true;workingSetMiB=@{all=(Stat $list workingSetMiB);early=(Stat $early workingSetMiB);late=(Stat $late workingSetMiB)};privateCommitMiB=@{all=(Stat $list privateCommitMiB);early=(Stat $early privateCommitMiB);late=(Stat $late privateCommitMiB)};handles=@{early=(Stat $early handles);late=(Stat $late handles);all=(Stat $list handles)};gdi=@{early=(Stat $early gdi);late=(Stat $late gdi)};user=@{early=(Stat $early user);late=(Stat $late user)};cpuTotalPercent=(Stat $list cpuTotalPercent)}
  $summary|ConvertTo-Json -Depth 8|Set-Content -LiteralPath (Join-Path $OutputDir 'summary.json') -Encoding UTF8
  $summary|ConvertTo-Json -Depth 8
 }finally{if($p){if(!$p.HasExited){$p.CloseMainWindow()|Out-Null;if(!$p.WaitForExit(2000)){$p.Kill()}};$p.Dispose()}}

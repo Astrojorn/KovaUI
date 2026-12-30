@@ -1,9 +1,12 @@
 param(
- [string]$Exe=(Join-Path $PSScriptRoot '..\dist\v0.8.0\benchmark.exe'),
+ [string]$Exe=(Join-Path $PSScriptRoot '..\dist\v0.9.0\benchmark.exe'),
  [string]$OutputDir=(Join-Path $PSScriptRoot ('local\benchmark-memory-'+[DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss'))),
  [ValidateRange(1,5)][int]$Pairs=2,
- [ValidateRange(3,30)][int]$IdleSeconds=5
+ [ValidateRange(3,30)][int]$IdleSeconds=5,
+ [switch]$CompareReserve,
+ [switch]$CompareLazyCommit
 )
+if($CompareReserve -and $CompareLazyCommit){throw 'Choose one intervention'}
 $ErrorActionPreference='Stop';[Threading.Thread]::CurrentThread.CurrentCulture=[Globalization.CultureInfo]::InvariantCulture
 $Exe=(Resolve-Path -LiteralPath $Exe).Path
 if(Test-Path -LiteralPath $OutputDir){throw 'Output exists'}
@@ -38,7 +41,7 @@ try{
  for($pair=1;$pair -le $Pairs;$pair++){
   $order=if($pair%2){@('off','on')}else{@('on','off')}
   foreach($mode in $order){
-   $psi=[Diagnostics.ProcessStartInfo]::new();$psi.FileName=$Exe;if($mode -eq 'off'){$psi.Arguments='--no-text-cache'}
+   $psi=[Diagnostics.ProcessStartInfo]::new();$psi.FileName=$Exe;if($CompareLazyCommit){[void]$psi.Environment.Remove('MIMALLOC_EAGER_COMMIT');if($mode -eq 'on'){$psi.Environment['MIMALLOC_EAGER_COMMIT']='0'}}elseif($mode -eq 'off'){if($CompareReserve){$psi.Arguments='--no-reserve'}else{$psi.Arguments='--no-text-cache'}}
    $psi.UseShellExecute=$false;$psi.CreateNoWindow=$true;$psi.RedirectStandardError=$true;$psi.RedirectStandardOutput=$true
    $p=[Diagnostics.Process]::Start($psi);$out=$p.StandardOutput.ReadToEndAsync();$err=$p.StandardError.ReadToEndAsync()
    $h=[IntPtr]::Zero;$timer=[Diagnostics.Stopwatch]::StartNew()
@@ -57,7 +60,8 @@ try{
   }
  }
  $rows|Export-Csv -LiteralPath (Join-Path $OutputDir 'memory.csv') -NoTypeInformation -Encoding UTF8
- $result=[ordered]@{utc=[DateTime]::UtcNow.ToString('o');exeSha256=(Get-FileHash -LiteralPath $Exe).Hash;pairs=$Pairs;idleSeconds=$IdleSeconds;inputEvents=30;scenarios=[ordered]@{}}
+ $intervention=if($CompareLazyCommit){"mimalloc_lazy_commit"}elseif($CompareReserve){"scene_reserve"}else{"text_cache"}
+ $result=[ordered]@{intervention=$intervention;utc=[DateTime]::UtcNow.ToString('o');exeSha256=(Get-FileHash -LiteralPath $Exe).Hash;pairs=$Pairs;idleSeconds=$IdleSeconds;inputEvents=30;scenarios=[ordered]@{}}
  foreach($mode in 'off','on'){foreach($stage in 'initial_idle','after_input_idle'){$a=@($rows|Where-Object {$_.cache -eq $mode -and $_.stage -eq $stage});$result.scenarios["$mode/$stage"]=[ordered]@{samples=$a.Count;privateCommitMeanMiB=[math]::Round(($a|Measure-Object privateCommitMiB -Average).Average,4);privateCommitMinMiB=($a|Measure-Object privateCommitMiB -Minimum).Minimum;privateCommitMaxMiB=($a|Measure-Object privateCommitMiB -Maximum).Maximum;workingSetMeanMiB=[math]::Round(($a|Measure-Object workingSetMiB -Average).Average,4)}}}
  $result|ConvertTo-Json -Depth 6|Set-Content -LiteralPath (Join-Path $OutputDir 'summary.json') -Encoding UTF8
  $result|ConvertTo-Json -Depth 6

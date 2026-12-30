@@ -1,0 +1,38 @@
+{
+  "intervention": "mimalloc_lazy_commit",
+  "utc": "2026-12-30T21:39:57.5799829Z",
+  "exeSha256": "EA62526E10C1D5C89270760DC15CE831F58106A490839422C80E349424CF4D1E",
+  "pairs": 2,
+  "idleSeconds": 5,
+  "inputEvents": 30,
+  "scenarios": {
+    "off/initial_idle": {
+      "samples": 10,
+      "privateCommitMeanMiB": 66.2,
+      "privateCommitMinMiB": 66.0664,
+      "privateCommitMaxMiB": 66.3711,
+      "workingSetMeanMiB": 40.7352
+    },
+    "off/after_input_idle": {
+      "samples": 10,
+      "privateCommitMeanMiB": 66.2344,
+      "privateCommitMinMiB": 66.0977,
+      "privateCommitMaxMiB": 66.3711,
+      "workingSetMeanMiB": 40.7891
+    },
+    "on/initial_idle": {
+      "samples": 10,
+      "privateCommitMeanMiB": 36.9911,
+      "privateCommitMinMiB": 36.7852,
+      "privateCommitMaxMiB": 37.2344,
+      "workingSetMeanMiB": 41.7918
+    },
+    "on/after_input_idle": {
+      "samples": 10,
+      "privateCommitMeanMiB": 37.041,
+      "privateCommitMinMiB": 36.8477,
+      "privateCommitMaxMiB": 37.2344,
+      "workingSetMeanMiB": 41.8555
+    }
+  }
+}

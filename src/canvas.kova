@@ -133,6 +133,22 @@ pub fn Canvas.new() Canvas {
     }
 }
 
+// Reserve capacity for a known batch without changing scene contents or IDs. Bound an explicit
+// reservation to avoid accidental huge allocation requests.
+pub fn (s: mut Canvas)->reserve_cards(additional: usize) bool {
+    if additional > 1000000 || s.cards.len() > 1000000 - additional {
+        return false
+    }
+    let total: usize = s.cards.len() + additional
+    let leaf_count: usize = (total + SPATIAL_LEAF - 1) / SPATIAL_LEAF
+    let branch_count: usize = (leaf_count + SPATIAL_BRANCH - 1) / SPATIAL_BRANCH
+    s.cards->reserve(additional)
+    s.ids->reserve(additional)
+    s.leaves->reserve(leaf_count - s.leaves.len())
+    s.branches->reserve(branch_count - s.branches.len())
+    return true
+}
+
 pub fn (s: Canvas).count() usize {
     return s.cards.len()
 }

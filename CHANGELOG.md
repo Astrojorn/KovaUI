@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.0 - Allocation tracing and optional frame pacing
+
+- Process-scoped virtual-memory metadata profiling across matched historical releases; allocation-group deltas without content or address logging.
+- Explicit bounded bulk capacity reservation for known Canvas scenes; reserve/off configuration for the benchmark.
+- Coalesced one-shot per-window frame requests, cancellation and minimize/close cleanup; default on-demand behavior unchanged.
+- Controlled paced benchmark with optional Windows GPU counters alongside Argus, and 240-second resource stability soak.
+
 ## 0.8.0 - Resource lifetime, memory diagnostics and stability
 
 - Visible window size tracking with redundant resize suppression, automatic hardware target release on minimization and lazy restoration.
