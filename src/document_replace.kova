@@ -1,0 +1,69 @@
+import std::utf8
+
+pub struct DocumentReplacementResult {
+    pub position: DocumentPosition,
+    pub changed: bool,
+}
+
+fn (d: RichDocument).replacement_flags(sel: DocumentSelection) u8 {
+    let a: DocumentPosition = sel.start()
+    let b: DocumentPosition = sel.end()
+    for i in a.block..<(b.block + 1) {
+        var start: usize = 0
+        var end: usize = d.block_bytes(i)
+        if i == a.block {
+            start = a.offset
+        }
+        if i == b.block {
+            end = b.offset
+        }
+        if start < end {
+            return d.blocks[i].styles.bytes()[start] - 48
+        }
+    }
+    return 0
+}
+
+// Replace only a current exact match, never a stale or arbitrary selection. Plain replacement
+// inherits the first selected grapheme's flags; a structural- separator-only match uses zero.
+// Matching replacement text is a true no-op and preserves mixed formatting and redo.
+pub fn (d: mut RichDocument)->replace_match(
+    sel: DocumentSelection,
+    query: String,
+    replacement: String,
+) ?DocumentReplacementResult {
+    if (
+        query.len() == 0
+        || query.len() > MAX_EDIT_BYTES
+        || !utf8::is_valid(query.bytes())
+        || replacement.len() > MAX_EDIT_BYTES
+        || !utf8::is_valid(replacement.bytes())
+        || clean_text(replacement, true) != replacement
+        || !sel.start().before(sel.end())
+    ) {
+        return null
+    }
+    let selected: ?String = d.selected_text(sel)
+    if selected == null || selected != query {
+        return null
+    }
+    if query == replacement {
+        return DocumentReplacementResult{ position: sel.end(), changed: false }
+    }
+    var f: DocumentFragment = DocumentFragment.empty()
+    if replacement.len() > 0 {
+        let value: ?DocumentFragment = DocumentFragment.from_plain(
+            replacement,
+            d.replacement_flags(sel),
+        )
+        if value == null {
+            return null
+        }
+        f = own value
+    }
+    let p: ?DocumentPosition = d->replace_fragment(sel, f)
+    if p == null {
+        return null
+    }
+    return DocumentReplacementResult{ position: p, changed: true }
+}

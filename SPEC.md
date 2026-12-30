@@ -51,3 +51,5 @@ Version 0.21.0 acceptance: large fragment replacement uses bounded lossless per-
 Version 0.22.0 acceptance: case-sensitive logical document search, bounded KMP and grapheme boundary index, exact directional ranges including structural LF, optional wrap; invalid queries/positions rejected and no history mutation.
 
 Version 0.23.0 acceptance: native global next/previous search with exact projected selection, caret reveal, F3/Shift+F3 and single-line escaped LF query. Preserve save/selection/history and active-only UIA, test real window with same-block, wrapping and cross-empty-block matches.
+
+Version 0.24.0 acceptance: exact current selected-match replacement, validated plain text, first selected grapheme style, same-text no-op retains styles and redo, empty replacement deletes. Accessible native replacement field; reject stale or overflow without mutation, exact save/undo/redo.

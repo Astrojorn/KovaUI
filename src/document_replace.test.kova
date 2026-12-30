@@ -1,0 +1,61 @@
+import std::testing
+
+test "replace exact match preserves first style and cancels stale or equal replacement" {
+    var d = RichDocument.new()
+    var e = TextEdit.new_rich("ab ab")
+    e->set_caret(0, false)
+    e->set_caret(1, true)
+    e->toggle_style(STYLE_BOLD)
+    d->append_editor(e)
+    d->clear_history()
+    let before: String = d.encode()
+    let sel = DocumentSelection{
+        anchor: DocumentPosition{ block: 0, offset: 2 },
+        caret: DocumentPosition{ block: 0, offset: 0 },
+    }
+    let same: ?DocumentReplacementResult = d->replace_match(sel, "ab", "ab")
+    if same != null {
+        testing::expect(!same.changed && d.encode() == before && !d.can_undo())
+    } else {
+        testing::expect(false)
+    }
+    testing::expect(d->replace_match(sel, "zz", "x") == null && d.encode() == before)
+    let r: ?DocumentReplacementResult = d->replace_match(sel, "ab", "é")
+    if r != null {
+        testing::expect(r.changed && r.position.offset == 2 && d.block_text(0) == "é ab")
+    } else {
+        testing::expect(false)
+    }
+    let editor: ?TextEdit = d.block_editor(0)
+    if editor != null {
+        testing::expect(editor.style_at(0) == 1 && editor.style_at(2) == 0)
+    }
+    let after: String = d.encode()
+    testing::expect(d->undo_block() == 0 && d.encode() == before)
+    testing::expect(d->redo_block() == 0 && d.encode() == after)
+}
+
+test "replace match deletes separator-only, merges blocks and rejects overflow" {
+    var d = RichDocument.new()
+    d->append_text("ab")
+    d->append_text("")
+    d->append_text("xy")
+    d->clear_history()
+    let sel = DocumentSelection{
+        anchor: DocumentPosition{ block: 0, offset: 1 },
+        caret: DocumentPosition{ block: 2, offset: 1 },
+    }
+    let original: String = d.encode()
+    testing::expect(
+        d->replace_match(sel, "b\n\nx", "") != null
+        && d.block_count() == 1
+        && d.block_text(0) == "ay",
+    )
+    testing::expect(d->undo_block() == 0 && d.encode() == original)
+    testing::expect(
+        d->replace_match(sel, "b\n\nx", repeat_style(4096, 0)) == null
+        && d.encode() == original
+        && d.can_redo(),
+    )
+    testing::expect(d->replace_match(sel, "b\n\nx", "\u{1}") == null && d.encode() == original)
+}

@@ -8,6 +8,7 @@ struct App {
     editor: kovaui::TextEdit,
     path: kovaui::TextEdit,
     search: kovaui::TextEdit,
+    replacement: kovaui::TextEdit,
     nav_scroll: f32,
     nav_height: f32,
     trusted: String,
@@ -43,6 +44,7 @@ fn App.new(path: String, local_clipboard: bool) App {
         editor: kovaui::TextEdit.new_rich(""),
         path: kovaui::TextEdit.new(path),
         search: kovaui::TextEdit.new(""),
+        replacement: kovaui::TextEdit.new(""),
         nav_scroll: 0,
         nav_height: 0,
         trusted: "",
@@ -200,6 +202,35 @@ fn (a: mut App)->find(forward: bool) {
     }
 }
 
+fn (a: mut App)->replace_selected() {
+    if (
+        a.epoch >= 500000
+        || a.editor.has_composition()
+        || a.search.has_composition()
+        || a.replacement.has_composition()
+        || !a->commit()
+    ) {
+        a.message = "document-limit"
+        return
+    }
+    let sel: kovaui::DocumentSelection = a.selection()
+    let query: String = kovaui::document_search_query(a.search.value())
+    let r: ?kovaui::DocumentReplacementResult = a.doc->replace_match(
+        sel,
+        query,
+        kovaui::document_search_query(a.replacement.value()),
+    )
+    if r == null {
+        a.message = "replace-no-match-or-limit"
+        return
+    }
+    if !r.changed {
+        a.message = "replace-no-change"
+        return
+    }
+    a->finish_fragment_edit(r.position, "replaced-match")
+}
+
 fn (a: mut App)->append() {
     if !a->commit() || !a.doc->append_text("") {
         a.message = "document-limit"
@@ -312,11 +343,13 @@ fn panes(area: kovaui::Rect) List<kovaui::Rect> {
 fn bottom_fields(area: kovaui::Rect) List<kovaui::Rect> {
     return area.row(
         8,
-        [4]kovaui::Slot([
+        [6]kovaui::Slot([
             kovaui::Slot.flex(2),
             kovaui::Slot.flex(1),
-            kovaui::Slot.fixed(78),
-            kovaui::Slot.fixed(78),
+            kovaui::Slot.fixed(70),
+            kovaui::Slot.fixed(70),
+            kovaui::Slot.flex(1),
+            kovaui::Slot.fixed(70),
         ]),
     )
 }
@@ -348,10 +381,10 @@ fn compose(
 ) List<kovaui::Rect> {
     ui->clear()
     let rows: List<kovaui::Rect> = document_rows(area)
-    ui->label(rows[0], "KovaUI 0.23 / Continuous rich document")
+    ui->label(rows[0], "KovaUI 0.24 / Continuous rich document")
     ui->label(
         rows[1],
-        "Block ${a.index+1}/${a.doc.block_count()}  |  ${a.message}  |  Save/Load: .kuidoc path below",
+        "Block ${a.index+1}/${a.doc.block_count()}  |  ${a.message}  |  Path | Find | Replace below",
     )
     let nav: List<kovaui::Rect> = rows[2].row(
         4,
@@ -487,6 +520,8 @@ fn compose(
     ui->field_named(13, bottom[1], "Find text", true)
     ui->compact_button(14, bottom[2], "Find next", true)
     ui->compact_button(24, bottom[3], "Find prev", true)
+    ui->field_named(25, bottom[4], "Replace with", true)
+    ui->compact_button(26, bottom[5], "Replace", true)
     ui->finish_layout()
     return rows
 }
@@ -553,6 +588,7 @@ fn main(args: []String, io: std::Io) u8!std::IoError {
     var field = kovaui::Rect.new(0, 0, 0, 0)
     var pathfield: kovaui::Rect = field
     var searchfield: kovaui::Rect = field
+    var replacefield: kovaui::Rect = field
     var sidebar: kovaui::Rect = field
     var first = true
     var status: u8 = 0
@@ -602,6 +638,7 @@ fn main(args: []String, io: std::Io) u8!std::IoError {
             let bottom: List<kovaui::Rect> = bottom_fields(rows[5])
             pathfield = bottom[0]
             searchfield = bottom[1]
+            replacefield = bottom[4]
             if first || a.refocus || (a.doc_focus && ui.focus_id() == 0) {
                 ui->event(
                     kovaui::Event{
@@ -627,6 +664,7 @@ fn main(args: []String, io: std::Io) u8!std::IoError {
             a.paint_view(theme, a.doc_focus || ui.focus_id() == a.id())
             a.path->draw(pathfield, theme, ui.focus_id() == 7)
             a.search->draw(searchfield, theme, ui.focus_id() == 13)
+            a.replacement->draw(replacefield, theme, ui.focus_id() == 25)
             let ended: i32 = kovaui::end_frame()
             if ended < 0 {
                 status = 4
@@ -703,11 +741,21 @@ fn main(args: []String, io: std::Io) u8!std::IoError {
             kovaui::invalidate()
             continue
         }
-        if !a.path.dragging() && !a.search.dragging() && a->pointer_view(ev, theme) {
+        if (
+            !a.path.dragging()
+            && !a.search.dragging()
+            && !a.replacement.dragging()
+            && a->pointer_view(ev, theme)
+        ) {
             kovaui::invalidate()
             continue
         }
-        if a.editor.dragging() || a.path.dragging() || a.search.dragging() {
+        if (
+            a.editor.dragging()
+            || a.path.dragging()
+            || a.search.dragging()
+            || a.replacement.dragging()
+        ) {
             if (
                 ev.kind == kovaui::EVENT_POINTER_MOVE
                 || ev.kind == kovaui::EVENT_POINTER_CANCEL
@@ -718,8 +766,10 @@ fn main(args: []String, io: std::Io) u8!std::IoError {
                     a.editor->event(ev, field, theme)
                 } else if a.path.dragging() {
                     a.path->event(ev, pathfield, theme)
-                } else {
+                } else if a.search.dragging() {
                     a.search->event(ev, searchfield, theme)
+                } else {
+                    a.replacement->event(ev, replacefield, theme)
                 }
                 kovaui::invalidate()
                 continue
@@ -728,7 +778,7 @@ fn main(args: []String, io: std::Io) u8!std::IoError {
         let before: u32 = ui.focus_id()
         if (
             a.clipboard.is_local()
-            && (before == 7 || before == 13)
+            && (before == 7 || before == 13 || before == 25)
             && ev.kind == kovaui::EVENT_KEY
             && (ev.mods & kovaui::MOD_CTRL) != 0
             && (ev.value == 67 || ev.value == 88 || ev.value == 86)
@@ -740,7 +790,11 @@ fn main(args: []String, io: std::Io) u8!std::IoError {
         if (
             ev.kind == kovaui::EVENT_POINTER_DOWN
             && ev.value == 1
-            && (pathfield.contains(ev.x, ev.y) || searchfield.contains(ev.x, ev.y))
+            && (
+                pathfield.contains(ev.x, ev.y)
+                || searchfield.contains(ev.x, ev.y)
+                || replacefield.contains(ev.x, ev.y)
+            )
         ) {
             input.kind = kovaui::EVENT_CLICK
         }
@@ -749,7 +803,7 @@ fn main(args: []String, io: std::Io) u8!std::IoError {
             || input.kind == kovaui::EVENT_ACCESS_ACTION
             || input.kind == kovaui::EVENT_ACCESS_FOCUS
             || (input.kind == kovaui::EVENT_KEY && input.value == kovaui::KEY_TAB)
-            || (!doc_keyboard && before != 7 && before != 13)
+            || (!doc_keyboard && before != 7 && before != 13 && before != 25)
         ) {
             let action: kovaui::Action = ui->event(input)
             a.doc_focus = ui.focus_id() == a.id()
@@ -758,7 +812,10 @@ fn main(args: []String, io: std::Io) u8!std::IoError {
             }
             if before != ui.focus_id() {
                 kovaui::ime_focus(
-                    ui.focus_id() == a.id() || ui.focus_id() == 7 || ui.focus_id() == 13,
+                    ui.focus_id() == a.id()
+                    || ui.focus_id() == 7
+                    || ui.focus_id() == 13
+                    || ui.focus_id() == 25,
                 )
                 a.editor->cancel_composition()
                 a.path->cancel_composition()
@@ -766,6 +823,8 @@ fn main(args: []String, io: std::Io) u8!std::IoError {
                 a.path->cancel_pointer()
                 a.search->cancel_composition()
                 a.search->cancel_pointer()
+                a.replacement->cancel_composition()
+                a.replacement->cancel_pointer()
             }
             if input.kind == kovaui::EVENT_ACCESS_FOCUS && ui.focus_id() == a.id() {
                 a.doc_focus = true
@@ -775,6 +834,12 @@ fn main(args: []String, io: std::Io) u8!std::IoError {
             }
             if action.id == 13 && input.kind == kovaui::EVENT_CLICK {
                 a.search->event(ev, searchfield, theme)
+            }
+            if action.id == 25 && input.kind == kovaui::EVENT_CLICK {
+                a.replacement->event(ev, replacefield, theme)
+            }
+            if action.id == 26 {
+                a->replace_selected()
             }
             if (
                 action.id >= 1000 + 4096 * a.epoch
@@ -863,6 +928,13 @@ fn main(args: []String, io: std::Io) u8!std::IoError {
                 a->find(true)
                 kovaui::invalidate()
             } else if a.search->event(ev, searchfield, theme) {
+                kovaui::invalidate()
+            }
+        } else if before == 25 {
+            if ev.kind == kovaui::EVENT_KEY && ev.value == kovaui::KEY_ENTER {
+                a->replace_selected()
+                kovaui::invalidate()
+            } else if a.replacement->event(ev, replacefield, theme) {
                 kovaui::invalidate()
             }
         } else {

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.24.0 - Exact selected-match replacement
+
+- Replace current exact selected match, including multi-block ranges; empty replacement deletes, identical text is a no-op and preserves styling.
+- Plain inserted text inherits the first selected grapheme style; retained text/structure unchanged, single undo transaction.
+- Native replacement field and accessible control. 90 unit tests and real GUI interaction.
+
 ## 0.23.0 - Selectable native global find
 
 - Find next/previous, F3/Shift+F3, exact match projection and optional wrap in continuous editor.
