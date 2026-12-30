@@ -1,0 +1,2 @@
+document_bytes,blocks,edits,reference_full_snapshot_us,local_delta_us,reference_materialized_bytes,history_payload_bytes,history_entries,encoded_bytes,max_stream_chunk_bytes,buffered_save_us,stream_save_us,file_roundtrip
+1048576,256,64,81361,8256,67355392,524288,32,1052428,4111,6895,9322,1

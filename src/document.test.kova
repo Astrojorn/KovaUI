@@ -73,3 +73,65 @@ test "document exceeds single block cap but refuses overflow of document size" {
         testing::expect(decoded.byte_count() == MAX_DOCUMENT_BYTES && decoded.block_count() == 256)
     }
 }
+
+test "document delta undo redo restores style and structural append/remove" {
+    var d = RichDocument.new()
+    d->append_text("alpha")
+    d->append_text("beta")
+    d->clear_history()
+    let selected: ?TextEdit = d.block_editor(0)
+    testing::expect(selected != null)
+    if selected != null {
+        var e: TextEdit = own selected
+        e->select_all()
+        e->toggle_style(STYLE_BOLD)
+        testing::expect(d->replace_editor(0, e) && d.history_count() == 1)
+        testing::expect(d->undo_block() == 0)
+        let before: ?TextEdit = d.block_editor(0)
+        testing::expect(before != null)
+        if before != null {
+            testing::expect(before.style_at(0) == 0)
+        }
+        testing::expect(d->redo_block() == 0)
+        let after: ?TextEdit = d.block_editor(0)
+        if after != null {
+            testing::expect(after.style_at(0) == 1)
+        }
+    }
+    testing::expect(d->append_text("gamma") && d.block_count() == 3)
+    testing::expect(d->undo_block() == 1 && d.block_count() == 2)
+    testing::expect(d->redo_block() == 2 && d.block_count() == 3)
+    testing::expect(d->remove_last() && d.block_count() == 2)
+    testing::expect(d->undo_block() == 2 && d.block_text(2) == "gamma")
+    testing::expect(d->redo_block() == 1 && d.block_count() == 2)
+}
+
+test "document history is capped by byte budget and redo discarded on change" {
+    var d = RichDocument.new()
+    let sample: String = repeat_style(4096, 0)
+    for _ in 0..<70 {
+        testing::expect(d->append_text(sample))
+    }
+    testing::expect(
+        d.history_bytes() <= MAX_DOCUMENT_HISTORY_BYTES
+        && d.history_count() <= MAX_DOCUMENT_HISTORY_ENTRIES,
+    )
+    testing::expect(d->undo_block() != null && d.can_redo())
+    testing::expect(d->append_text("new") && !d.can_redo())
+    d->clear_history()
+    testing::expect(d.history_count() == 0 && d.history_bytes() == 0)
+}
+
+test "document encoding chunks are bounded and block search wraps" {
+    var d = RichDocument.new()
+    d->append_text("one")
+    d->append_text("two target")
+    d->append_text("three target")
+    testing::expect(d.find_block("target", 2) == 2)
+    testing::expect(d.find_block("target", 3) == 1)
+    testing::expect(d.find_block("absent", 0) == null)
+    let stats: DocumentEncodingStats = d.encoding_stats()
+    testing::expect(
+        stats.encoded_bytes == d.encode().len() && stats.max_chunk_bytes < stats.encoded_bytes,
+    )
+}

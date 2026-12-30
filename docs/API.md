@@ -70,3 +70,7 @@ Canvas.reserve_cards(additional) reserves up to a million total cards for known 
 ## Version 0.14.0
 
 RichDocument is a separate block document API with deterministic encode/decode and bounded file load/save. See [DOCUMENT.md](DOCUMENT.md).
+
+## Version 0.15.0
+
+RichDocument exposes block-size/query methods, bounded document-level undo/redo and payload accounting, and streamed atomic saving with identical KUIDOC1 bytes. `block_bytes(index)`, `find_block(query,start)`, `undo_block()`, `redo_block()`, `can_undo()`, `can_redo()`, `history_count()`, `history_bytes()`, `clear_history()`, `encoding_stats()`. See [DOCUMENT.md](DOCUMENT.md).

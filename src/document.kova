@@ -7,19 +7,37 @@ pub const MAX_DOCUMENT_BYTES: usize = 1048576
 pub const MAX_DOCUMENT_BLOCKS: usize = 1024
 pub const MAX_DOCUMENT_FILE_BYTES: usize = 6291456
 const DOCUMENT_MAGIC: String = "KUIDOC1\n"
+pub const MAX_DOCUMENT_HISTORY_BYTES: usize = 524288
+pub const MAX_DOCUMENT_HISTORY_ENTRIES: usize = 64
 
 struct DocumentBlock {
     text: String,
     styles: String,
 }
 
+struct DocChange {
+    kind: i32,
+    index: usize,
+    before: DocumentBlock,
+    after: DocumentBlock,
+}
+
 pub struct RichDocument {
     blocks: List<DocumentBlock>,
     bytes: usize,
+    undo: List<DocChange>,
+    redo: List<DocChange>,
+    history_cost: usize,
 }
 
 pub fn RichDocument.new() RichDocument {
-    return RichDocument{ blocks: List<DocumentBlock>.new(), bytes: 0 }
+    return RichDocument{
+        blocks: List<DocumentBlock>.new(),
+        bytes: 0,
+        undo: List<DocChange>.new(),
+        redo: List<DocChange>.new(),
+        history_cost: 0,
+    }
 }
 
 pub fn (d: RichDocument).block_count() usize {
@@ -28,6 +46,87 @@ pub fn (d: RichDocument).block_count() usize {
 
 pub fn (d: RichDocument).byte_count() usize {
     return d.bytes
+}
+
+pub fn (d: RichDocument).block_bytes(index: usize) usize {
+    if index >= d.blocks.len() {
+        return 0
+    }
+    return d.blocks[index].text.len()
+}
+
+pub fn (d: RichDocument).history_bytes() usize {
+    return d.history_cost
+}
+
+pub fn (d: RichDocument).history_count() usize {
+    return d.undo.len() + d.redo.len()
+}
+
+pub fn (d: RichDocument).can_undo() bool {
+    return d.undo.len() > 0
+}
+
+pub fn (d: RichDocument).can_redo() bool {
+    return d.redo.len() > 0
+}
+
+pub fn (d: mut RichDocument)->clear_history() {
+    d.undo->clear()
+    d.redo->clear()
+    d.history_cost = 0
+}
+
+fn DocumentBlock.empty() DocumentBlock {
+    return DocumentBlock{ text: "", styles: "" }
+}
+
+fn (b: DocumentBlock).copy_block() DocumentBlock {
+    return DocumentBlock{ text: b.text.clone(), styles: b.styles.clone() }
+}
+
+fn (c: DocChange).cost() usize {
+    return c.before.text.len() + c.before.styles.len() + c.after.text.len() + c.after.styles.len()
+}
+
+fn (d: mut RichDocument)->record(change: own DocChange) {
+    for c in d.redo {
+        d.history_cost -= c.cost()
+    }
+    d.redo->clear()
+    let cost: usize = change.cost()
+    if cost > MAX_DOCUMENT_HISTORY_BYTES {
+        d->clear_history()
+        return
+    }
+    for (
+        d.undo.len() >= MAX_DOCUMENT_HISTORY_ENTRIES
+        || d.history_cost + cost > MAX_DOCUMENT_HISTORY_BYTES
+    ) {
+        if d.undo.len() == 0 {
+            break
+        }
+        d.history_cost -= d.undo[0].cost()
+        d.undo->drop_first(1)
+    }
+    d.history_cost += cost
+    d.undo->push(own change)
+}
+
+fn (d: mut RichDocument)->remember_append(block: own DocumentBlock) bool {
+    let index: usize = d.blocks.len()
+    if !d->append_block(own block) {
+        return false
+    }
+    d->record(
+        DocChange{
+            kind: 2,
+            index: index,
+            before: DocumentBlock.empty(),
+            after: d.blocks[index].copy_block(),
+        },
+    )
+    return true
 }
 
 pub fn (d: RichDocument).block_text(index: usize) ?String {
@@ -66,14 +165,16 @@ pub fn (d: mut RichDocument)->append_text(text: String) bool {
     ) {
         return false
     }
-    return d->append_block(DocumentBlock{ text: text.clone(), styles: repeat_style(text.len(), 0) })
+    return d->remember_append(
+        DocumentBlock{ text: text.clone(), styles: repeat_style(text.len(), 0) },
+    )
 }
 
 pub fn (d: mut RichDocument)->append_editor(editor: TextEdit) bool {
     if !editor.rich_enabled() || editor.has_composition() {
         return false
     }
-    return d->append_block(DocumentBlock{ text: editor.value(), styles: editor.styles.clone() })
+    return d->remember_append(DocumentBlock{ text: editor.value(), styles: editor.styles.clone() })
 }
 
 pub fn (d: mut RichDocument)->replace_editor(index: usize, editor: TextEdit) bool {
@@ -88,9 +189,13 @@ pub fn (d: mut RichDocument)->replace_editor(index: usize, editor: TextEdit) boo
     if editor.text == d.blocks[index].text && editor.styles == d.blocks[index].styles {
         return true
     }
+    let before: DocumentBlock = d.blocks[index].copy_block()
     d.blocks[index].text = editor.text.clone()
     d.blocks[index].styles = editor.styles.clone()
     d.bytes = d.bytes - old + n
+    d->record(
+        DocChange{ kind: 1, index: index, before: own before, after: d.blocks[index].copy_block() },
+    )
     return true
 }
 
@@ -100,39 +205,169 @@ pub fn (d: mut RichDocument)->remove_last() bool {
         return false
     }
     d.bytes -= b.text.len()
+    d->record(
+        DocChange{ kind: 3, index: d.blocks.len(), before: own b, after: DocumentBlock.empty() },
+    )
     return true
 }
 
-// Canonical length-prefixed UTF-8, run-length encoded styles.
-pub fn (d: RichDocument).encode() String {
-    var out: String = DOCUMENT_MAGIC
-    out->append("${d.blocks.len()}\n")
-    for b in d.blocks {
-        let n: usize = b.text.len()
-        out->append("${n}\n")
-        out->append(b.text)
-        out->append("\n")
-        var runs: usize = 0
-        var last: u8 = 0
-        for f in b.styles.bytes() {
-            if f != last {
-                runs += 1
-            }
-            last = f
+fn (d: mut RichDocument)->apply(change: DocChange, forward: bool) bool {
+    if change.kind == 1 {
+        if change.index >= d.blocks.len() {
+            return false
         }
-        out->append("${runs}\n")
-        var a: usize = 0
-        for a < n {
-            let flag: u8 = b.styles.bytes()[a]
-            var end: usize = a + 1
-            for end < n && b.styles.bytes()[end] == flag {
-                end += 1
-            }
-            out->append("${end-a}\n${flag-48}\n")
-            a = end
+        var target: DocumentBlock = change.before.copy_block()
+        if forward {
+            target = change.after.copy_block()
+        }
+        let old: usize = d.blocks[change.index].text.len()
+        if target.text.len() > MAX_DOCUMENT_BYTES - (d.bytes - old) {
+            return false
+        }
+        d.bytes = d.bytes - old + target.text.len()
+        d.blocks[change.index] = own target
+        return true
+    }
+    let adding: bool = (change.kind == 2 && forward) || (change.kind == 3 && !forward)
+    if adding {
+        if change.index != d.blocks.len() {
+            return false
+        }
+        if change.kind == 2 {
+            return d->append_block(change.after.copy_block())
+        }
+        return d->append_block(change.before.copy_block())
+    }
+    if d.blocks.len() == 0 || change.index != d.blocks.len() - 1 {
+        return false
+    }
+    let removed: ?DocumentBlock = d.blocks->pop()
+    if removed == null {
+        return false
+    }
+    d.bytes -= removed.text.len()
+    return true
+}
+
+pub fn (d: mut RichDocument)->undo_block() ?usize {
+    let change: ?DocChange = d.undo->pop()
+    if change == null {
+        return null
+    }
+    if !d->apply(change, false) {
+        d.undo->push(own change)
+        return null
+    }
+    var index: usize = change.index
+    if index >= d.blocks.len() {
+        index = 0
+        if d.blocks.len() > 0 {
+            index = d.blocks.len() - 1
         }
     }
+    d.redo->push(own change)
+    return index
+}
+
+pub fn (d: mut RichDocument)->redo_block() ?usize {
+    let change: ?DocChange = d.redo->pop()
+    if change == null {
+        return null
+    }
+    if !d->apply(change, true) {
+        d.redo->push(own change)
+        return null
+    }
+    var index: usize = change.index
+    if index >= d.blocks.len() {
+        index = 0
+        if d.blocks.len() > 0 {
+            index = d.blocks.len() - 1
+        }
+    }
+    d.undo->push(own change)
+    return index
+}
+
+// Serialize one bounded block, reused by the buffered codec and streaming save.
+fn (b: DocumentBlock).encoded_block() String {
+    let n: usize = b.text.len()
+    var out = "${n}\n"
+    out->append(b.text)
+    out->append("\n")
+    var runs: usize = 0
+    var last: u8 = 0
+    for f in b.styles.bytes() {
+        if f != last {
+            runs += 1
+        }
+        last = f
+    }
+    out->append("${runs}\n")
+    var a: usize = 0
+    for a < n {
+        let flag: u8 = b.styles.bytes()[a]
+        var end: usize = a + 1
+        for end < n && b.styles.bytes()[end] == flag {
+            end += 1
+        }
+        out->append("${end-a}\n${flag-48}\n")
+        a = end
+    }
     return out
+}
+
+fn (d: RichDocument).encoded_header() String {
+    var out: String = DOCUMENT_MAGIC
+    out->append("${d.blocks.len()}\n")
+    return out
+}
+
+pub fn (d: RichDocument).encode() String {
+    var out: String = d.encoded_header()
+    for b in d.blocks {
+        out->append(b.encoded_block())
+    }
+    return out
+}
+
+pub struct DocumentEncodingStats {
+    pub encoded_bytes: usize,
+    pub max_chunk_bytes: usize,
+}
+
+pub fn (d: RichDocument).encoding_stats() DocumentEncodingStats {
+    let header: String = d.encoded_header()
+    var bytes: usize = header.len()
+    var max: usize = bytes
+    for b in d.blocks {
+        let chunk: String = b.encoded_block()
+        bytes += chunk.len()
+        if chunk.len() > max {
+            max = chunk.len()
+        }
+    }
+    return DocumentEncodingStats{ encoded_bytes: bytes, max_chunk_bytes: max }
+}
+
+// Case-sensitive block-local search, one bounded pass, wrapping after the end.
+pub fn (d: RichDocument).find_block(query: String, start: usize) ?usize {
+    if (
+        query.len() == 0
+        || query.len() > MAX_EDIT_BYTES
+        || !utf8::is_valid(query.bytes())
+        || d.blocks.len() == 0
+    ) {
+        return null
+    }
+    let count: usize = d.blocks.len()
+    for i in 0..<count {
+        let index: usize = (start % count + i) % count
+        if d.blocks[index].text.contains(query) {
+            return index
+        }
+    }
+    return null
 }
 
 struct DocumentReader {
@@ -240,9 +475,13 @@ pub fn RichDocument.decode(data: String) ?RichDocument {
 
 // std::fs::Draft flushes a sibling draft, then atomically replaces the path.
 pub fn (d: RichDocument).save(path: String, io: std::Io) !std::IoError {
-    let encoded: String = d.encode()
     var draft = try fs::Draft.open(path, io)
-    try draft->write(encoded.bytes(), io)
+    let header: String = d.encoded_header()
+    try draft->write(header.bytes(), io)
+    for b in d.blocks {
+        let chunk: String = b.encoded_block()
+        try draft->write(chunk.bytes(), io)
+    }
     try (own draft).finish(io)
 }
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.15.0 - Local document history and virtual navigation
+
+- Individually reversible block edits, append/removal and bounded in-memory document history.
+- Streamed atomic KUIDOC1 save with identical bytes and bounded serialized chunks.
+- Virtualized block navigation, case-sensitive wrapping search and document undo/redo controls.
+- 1 MiB GUI/benchmark evidence, with explicit full-snapshot reference and buffered/stream timing tradeoff.
+
 ## 0.14.0 - Rich block documents
 
 - Bounded document model up to 1 MiB, canonical KUIDOC1 run-length style format and atomic file drafts.

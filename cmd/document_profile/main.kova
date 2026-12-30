@@ -1,0 +1,118 @@
+import kovaui
+import std
+import std::time
+import std::stdout
+import std::fs
+
+const EDITS: usize = 64
+
+fn make_doc() kovaui::RichDocument {
+    var d = kovaui::RichDocument.new()
+    var text = ""
+    for _ in 0..<4096 {
+        text->append("x")
+    }
+    for _ in 0..<256 {
+        d->append_text(text)
+    }
+    d->clear_history()
+    return d
+}
+
+fn edit(d: mut kovaui::RichDocument, index: usize) bool {
+    let b: ?kovaui::TextEdit = d.block_editor(index)
+    if b == null {
+        return false
+    }
+    var e: kovaui::TextEdit = own b
+    e->set_caret(0, false)
+    e->set_caret(1, true)
+    if !e->insert("Y") {
+        return false
+    }
+    return d->replace_editor(index, e)
+}
+
+fn buffered_save(doc: kovaui::RichDocument, path: String, io: std::Io) !std::IoError {
+    let encoded: String = doc.encode()
+    var draft = try fs::Draft.open(path, io)
+    try draft->write(encoded.bytes(), io)
+    try (own draft).finish(io)
+}
+
+fn main(args: []String, io: std::Io) u8!std::IoError {
+    var reference: kovaui::RichDocument = make_doc()
+    var local: kovaui::RichDocument = make_doc()
+    if local.byte_count() != kovaui::MAX_DOCUMENT_BYTES {
+        return 2
+    }
+    let tick: std::Instant = time::monotonic(io)
+    var snapshot_bytes: usize = 0
+    for i in 0..<EDITS {
+        if !edit(mut reference, i) {
+            return 3
+        }
+        reference->clear_history()
+        snapshot_bytes += reference.encode().len()
+    }
+    let reference_us: i64 = (time::monotonic(io) - tick) / 1us
+    let local_start: std::Instant = time::monotonic(io)
+    for i in 0..<EDITS {
+        if !edit(mut local, i) {
+            return 4
+        }
+    }
+    let local_us: i64 = (time::monotonic(io) - local_start) / 1us
+    let expected: String = reference.encode()
+    if (
+        local.encode() != expected
+        || local.history_bytes() > kovaui::MAX_DOCUMENT_HISTORY_BYTES
+        || local.history_count() > kovaui::MAX_DOCUMENT_HISTORY_ENTRIES
+    ) {
+        return 5
+    }
+    let hist: usize = local.history_bytes()
+    let entries: usize = local.history_count()
+    if local->undo_block() == null || local->redo_block() == null || local.encode() != expected {
+        return 6
+    }
+    let stats: kovaui::DocumentEncodingStats = local.encoding_stats()
+    if stats.encoded_bytes != expected.len() {
+        return 7
+    }
+    var buffered_us: i64 = 0
+    var streaming_us: i64 = 0
+    var loaded_ok: i32 = 0
+    if args.len() > 2 && args[1] == "--prefix" {
+        let base: String = args[2].clone()
+        let path1: String = "${base}-buffered.kuidoc"
+        let path2: String = "${base}-stream.kuidoc"
+        let b: std::Instant = time::monotonic(io)
+        try buffered_save(local, path1, io)
+        buffered_us = (time::monotonic(io) - b) / 1us
+        let s: std::Instant = time::monotonic(io)
+        try local.save(path2, io)
+        streaming_us = (time::monotonic(io) - s) / 1us
+        var file1 = try fs::FileReader.open(path1, io)
+        var file2 = try fs::FileReader.open(path2, io)
+        let raw1: String = try file1->read_all(kovaui::MAX_DOCUMENT_FILE_BYTES, io)
+        let raw2: String = try file2->read_all(kovaui::MAX_DOCUMENT_FILE_BYTES, io)
+        if raw1 != raw2 || raw2 != expected {
+            return 8
+        }
+        let loaded: ?kovaui::RichDocument = try kovaui::RichDocument.load(path2, io)
+        if loaded == null || loaded.encode() != expected {
+            return 9
+        }
+        loaded_ok = 1
+    }
+    try stdout::print(
+        "document_bytes,blocks,edits,reference_full_snapshot_us,local_delta_us,reference_materialized_bytes,history_payload_bytes,history_entries,encoded_bytes,max_stream_chunk_bytes,buffered_save_us,stream_save_us,file_roundtrip\n",
+        io,
+    )
+    try stdout::print(
+        "${local.byte_count()},${local.block_count()},${EDITS},${reference_us},${local_us},${snapshot_bytes},${hist},${entries},${stats.encoded_bytes},${stats.max_chunk_bytes},${buffered_us},${streaming_us},${loaded_ok}\n",
+        io,
+    )
+    return 0
+}
