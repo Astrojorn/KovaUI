@@ -1,0 +1,193 @@
+// A block-relative anchor avoids estimating the height of unseen text. Only measured extents are
+// cached; no retained DirectWrite layout/GPU object.
+pub const MAX_VIEWPORT_SEGMENTS: usize = 80
+
+pub struct DocumentViewport {
+    first: usize,
+    skip: f32,
+    width: f32,
+    revision: u32,
+    heights: List<f32>,
+}
+
+pub fn DocumentViewport.new() DocumentViewport {
+    return DocumentViewport{ first: 0, skip: 0, width: 0, revision: 0, heights: List<f32>.new() }
+}
+
+pub fn (v: mut DocumentViewport)->configure(count: usize, width: f32, revision: u32) bool {
+    if count > MAX_DOCUMENT_BLOCKS || !(width > 0) || width > 100000 {
+        return false
+    }
+    if count == v.heights.len() && width == v.width && revision == v.revision {
+        return false
+    }
+    v.heights->clear()
+    v.heights->reserve(count)
+    for _ in 0..<count {
+        v.heights->push(0)
+    }
+    v.width = width
+    v.revision = revision
+    if count == 0 {
+        v.first = 0
+        v.skip = 0
+    } else if v.first >= count {
+        v.first = count - 1
+        v.skip = 0
+    }
+    return true
+}
+
+pub fn (v: DocumentViewport).first_block() usize {
+    return v.first
+}
+
+pub fn (v: DocumentViewport).offset() f32 {
+    return v.skip
+}
+
+pub fn (v: DocumentViewport).height(index: usize) f32 {
+    if index >= v.heights.len() {
+        return 0
+    }
+    return v.heights[index]
+}
+
+pub fn (v: DocumentViewport).cached_count() usize {
+    var n: usize = 0
+    for h in v.heights {
+        if h > 0 {
+            n += 1
+        }
+    }
+    return n
+}
+
+pub fn (v: mut DocumentViewport)->remember(index: usize, height: f32) bool {
+    if index >= v.heights.len() || !(height >= 1) || height > 1000000 {
+        return false
+    }
+    v.heights[index] = height
+    if index == v.first && v.skip >= height {
+        v.skip = height - 1
+    }
+    return true
+}
+
+pub fn (v: mut DocumentViewport)->forget(index: usize) {
+    if index < v.heights.len() {
+        v.heights[index] = 0
+    }
+}
+
+pub fn (v: mut DocumentViewport)->jump(index: usize, offset: f32) bool {
+    if index >= v.heights.len() || !(offset >= 0) || offset > 1000000 {
+        return false
+    }
+    v.first = index
+    v.skip = offset
+    let h: f32 = v.height(index)
+    if h > 0 && v.skip >= h {
+        v.skip = h - 1
+    }
+    return true
+}
+
+// Advance using known extents; stop at unknown and return the unconsumed signed distance so callers
+// can measure only the next required block.
+pub fn (v: mut DocumentViewport)->advance(delta: f32) f32 {
+    if v.heights.len() == 0 || !(delta >= -1000000 && delta <= 1000000) {
+        return 0
+    }
+    var rest: f32 = delta
+    for rest > 0 {
+        let h: f32 = v.height(v.first)
+        if h <= 0 {
+            return rest
+        }
+        let available: f32 = h - v.skip
+        if rest < available {
+            v.skip += rest
+            return 0
+        }
+        if v.first + 1 == v.heights.len() {
+            v.skip = h - 1
+            return 0
+        }
+        rest -= available
+        v.first += 1
+        v.skip = 0
+    }
+    for rest < 0 {
+        if -rest <= v.skip {
+            v.skip += rest
+            return 0
+        }
+        rest += v.skip
+        v.skip = 0
+        if v.first == 0 {
+            return 0
+        }
+        let previous: usize = v.first - 1
+        let h: f32 = v.height(previous)
+        if h <= 0 {
+            return rest
+        }
+        v.first = previous
+        if -rest <= h {
+            v.skip = h + rest
+            return 0
+        }
+        rest += h
+    }
+    return 0
+}
+
+pub struct DocumentSegment {
+    pub index: usize,
+    pub bounds: Rect,
+}
+
+// Only contiguous measured segments are returned. The caller measures unknown rows as needed, never
+// more than the explicit per-pass segment cap.
+pub fn (v: DocumentViewport).visible(area: Rect) List<DocumentSegment> {
+    var out = List<DocumentSegment>.new()
+    if area.w <= 0 || area.h <= 0 {
+        return out
+    }
+    var y: f32 = area.y - v.skip
+    for i in v.first..<v.heights.len() {
+        if y >= area.y + area.h || out.len() >= MAX_VIEWPORT_SEGMENTS {
+            break
+        }
+        let h: f32 = v.height(i)
+        if h <= 0 {
+            break
+        }
+        if y + h > area.y {
+            out->push(DocumentSegment{ index: i, bounds: Rect.new(area.x, y, area.w, h) })
+        }
+        y += h
+    }
+    return out
+}
+
+pub fn (r: Rect).intersection(other: Rect) Rect {
+    var x: f32 = r.x
+    var y: f32 = r.y
+    var right: f32 = r.x + r.w
+    var bottom: f32 = r.y + r.h
+    if other.x > x {
+        x = other.x
+    }
+    if other.y > y {
+        y = other.y
+    }
+    if other.x + other.w < right {
+        right = other.x + other.w
+    }
+    if other.y + other.h < bottom {
+        bottom = other.y + other.h
+    }
+    return Rect.new(x, y, right - x, bottom - y)
+}

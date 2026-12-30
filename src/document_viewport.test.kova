@@ -1,0 +1,68 @@
+import std::testing
+
+test "anchored viewport measures lazily and scrolls known unequal extents" {
+    var v = DocumentViewport.new()
+    testing::expect(v->configure(1024, 600, 1))
+    testing::expect(v.cached_count() == 0 && v.first_block() == 0)
+    testing::expect(v->remember(0, 30) && v->remember(1, 90))
+    testing::expect(v->advance(35) == 0 && v.first_block() == 1 && v.offset() == 5)
+    testing::expect(v->advance(100) == 15 && v.first_block() == 2 && v.offset() == 0)
+    testing::expect(v->remember(2, 44))
+    testing::expect(v->advance(15) == 0 && v.offset() == 15)
+    testing::expect(v->advance(-35) == 0 && v.first_block() == 1 && v.offset() == 70)
+    testing::expect(v.cached_count() == 3)
+}
+
+test "anchored viewport stops on an unknown previous segment without losing distance" {
+    var v = DocumentViewport.new()
+    v->configure(5, 600, 1)
+    v->jump(3, 10)
+    v->remember(3, 50)
+    testing::expect(v->advance(-40) == -30 && v.first_block() == 3 && v.offset() == 0)
+    v->remember(2, 80)
+    testing::expect(v->advance(-30) == 0 && v.first_block() == 2 && v.offset() == 50)
+    v->jump(0, 0)
+    testing::expect(v->advance(-100) == 0 && v.first_block() == 0 && v.offset() == 0)
+}
+
+test "viewport returns exact intersecting measured rows and caps visible layouts" {
+    var v = DocumentViewport.new()
+    v->configure(1024, 800, 1)
+    for i in 0..<100 {
+        v->remember(i, 20)
+    }
+    v->jump(1, 5)
+    let rows: List<DocumentSegment> = v.visible(Rect.new(10, 100, 800, 42))
+    testing::expect(
+        rows.len() == 3 && rows[0].index == 1 && rows[0].bounds.y == 95 && rows[2].index == 3,
+    )
+    let clip: Rect = rows[0].bounds.intersection(Rect.new(10, 100, 800, 42))
+    testing::expect(clip.y == 100 && clip.h == 15 && clip.w == 800)
+    let large: List<DocumentSegment> = v.visible(Rect.new(0, 0, 800, 10000))
+    testing::expect(large.len() == MAX_VIEWPORT_SEGMENTS)
+}
+
+test "viewport invalidation and resize keep anchor but revoke stale heights" {
+    var v = DocumentViewport.new()
+    v->configure(12, 600, 6)
+    v->remember(7, 200)
+    v->jump(7, 100)
+    testing::expect(!v->configure(12, 600, 6) && v.cached_count() == 1)
+    v->forget(7)
+    testing::expect(v.cached_count() == 0)
+    v->remember(7, 40)
+    testing::expect(v.offset() == 39)
+    testing::expect(v->configure(12, 400, 6) && v.first_block() == 7 && v.cached_count() == 0)
+    v->remember(7, 80)
+    testing::expect(
+        v->configure(3, 400, 7) && v.first_block() == 2 && v.offset() == 0 && v.cached_count() == 0,
+    )
+    testing::expect(!v->configure(1025, 400, 8) && !v->remember(3, 40) && !v->remember(1, 0))
+}
+
+test "viewport intersection handles disjoint and partial rectangles" {
+    let a = Rect.new(0, 0, 10, 10)
+    let b: Rect = a.intersection(Rect.new(3, 8, 10, 10))
+    testing::expect(b.x == 3 && b.y == 8 && b.w == 7 && b.h == 2)
+    testing::expect(a.intersection(Rect.new(20, 0, 10, 10)).w == 0)
+}

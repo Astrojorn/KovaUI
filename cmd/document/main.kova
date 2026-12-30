@@ -20,6 +20,14 @@ struct App {
     cross: bool,
     anchor: kovaui::DocumentPosition,
     refocus: bool,
+    view: kovaui::DocumentViewport,
+    view_area: kovaui::Rect,
+    visible: List<kovaui::DocumentSegment>,
+    view_follow: bool,
+    doc_focus: bool,
+    measured: usize,
+    drag_doc: bool,
+    drag_anchor: kovaui::DocumentPosition,
 }
 
 fn App.new(path: String) App {
@@ -43,6 +51,14 @@ fn App.new(path: String) App {
         cross: false,
         anchor: kovaui::DocumentPosition{ block: 0, offset: 0 },
         refocus: false,
+        view: kovaui::DocumentViewport.new(),
+        view_area: kovaui::Rect.new(0, 0, 0, 0),
+        visible: List<kovaui::DocumentSegment>.new(),
+        view_follow: true,
+        doc_focus: true,
+        measured: 0,
+        drag_doc: false,
+        drag_anchor: kovaui::DocumentPosition{ block: 0, offset: 0 },
     }
 }
 
@@ -59,6 +75,7 @@ fn (a: mut App)->commit() bool {
 
 fn (a: mut App)->switch_to(index: usize) bool {
     a->clear_cross()
+    a.view_follow = true
     if index == a.index {
         return true
     }
@@ -71,12 +88,14 @@ fn (a: mut App)->switch_to(index: usize) bool {
     }
     a.index = index
     a.editor = own editor
+    a.editor->set_caret(0, false)
     a->ensure_nav()
     a.message = "block"
     return true
 }
 
 fn (a: mut App)->ensure_nav() {
+    a.view_follow = true
     let y: f32 = f32(a.index) * 30
     if y < a.nav_scroll {
         a.nav_scroll = y
@@ -150,6 +169,8 @@ fn (a: mut App)->append() {
 }
 
 fn (a: mut App)->note() {
+    a.view->forget(a.index)
+    a.view_follow = true
     if !a.doc.matches_editor(a.index, a.editor) {
         a.dirty = true
         a.load_armed = false
@@ -229,8 +250,10 @@ fn (a: mut App)->load_internal(path: String, io: std::Io) !std::IoError {
     a.cross = false
     a.doc = own loaded
     a.editor = own editor
+    a.editor->set_caret(0, false)
     a.index = 0
     a.nav_scroll = 0
+    a.view_follow = true
     a.epoch += 1
     a.trusted = path.clone()
     a.dirty = false
@@ -250,15 +273,8 @@ fn bottom_fields(area: kovaui::Rect) List<kovaui::Rect> {
     )
 }
 
-fn compose(
-    ui: mut kovaui::Ui,
-    area: kovaui::Rect,
-    a: App,
-    theme: kovaui::Theme,
-    expose: bool,
-) List<kovaui::Rect> {
-    ui->clear()
-    let rows: List<kovaui::Rect> = (
+fn document_rows(area: kovaui::Rect) List<kovaui::Rect> {
+    return (
         area
         .inset(24)
         .column(
@@ -273,7 +289,18 @@ fn compose(
             ]),
         )
     )
-    ui->label(rows[0], "KovaUI 0.16 / Segmented rich document")
+}
+
+fn compose(
+    ui: mut kovaui::Ui,
+    area: kovaui::Rect,
+    a: App,
+    theme: kovaui::Theme,
+    expose: bool,
+) List<kovaui::Rect> {
+    ui->clear()
+    let rows: List<kovaui::Rect> = document_rows(area)
+    ui->label(rows[0], "KovaUI 0.17 / Continuous rich document")
     ui->label(
         rows[1],
         "Block ${a.index+1}/${a.doc.block_count()}  |  ${a.message}  |  Save/Load: .kuidoc path below",
@@ -353,10 +380,22 @@ fn compose(
             )
         }
     }
-    if expose {
-        ui->field_document_view(a.id(), split[1], "Active block", a.editor, theme, true)
-    } else {
-        ui->field_named(a.id(), split[1], "Active block", true)
+    let active: kovaui::Rect = a.active_bounds()
+    let clip: kovaui::Rect = active.inset(theme.padding).intersection(a.view_area)
+    if clip.w > 0 && clip.h > 0 {
+        if expose {
+            ui->field_document_slice(
+                a.id(),
+                active,
+                a.view_area,
+                "Active block",
+                a.editor,
+                theme,
+                true,
+            )
+        } else {
+            ui->field_named(a.id(), clip, "Active block", true)
+        }
     }
     let bottom: List<kovaui::Rect> = bottom_fields(rows[5])
     ui->field_named(7, bottom[0], "Document path", true)
@@ -374,8 +413,14 @@ fn (a: App).report() {
         a.nav_scroll,
     )
     let total: usize = a.doc.byte_count() - a.doc.block_bytes(a.index) + a.editor.value().len()
+    var first: usize = a.view.first_block()
+    var end: usize = first
+    if a.visible.len() > 0 {
+        first = a.visible[0].index
+        end = a.visible[a.visible.len() - 1].index + 1
+    }
     kovaui::set_title(
-        "KovaUI / Document - block ${a.index+1}/${a.doc.block_count()}, total ${total}, active ${a.editor.value().len()}, caret ${a.editor.caret()}, format ${a.editor.format_flags()}, id ${a.id()}, visible ${visible.first}:${visible.end}, history ${a.doc.history_count()}/${a.doc.history_bytes()}, select ${a.selection().start().block+1}:${a.selection().start().offset}-${a.selection().end().block+1}:${a.selection().end().offset}, ${a.message}",
+        "KovaUI / Document - block ${a.index+1}/${a.doc.block_count()}, total ${total}, active ${a.editor.value().len()}, caret ${a.editor.caret()}, format ${a.editor.format_flags()}, id ${a.id()}, visible ${visible.first}:${visible.end}, history ${a.doc.history_count()}/${a.doc.history_bytes()}, select ${a.selection().start().block+1}:${a.selection().start().offset}-${a.selection().end().block+1}:${a.selection().end().offset}, viewport ${first}:${end}/${a.doc.block_count()}, offset ${i32(a.view.offset())}, measured ${a.measured}, cached ${a.view.cached_count()}, ${a.message}",
     )
 }
 
@@ -417,9 +462,14 @@ fn main(args: []String, io: std::Io) u8!std::IoError {
         }
         if ev.kind == kovaui::EVENT_DRAW {
             let area = kovaui::Rect.new(0, 0, ev.width, ev.height)
+            let layout: List<kovaui::Rect> = document_rows(area)
+            let split: List<kovaui::Rect> = panes(layout[4])
+            a->layout_view(split[1], theme)
             let rows: List<kovaui::Rect> = compose(mut ui, area, a, theme, false)
-            let split: List<kovaui::Rect> = panes(rows[4])
-            field = split[1]
+            field = a.active_bounds()
+            if field.h <= 0 {
+                field = a.view_area
+            }
             sidebar = split[0]
             a.nav_height = sidebar.h
             a.nav_scroll = kovaui::clamp_scroll(
@@ -431,7 +481,7 @@ fn main(args: []String, io: std::Io) u8!std::IoError {
             let bottom: List<kovaui::Rect> = bottom_fields(rows[5])
             pathfield = bottom[0]
             searchfield = bottom[1]
-            if first || a.refocus {
+            if first || a.refocus || (a.doc_focus && ui.focus_id() == 0) {
                 ui->event(
                     kovaui::Event{
                         kind: kovaui::EVENT_ACCESS_FOCUS,
@@ -446,13 +496,14 @@ fn main(args: []String, io: std::Io) u8!std::IoError {
                 kovaui::ime_focus(true)
                 first = false
                 a.refocus = false
+                a.doc_focus = true
             }
             if !kovaui::begin_frame(theme.background) {
                 status = 3
                 break
             }
             ui.paint(theme)
-            a.editor->draw(field, theme, ui.focus_id() == a.id())
+            a.paint_view(theme, a.doc_focus || ui.focus_id() == a.id())
             a.path->draw(pathfield, theme, ui.focus_id() == 7)
             a.search->draw(searchfield, theme, ui.focus_id() == 13)
             let ended: i32 = kovaui::end_frame()
@@ -468,9 +519,23 @@ fn main(args: []String, io: std::Io) u8!std::IoError {
             continue
         }
         if ev.kind == kovaui::EVENT_ACCESS_TEXT {
-            if a.editor->automation_event(a.id(), ev, field, theme) {
-                a.cross = false
-                kovaui::invalidate()
+            if !a.drag_doc {
+                let action: kovaui::SegmentAction = a.editor->segment_automation(
+                    a.id(),
+                    ev,
+                    a.active_bounds(),
+                    a.view_area,
+                    theme,
+                )
+                if action.kind == 1 {
+                    a.cross = false
+                    a.view_follow = true
+                    kovaui::invalidate()
+                } else if action.kind != 0 {
+                    a.view->jump(a.index, action.offset)
+                    a.view_follow = false
+                    kovaui::invalidate()
+                }
             }
             continue
         }
@@ -481,6 +546,23 @@ fn main(args: []String, io: std::Io) u8!std::IoError {
                 sidebar.h,
                 a.nav_scroll - f32(ev.value) / 120 * 90,
             )
+            kovaui::invalidate()
+            continue
+        }
+        if ev.kind == kovaui::EVENT_SCROLL && a.view_area.contains(ev.x, ev.y) {
+            var distance: f32 = -f32(ev.value) / 120 * 90
+            if distance > 720 {
+                distance = 720
+            }
+            if distance < -720 {
+                distance = -720
+            }
+            a->scroll_view(distance, theme)
+            a.view_follow = false
+            kovaui::invalidate()
+            continue
+        }
+        if !a.path.dragging() && !a.search.dragging() && a->pointer_view(ev, theme) {
             kovaui::invalidate()
             continue
         }
@@ -503,15 +585,12 @@ fn main(args: []String, io: std::Io) u8!std::IoError {
             }
         }
         let before: u32 = ui.focus_id()
+        let doc_keyboard: bool = before == a.id() || (before == 0 && a.doc_focus)
         var input: kovaui::Event = ev
         if (
             ev.kind == kovaui::EVENT_POINTER_DOWN
             && ev.value == 1
-            && (
-                field.contains(ev.x, ev.y)
-                || pathfield.contains(ev.x, ev.y)
-                || searchfield.contains(ev.x, ev.y)
-            )
+            && (pathfield.contains(ev.x, ev.y) || searchfield.contains(ev.x, ev.y))
         ) {
             input.kind = kovaui::EVENT_CLICK
         }
@@ -520,9 +599,10 @@ fn main(args: []String, io: std::Io) u8!std::IoError {
             || input.kind == kovaui::EVENT_ACCESS_ACTION
             || input.kind == kovaui::EVENT_ACCESS_FOCUS
             || (input.kind == kovaui::EVENT_KEY && input.value == kovaui::KEY_TAB)
-            || (before != a.id() && before != 7 && before != 13)
+            || (!doc_keyboard && before != 7 && before != 13)
         ) {
             let action: kovaui::Action = ui->event(input)
+            a.doc_focus = ui.focus_id() == a.id()
             if before != ui.focus_id() {
                 kovaui::ime_focus(
                     ui.focus_id() == a.id() || ui.focus_id() == 7 || ui.focus_id() == 13,
@@ -534,9 +614,8 @@ fn main(args: []String, io: std::Io) u8!std::IoError {
                 a.search->cancel_composition()
                 a.search->cancel_pointer()
             }
-            if action.id == a.id() && input.kind == kovaui::EVENT_CLICK {
-                a->clear_cross()
-                a.editor->event(ev, field, theme)
+            if input.kind == kovaui::EVENT_ACCESS_FOCUS && ui.focus_id() == a.id() {
+                a.doc_focus = true
             }
             if action.id == 7 && input.kind == kovaui::EVENT_CLICK {
                 a.path->event(ev, pathfield, theme)
@@ -595,7 +674,15 @@ fn main(args: []String, io: std::Io) u8!std::IoError {
             if action.redraw {
                 kovaui::invalidate()
             }
-        } else if before == a.id() {
+        } else if doc_keyboard {
+            if (
+                ev.kind == kovaui::EVENT_KEY
+                || ev.kind == kovaui::EVENT_TEXT
+                || ev.kind == kovaui::EVENT_IME_UPDATE
+                || ev.kind == kovaui::EVENT_IME_COMMIT
+            ) {
+                a.view_follow = true
+            }
             if a->range_input(ev) {
                 kovaui::invalidate()
             } else if a.editor->event(ev, field, theme) {
@@ -648,8 +735,7 @@ fn (a: mut App)->clear_cross() {
     }
 }
 
-// Only the active block receives a native layout; projected selection and sidebar markers represent
-// the global anchor without exposing other text.
+// Only visible segments receive native layouts; the active editor alone is exposed to UIA.
 fn (a: mut App)->project(anchor: kovaui::DocumentPosition, caret: kovaui::DocumentPosition) bool {
     if !a->commit() || !a.doc.valid_position(anchor) || !a.doc.valid_position(caret) {
         return false
@@ -674,6 +760,8 @@ fn (a: mut App)->project(anchor: kovaui::DocumentPosition, caret: kovaui::Docume
     a.editor->set_caret(local, false)
     a.editor->set_caret(caret.offset, true)
     a.refocus = true
+    a.doc_focus = true
+    a.view_follow = true
     a.message = "cursor"
     if a.cross {
         a.message = "cross-selection"
@@ -733,6 +821,7 @@ fn (a: mut App)->edit_selection(sel: kovaui::DocumentSelection, text: String, sp
     a.cross = false
     a.epoch += 1
     a.refocus = true
+    a.doc_focus = true
     a.dirty = true
     a.load_armed = false
     a.save_armed->clear()
@@ -874,4 +963,225 @@ fn (a: mut App)->range_input(ev: kovaui::Event) bool {
         return true
     }
     return false
+}
+
+fn (a: App).active_bounds() kovaui::Rect {
+    for row in a.visible {
+        if row.index == a.index {
+            return row.bounds
+        }
+    }
+    return kovaui::Rect.new(a.view_area.x, a.view_area.y, a.view_area.w, 0)
+}
+
+fn (a: mut App)->measure(index: usize, theme: kovaui::Theme) f32 {
+    let cached: f32 = a.view.height(index)
+    if cached > 0 {
+        return cached
+    }
+    var h: f32 = 0
+    if index == a.index {
+        h = a.editor.segment_metrics(a.view_area.w, theme).extent
+    } else {
+        h = a.doc.segment_height(index, a.view_area.w, theme)
+    }
+    if h < 1 {
+        h = 40
+    }
+    a.view->remember(index, h)
+    a.measured += 1
+    return h
+}
+
+fn (a: mut App)->scroll_view(distance: f32, theme: kovaui::Theme) {
+    var rest: f32 = distance
+    for _ in 0..<kovaui::MAX_VIEWPORT_SEGMENTS {
+        if rest == 0 {
+            break
+        }
+        let first: usize = a.view.first_block()
+        a->measure(first, theme)
+        if rest < 0 && first > 0 && -rest > a.view.offset() {
+            a->measure(first - 1, theme)
+        }
+        rest = a.view->advance(rest)
+    }
+}
+
+fn (a: mut App)->measure_visible(theme: kovaui::Theme) {
+    let start: usize = a.view.first_block()
+    var y: f32 = a.view_area.y
+    var n: usize = 0
+    for i in start..<a.doc.block_count() {
+        if y >= a.view_area.y + a.view_area.h || n >= kovaui::MAX_VIEWPORT_SEGMENTS {
+            break
+        }
+        let h: f32 = a->measure(i, theme)
+        if i == start {
+            y -= a.view.offset()
+        }
+        y += h
+        n += 1
+    }
+    a.visible = a.view.visible(a.view_area)
+}
+
+fn (a: mut App)->layout_view(area: kovaui::Rect, theme: kovaui::Theme) {
+    a.measured = 0
+    a.view_area = area.inset(4)
+    if a.view_area.w <= 2 * theme.padding || a.view_area.h <= 0 {
+        a.visible->clear()
+        return
+    }
+    if a.view->configure(a.doc.block_count(), a.view_area.w, a.epoch) {
+        a.view_follow = true
+    }
+    // Follow-caret measures only the detached active editor. All other segments are measured on
+    // demand, and cached as scalar heights.
+    if a.view_follow {
+        let m: kovaui::SegmentMetrics = a.editor.segment_metrics(a.view_area.w, theme)
+        a.view->remember(a.index, m.extent)
+        a.measured += 1
+        a->measure_visible(theme)
+        let row: kovaui::Rect = a.active_bounds()
+        let top: f32 = row.y + m.caret_y
+        if (
+            row.h == 0
+            || top < a.view_area.y
+            || top + m.caret_height > a.view_area.y + a.view_area.h
+        ) {
+            var skip: f32 = m.caret_y + m.caret_height + theme.padding - a.view_area.h
+            if skip < 0 {
+                skip = 0
+            }
+            if row.h > 0 && top < a.view_area.y {
+                skip = m.caret_y - theme.padding
+            }
+            if skip < 0 {
+                skip = 0
+            }
+            a.view->jump(a.index, skip)
+            a->measure_visible(theme)
+        }
+        a.view_follow = false
+    } else {
+        a->measure_visible(theme)
+    }
+    // Fill back from EOF rather than allowing wheel scroll into blank space.
+    if a.visible.len() > 0 {
+        let last: kovaui::DocumentSegment = a.visible[a.visible.len() - 1]
+        let gap: f32 = a.view_area.y + a.view_area.h - (last.bounds.y + last.bounds.h)
+        if (
+            last.index + 1 == a.doc.block_count()
+            && gap > 0
+            && (a.view.first_block() > 0 || a.view.offset() > 0)
+        ) {
+            a->scroll_view(-gap, theme)
+            a->measure_visible(theme)
+        }
+    }
+}
+
+fn (a: App).paint_view(theme: kovaui::Theme, focused: bool) {
+    if a.view_area.w <= 0 || a.view_area.h <= 0 {
+        return
+    }
+    a.view_area.fill(0, theme.surface)
+    a.view_area.clip()
+    let sel: kovaui::DocumentSelection = a.selection()
+    for row in a.visible {
+        // A single continuous paper surface, subtle block separators, and a slim active gutter
+        // marker; no per-block heavyweight controls.
+        if row.index == a.index {
+            kovaui::Rect.new(row.bounds.x, row.bounds.y + 3, 2, row.bounds.h - 6).fill(
+                0,
+                theme.accent,
+            )
+            a.editor.draw_segment(row.bounds, a.view_area, theme, focused)
+        } else {
+            a.doc.draw_segment(row.index, sel, row.bounds, a.view_area, theme)
+        }
+        if row.index + 1 < a.doc.block_count() {
+            (
+                kovaui::Rect
+                .new(
+                    row.bounds.x + theme.padding,
+                    row.bounds.y + row.bounds.h - 1,
+                    row.bounds.w - 2 * theme.padding,
+                    1,
+                )
+            ).fill(0, theme.border)
+        }
+    }
+    kovaui::unclip()
+}
+
+fn (a: App).hit_view(x: f32, y: f32, theme: kovaui::Theme) ?kovaui::DocumentPosition {
+    if a.visible.len() == 0 {
+        return null
+    }
+    var row: kovaui::DocumentSegment = a.visible[0]
+    for candidate in a.visible {
+        row = candidate
+        if y < candidate.bounds.y + candidate.bounds.h {
+            break
+        }
+    }
+    var offset: usize = 0
+    if row.index == a.index {
+        offset = a.editor.segment_hit(row.bounds, theme, x, y)
+    } else {
+        offset = a.doc.segment_hit(row.index, row.bounds, theme, x, y)
+    }
+    return kovaui::DocumentPosition{ block: row.index, offset: offset }
+}
+
+fn (a: mut App)->pointer_view(ev: kovaui::Event, theme: kovaui::Theme) bool {
+    if ev.kind == kovaui::EVENT_POINTER_CANCEL && a.drag_doc {
+        a.drag_doc = false
+        return true
+    }
+    let down: bool = (
+        ev.kind == kovaui::EVENT_POINTER_DOWN && ev.value == 1 && a.view_area.contains(ev.x, ev.y)
+    )
+    let click: bool = ev.kind == kovaui::EVENT_CLICK && a.view_area.contains(ev.x, ev.y)
+    let move: bool = (
+        a.drag_doc
+        && (
+            ev.kind == kovaui::EVENT_POINTER_MOVE
+            || ev.kind == kovaui::EVENT_CLICK
+            || ev.kind == kovaui::EVENT_POINTER_UP
+        )
+    )
+    if !down && !click && !move {
+        return false
+    }
+    if a.editor.has_composition() {
+        kovaui::ime_focus(false)
+        a.editor->cancel_composition()
+    }
+    let hit: ?kovaui::DocumentPosition = a.hit_view(ev.x, ev.y, theme)
+    if hit == null {
+        if ev.kind == kovaui::EVENT_CLICK || ev.kind == kovaui::EVENT_POINTER_UP {
+            a.drag_doc = false
+        }
+        return true
+    }
+    var anchor: kovaui::DocumentPosition = hit
+    if move {
+        anchor = a.drag_anchor
+    } else if (ev.mods & kovaui::MOD_SHIFT) != 0 {
+        anchor = a.selection().anchor
+    }
+    if a->project(anchor, hit) {
+        a.doc_focus = true
+        a.view_follow = false
+        a.drag_anchor = anchor
+    }
+    if down {
+        a.drag_doc = true
+    } else if ev.kind == kovaui::EVENT_CLICK || ev.kind == kovaui::EVENT_POINTER_UP {
+        a.drag_doc = false
+    }
+    return true
 }

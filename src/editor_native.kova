@@ -458,3 +458,281 @@ pub fn read_document_clipboard() ?String {
     }
     return clean_text(text, true)
 }
+
+pub struct SegmentMetrics {
+    pub extent: f32,
+    pub caret_y: f32,
+    pub caret_height: f32,
+}
+
+struct SegmentDisplay {
+    text: String,
+    styles: String,
+    left: usize,
+    right: usize,
+    caret: usize,
+}
+
+fn (e: TextEdit).segment_display() SegmentDisplay {
+    var display = SegmentDisplay{
+        text: e.text.clone(),
+        styles: e.styles.clone(),
+        left: e.selection_start(),
+        right: e.selection_end(),
+        caret: e.cursor,
+    }
+    if e.preedit.len() > 0 {
+        display.text = ""
+        display.text->append(e.text[..<display.left])
+        display.text->append(e.preedit)
+        display.text->append(e.text[display.right..])
+        if e.rich {
+            display.styles = ""
+            display.styles->append(e.styles[..<display.left])
+            display.styles->append(repeat_style(e.preedit.len(), e.typing_style))
+            display.styles->append(e.styles[display.right..])
+            display.styles = normalized_styles(display.text, display.styles)
+        }
+        display.right = display.left + e.preedit.len()
+        display.caret = display.right
+    }
+    return display
+}
+
+#c(thread_bound)
+fn segment_metrics(
+    text: String,
+    styles: String,
+    caret: usize,
+    width: f32,
+    theme: Theme,
+) SegmentMetrics {
+    let inner: f32 = width - 2 * theme.padding
+    if inner <= 0 {
+        return SegmentMetrics{
+            extent: 2 * theme.padding + theme.text_size * 1.4,
+            caret_y: theme.padding,
+            caret_height: theme.text_size * 1.4,
+        }
+    }
+    let m: c::KuiEditMetrics = c::kui_edit_metrics_styled(
+        text.bytes(),
+        text.len(),
+        styles.bytes(),
+        styles.len(),
+        caret,
+        theme.text_size,
+        inner,
+    )
+    var height: f32 = m.content_height
+    if height < 1 {
+        height = theme.text_size * 1.4
+    }
+    var caret_height: f32 = m.height
+    if caret_height < 1 {
+        caret_height = theme.text_size * 1.4
+    }
+    return SegmentMetrics{
+        extent: height + theme.padding * 2,
+        caret_y: m.y + theme.padding,
+        caret_height: caret_height,
+    }
+}
+
+pub fn (e: TextEdit).segment_metrics(width: f32, theme: Theme) SegmentMetrics {
+    let display: SegmentDisplay = e.segment_display()
+    return segment_metrics(display.text, display.styles, display.caret, width, theme)
+}
+
+pub fn (d: RichDocument).segment_height(index: usize, width: f32, theme: Theme) f32 {
+    if index >= d.blocks.len() {
+        return 0
+    }
+    let b: DocumentBlock = d.blocks[index]
+    return segment_metrics(b.text, b.styles, b.text.len(), width, theme).extent
+}
+
+#c(thread_bound)
+fn draw_segment_text(
+    text: String,
+    styles: String,
+    left: usize,
+    right: usize,
+    caret: usize,
+    bounds: Rect,
+    viewport: Rect,
+    theme: Theme,
+    focused: bool,
+) {
+    let inner: Rect = bounds.inset(theme.padding)
+    let visible: Rect = inner.intersection(viewport)
+    if visible.w <= 0 || visible.h <= 0 || visible.w < inner.w - 0.01 {
+        return
+    }
+    var f: i32 = 0
+    if focused {
+        f = 1
+        let m: c::KuiEditMetrics = c::kui_edit_metrics_styled(
+            text.bytes(),
+            text.len(),
+            styles.bytes(),
+            styles.len(),
+            caret,
+            theme.text_size,
+            inner.w,
+        )
+        if visible.contains(inner.x + m.x, inner.y + m.y) {
+            c::kui_ime_position(inner.x + m.x, inner.y + m.y, m.height)
+        }
+    }
+    c::kui_edit_render_styled(
+        text.bytes(),
+        text.len(),
+        styles.bytes(),
+        styles.len(),
+        left,
+        right,
+        caret,
+        visible.x,
+        visible.y,
+        visible.w,
+        visible.h,
+        0,
+        visible.y - inner.y,
+        theme.text_size,
+        inner.w,
+        theme.text,
+        theme.control,
+        theme.accent,
+        f,
+    )
+}
+
+pub fn (e: TextEdit).draw_segment(bounds: Rect, viewport: Rect, theme: Theme, focused: bool) {
+    let display: SegmentDisplay = e.segment_display()
+    draw_segment_text(
+        display.text,
+        display.styles,
+        display.left,
+        display.right,
+        display.caret,
+        bounds,
+        viewport,
+        theme,
+        focused,
+    )
+}
+
+pub fn (d: RichDocument).draw_segment(
+    index: usize,
+    sel: DocumentSelection,
+    bounds: Rect,
+    viewport: Rect,
+    theme: Theme,
+) {
+    if index >= d.blocks.len() {
+        return
+    }
+    let b: DocumentBlock = d.blocks[index]
+    let start: DocumentPosition = sel.start()
+    let end: DocumentPosition = sel.end()
+    var left: usize = 0
+    var right: usize = 0
+    if index >= start.block && index <= end.block {
+        right = b.text.len()
+        if index == start.block {
+            left = start.offset
+        }
+        if index == end.block {
+            right = end.offset
+        }
+    }
+    draw_segment_text(b.text, b.styles, left, right, 0, bounds, viewport, theme, false)
+}
+
+#c(thread_bound)
+fn segment_hit(text: String, styles: String, bounds: Rect, theme: Theme, x: f32, y: f32) usize {
+    let inner: Rect = bounds.inset(theme.padding)
+    if inner.w <= 0 {
+        return 0
+    }
+    let at: usize = c::kui_edit_hit_styled(
+        text.bytes(),
+        text.len(),
+        styles.bytes(),
+        styles.len(),
+        theme.text_size,
+        inner.w,
+        x - inner.x,
+        y - inner.y,
+    )
+    return floor_boundary(text, at)
+}
+
+pub fn (e: TextEdit).segment_hit(bounds: Rect, theme: Theme, x: f32, y: f32) usize {
+    return segment_hit(e.text, e.styles, bounds, theme, x, y)
+}
+
+pub fn (d: RichDocument).segment_hit(
+    index: usize,
+    bounds: Rect,
+    theme: Theme,
+    x: f32,
+    y: f32,
+) usize {
+    if index >= d.blocks.len() {
+        return 0
+    }
+    let b: DocumentBlock = d.blocks[index]
+    return segment_hit(b.text, b.styles, bounds, theme, x, y)
+}
+
+pub struct SegmentAction {
+    pub kind: i32,
+    pub offset: f32,
+}
+
+// Native actions are still revision and exact-text checked. The viewport, not TextEdit's private
+// scroll, owns ScrollIntoView.
+#c(thread_bound)
+pub fn (e: mut TextEdit)->segment_automation(
+    id: u32,
+    input: Event,
+    bounds: Rect,
+    viewport: Rect,
+    theme: Theme,
+) SegmentAction {
+    let none = SegmentAction{ kind: 0, offset: 0 }
+    if (
+        input.kind != EVENT_ACCESS_TEXT
+        || input.value != i32(id)
+        || e.has_composition()
+        || e.dragging()
+    ) {
+        return none
+    }
+    let action: c::KuiTextAction = c::kui_access_take(input.mods, id, e.text.bytes(), e.text.len())
+    let left: usize = usize(action.left)
+    let right: usize = usize(action.right)
+    if left > right || right > e.text.len() {
+        return none
+    }
+    if action.kind == 1 {
+        e->set_caret(left, false)
+        e->set_caret(right, true)
+        return SegmentAction{ kind: 1, offset: 0 }
+    }
+    if action.kind != 2 && action.kind != 3 {
+        return none
+    }
+    var at: usize = left
+    if action.kind == 3 && right > left {
+        at = previous_boundary(e.text, right)
+    }
+    let m: SegmentMetrics = segment_metrics(e.text, e.styles, at, bounds.w, theme)
+    var offset: f32 = m.caret_y - theme.padding
+    if action.kind == 3 {
+        offset = m.caret_y + m.caret_height + theme.padding - viewport.h
+    }
+    return SegmentAction{ kind: action.kind, offset: nonneg(offset) }
+}

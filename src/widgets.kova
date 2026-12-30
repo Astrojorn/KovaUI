@@ -523,3 +523,45 @@ fn (w: Widget).paint(t: Theme, focus: bool) {
         ).label(w.text, t.text_size, fg, true)
     }
 }
+
+// Vertical clipping only: the viewport slice has the same wrapping width as the full rendered inner
+// segment. No offscreen text geometry is published.
+pub fn (ui: mut Ui)->field_document_slice(
+    id: u32,
+    bounds: Rect,
+    viewport: Rect,
+    name: own String,
+    editor: TextEdit,
+    theme: Theme,
+    enabled: bool,
+) bool {
+    let inner: Rect = bounds.inset(theme.padding)
+    let visible: Rect = inner.intersection(viewport)
+    if id == 0 || ui.has_id(id) || visible.w <= 0 || visible.h <= 0 || visible.w < inner.w - 0.01 {
+        return false
+    }
+    ui.items->push(
+        Widget{
+            kind: KIND_FIELD,
+            id: id,
+            bounds: visible,
+            text: own name,
+            enabled: enabled,
+            checked: false,
+            fraction: 0,
+            value: editor.value(),
+            expose_value: true,
+            styles: editor.styles.clone(),
+            document: true,
+            selection_left: editor.selection_start(),
+            selection_right: editor.selection_end(),
+            view: !editor.has_composition(),
+            view_padding: 0,
+            view_size: theme.text_size,
+            view_scroll: 0,
+            view_scroll_y: visible.y - inner.y,
+            view_wrap: true,
+        },
+    )
+    return true
+}

@@ -1,0 +1,18 @@
+{
+    "launchWindowMs":  253,
+    "documentBytes":  1048576,
+    "blocks":  256,
+    "firstVisible":  7,
+    "lastVisible":  7,
+    "uiaDescendants":  24,
+    "idleSeconds":  5.001,
+    "cpuTotalPercent":  0,
+    "workingSetMiB":  50.355,
+    "privateCommitMiB":  41.086,
+    "virtualScroll":  "pass",
+    "searchWrap":  "pass",
+    "localEdit":  "pass",
+    "docUndoRedo":  "pass",
+    "streamSaveRestart":  "pass",
+    "close":  "pass"
+}

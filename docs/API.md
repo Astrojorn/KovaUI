@@ -78,3 +78,7 @@ RichDocument exposes block-size/query methods, bounded document-level undo/redo 
 ## Version 0.16.0
 
 `DocumentPosition { block, offset }`, `DocumentSelection { anchor, caret }`, `before(other)`, `start()`, `end()`. RichDocument: `valid_position(p)`, `step(p,right)`, `selected_text(sel)`, `replace_range(sel,text,flags)`, `split_range(sel)`; ranges are grapheme-aligned and structural transactions are atomically reversible within existing document/history bounds. Native `copy_range(sel)`, `read_document_clipboard()` explicitly use the existing bounded plain-text codec. See [DOCUMENT.md](DOCUMENT.md).
+
+## Version 0.17.0
+
+`DocumentViewport` is a block-relative virtual geometry cache with `configure`, `height`, `remember`, `forget`, `jump`, `advance`, `visible`, `cached_count`, `first_block`, `offset`; `DocumentSegment`, `MAX_VIEWPORT_SEGMENTS` (80), `Rect.intersection`. On Windows, `TextEdit.segment_metrics/draw_segment/segment_hit/segment_automation`, `RichDocument.segment_height/draw_segment/segment_hit`, and `Ui.field_document_slice` provide exact wrapped geometry, clipped drawing and active viewport UIA. See [DOCUMENT.md](DOCUMENT.md).

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.17.0 - Continuous virtual rich document
+
+- Continuous native text surface with lazy variable-height segment geometry, a block-relative scroll anchor, and a bounded visible pass.
+- Captured pointer selection across visible blocks, exact native hit tests, keyboard caret reveal and scroll independent of caret.
+- Vertically clipped active-block UIA geometry and viewport ScrollIntoView; no document-wide UIA provider.
+- Width/structural invalidation and 1000-block interaction evidence; preserves KUIDOC1 and prior APIs.
+
 ## 0.16.0 - Global segmented editing
 
 - Grapheme-safe document positions and forward/reverse selection with logical block boundaries.
