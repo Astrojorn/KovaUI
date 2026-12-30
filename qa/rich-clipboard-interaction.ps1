@@ -104,10 +104,16 @@ try{
  $largeLaunch=Launch $large
  Button 20;State 'block 256/256,.*total 1048576,.*select 1:0-256:4096,'
  $sw.Restart();Button 21;State 'history 0/0,.*copied-fragment$';$fullCopyMs=$sw.ElapsedMilliseconds
- Button 22;State 'total 1048576,.*history 0/0,.*select 1:0-256:4096,.*cut-limit$'
- Button 23;State 'total 1048576,.*history 0/0,.*select 1:0-256:4096,.*paste-limit$'
- if((Get-FileHash -LiteralPath $large).Hash -ne $largeHash){throw 'Refused over-budget activity changed file'}
+ $sw.Restart();Button 22;State 'block 1/1,.*total 0,.*history 1/[0-9]+,.*cut-fragment$';$fullCutMs=$sw.ElapsedMilliseconds
+ $sw.Restart();Button 23;State 'block 256/256,.*total 1048576,.*history 2/[0-9]+,.*pasted-fragment$';$fullPasteMs=$sw.ElapsedMilliseconds
+ $p.Refresh();if($p.MainWindowTitle -notmatch 'history 2/([0-9]+),'){throw 'Missing history payload'};$fullHistory=[int]$Matches[1];if($fullHistory -gt 131072){throw 'Packed history too large'}
+ Button 11;State 'block 1/1,.*total 0,.*undo-block$'
+ Button 11;State 'block 1/256,.*total 1048576,.*undo-block$'
+ Button 12;State 'block 1/1,.*total 0,.*redo-block$'
+ Button 12;State 'block 1/256,.*total 1048576,.*redo-block$'
+ Button 5;State 'saved$'
+ if((Get-FileHash -LiteralPath $large).Hash -ne $largeHash){throw 'Packed history changed exact file'}
  $p.Refresh();$cpu=$p.TotalProcessorTime.TotalSeconds;$clock=[Diagnostics.Stopwatch]::StartNew();Start-Sleep -Seconds $IdleSeconds;$p.Refresh()
- $result=[ordered]@{transport='process-local (no system clipboard)';smallLaunchMs=$smallLaunch;midLaunchMs=$midLaunch;largeLaunchMs=$largeLaunch;roundtripBytes=65536;copyGuiMs=$copyMs;cutGuiMs=$cutMs;pasteGuiMs=$pasteMs;structuralHistoryPayloadBytes=262144;fullCopyBytes=1048576;fullCopyGuiMs=$fullCopyMs;idleSeconds=[math]::Round($clock.Elapsed.TotalSeconds,3);cpuTotalPercent=[math]::Round(($p.TotalProcessorTime.TotalSeconds-$cpu)/$clock.Elapsed.TotalSeconds/[Environment]::ProcessorCount*100,5);workingSetMiB=[math]::Round($p.WorkingSet64/1MB,3);privateCommitMiB=[math]::Round($p.PrivateMemorySize64/1MB,3);reverseCopy='pass';cutPaste='pass';oldRangeRevoked='pass';preservedStyles='pass';exactPersistence='pass';separatorOnly='pass';undoRedo='pass';largeCopy='pass';overBudgetRejected='pass'}
+ $result=[ordered]@{transport='process-local (no system clipboard)';smallLaunchMs=$smallLaunch;midLaunchMs=$midLaunch;largeLaunchMs=$largeLaunch;roundtripBytes=65536;copyGuiMs=$copyMs;cutGuiMs=$cutMs;pasteGuiMs=$pasteMs;structuralHistoryPayloadBytes=262144;fullCopyBytes=1048576;fullCopyGuiMs=$fullCopyMs;idleSeconds=[math]::Round($clock.Elapsed.TotalSeconds,3);cpuTotalPercent=[math]::Round(($p.TotalProcessorTime.TotalSeconds-$cpu)/$clock.Elapsed.TotalSeconds/[Environment]::ProcessorCount*100,5);workingSetMiB=[math]::Round($p.WorkingSet64/1MB,3);privateCommitMiB=[math]::Round($p.PrivateMemorySize64/1MB,3);reverseCopy='pass';cutPaste='pass';oldRangeRevoked='pass';preservedStyles='pass';exactPersistence='pass';separatorOnly='pass';undoRedo='pass';largeCopy='pass';fullCutGuiMs=$fullCutMs;fullPasteGuiMs=$fullPasteMs;fullHistoryPayloadBytes=$fullHistory;fullRoundtrip='pass'}
  Close-App;[pscustomobject]$result|ConvertTo-Json
 }finally{if($p -and !$p.HasExited){$p.CloseMainWindow()|Out-Null;if(!$p.WaitForExit(2000)){$p.Kill()}}}

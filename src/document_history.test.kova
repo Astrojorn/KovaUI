@@ -1,0 +1,59 @@
+import std::testing
+
+test "over-budget packet history rejects large literal data before clipboard mutation" {
+    var d = RichDocument.new()
+    var text = ""
+    for _ in 0..<2048 {
+        text->append("ab")
+    }
+    for _ in 0..<256 {
+        d->append_text(text)
+    }
+    d->clear_history()
+    var cb = DocumentClipboard.new(true)
+    let keep: ?DocumentFragment = DocumentFragment.from_plain("keep", 0)
+    if keep != null {
+        cb->write(keep)
+    }
+    let original: String = d.encode()
+    let sel = DocumentSelection{
+        anchor: DocumentPosition{ block: 0, offset: 0 },
+        caret: DocumentPosition{ block: 255, offset: 4096 },
+    }
+    testing::expect(cb->cut(mut d, sel) == null && d.encode() == original && !d.can_undo())
+    let f: ?DocumentFragment = cb.read(0)
+    testing::expect(f != null)
+    if f != null {
+        testing::expect(f.plain_text() == "keep")
+    }
+}
+
+test "packet encoding exact literals runs Unicode and empty blocks" {
+    var blocks = List<DocumentBlock>.new()
+    var text = ""
+    for _ in 0..<129 {
+        text->append("a")
+    }
+    text->append("bcé😀")
+    blocks->push(DocumentBlock.make(text.clone(), repeat_style(text.len(), 7)))
+    blocks->push(DocumentBlock.empty())
+    let p: ?PackedBlocks = pack_blocks(blocks, 1024)
+    testing::expect(p != null)
+    if p != null {
+        let b: ?List<DocumentBlock> = p.unpack()
+        testing::expect(b != null)
+        if b != null {
+            testing::expect(
+                b.len() == 2
+                && b[0].text == text
+                && b[0].styles == blocks[0].styles
+                && b[1].text == "",
+            )
+        }
+    }
+    testing::expect(pack_blocks(blocks, 1) == null)
+    var broken = PackedBlocks.empty()
+    broken.count = 1
+    broken.data->push(1)
+    testing::expect(broken.unpack() == null)
+}

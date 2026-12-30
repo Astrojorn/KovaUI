@@ -25,6 +25,8 @@ struct DocChange {
     old_blocks: List<DocumentBlock>,
     new_blocks: List<DocumentBlock>,
     format: StyleChange,
+    packed_old: PackedBlocks,
+    packed_new: PackedBlocks,
 }
 
 pub struct RichDocument {
@@ -105,7 +107,7 @@ fn (c: DocChange).cost() usize {
     for b in c.new_blocks {
         cost += b.text.len() + b.styles.len()
     }
-    return cost + c.format.bit_map.len()
+    return cost + c.format.bit_map.len() + c.packed_old.data.len() + c.packed_new.data.len()
 }
 
 fn (d: mut RichDocument)->record(change: own DocChange) {
@@ -146,6 +148,8 @@ fn (d: mut RichDocument)->remember_append(block: own DocumentBlock) bool {
             old_blocks: List<DocumentBlock>.new(),
             new_blocks: List<DocumentBlock>.new(),
             format: StyleChange.empty(),
+            packed_old: PackedBlocks.empty(),
+            packed_new: PackedBlocks.empty(),
         },
     )
     return true
@@ -221,6 +225,8 @@ pub fn (d: mut RichDocument)->replace_editor(index: usize, editor: TextEdit) boo
             old_blocks: List<DocumentBlock>.new(),
             new_blocks: List<DocumentBlock>.new(),
             format: StyleChange.empty(),
+            packed_old: PackedBlocks.empty(),
+            packed_new: PackedBlocks.empty(),
         },
     )
     return true
@@ -241,6 +247,8 @@ pub fn (d: mut RichDocument)->remove_last() bool {
             old_blocks: List<DocumentBlock>.new(),
             new_blocks: List<DocumentBlock>.new(),
             format: StyleChange.empty(),
+            packed_old: PackedBlocks.empty(),
+            packed_new: PackedBlocks.empty(),
         },
     )
     return true
@@ -249,6 +257,20 @@ pub fn (d: mut RichDocument)->remove_last() bool {
 fn (d: mut RichDocument)->apply(change: DocChange, forward: bool) bool {
     if change.kind == 5 {
         return d->apply_format(change.format, forward)
+    }
+    if change.kind == 6 {
+        if forward {
+            let target: ?List<DocumentBlock> = change.packed_new.unpack()
+            if target == null {
+                return false
+            }
+            return d->splice(change.index, change.packed_old.count, target)
+        }
+        let target: ?List<DocumentBlock> = change.packed_old.unpack()
+        if target == null {
+            return false
+        }
+        return d->splice(change.index, change.packed_new.count, target)
     }
     if change.kind == 4 {
         if forward {
@@ -746,6 +768,8 @@ fn (d: mut RichDocument)->edit_range(
             old_blocks: own before,
             new_blocks: own after,
             format: StyleChange.empty(),
+            packed_old: PackedBlocks.empty(),
+            packed_new: PackedBlocks.empty(),
         },
     )
     return result
@@ -1030,6 +1054,8 @@ pub fn (d: mut RichDocument)->format_range(
             old_blocks: List<DocumentBlock>.new(),
             new_blocks: List<DocumentBlock>.new(),
             format: own change,
+            packed_old: PackedBlocks.empty(),
+            packed_new: PackedBlocks.empty(),
         },
     )
     return true

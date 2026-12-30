@@ -154,10 +154,7 @@ pub fn DocumentFragment.from_plain(input: String, flags: u8) ?DocumentFragment {
 
 // Nonallocating validation of document/block/history limits. No implicit block break is introduced
 // when merging fragment edges would overflow.
-pub fn (d: RichDocument).can_replace_fragment(
-    sel: DocumentSelection,
-    fragment: DocumentFragment,
-) bool {
+fn (d: RichDocument).fragment_dimensions(sel: DocumentSelection, fragment: DocumentFragment) bool {
     let a: DocumentPosition = sel.start()
     let b: DocumentPosition = sel.end()
     let n: usize = fragment.block_count()
@@ -185,20 +182,26 @@ pub fn (d: RichDocument).can_replace_fragment(
         removed += d.blocks[i].text.len()
     }
     let added: usize = prefix + fragment.byte_count() + suffix
-    return (
-        added <= MAX_DOCUMENT_BYTES - (d.bytes - removed)
-        && 2 * (removed + added) <= MAX_DOCUMENT_HISTORY_BYTES
-    )
+    return added <= MAX_DOCUMENT_BYTES - (d.bytes - removed)
 }
 
 // Replace with an arbitrary number of canonical rich pieces in one undo transaction. First/last
 // merge with the unselected target prefix/suffix; original interior structural separators and
 // styles are preserved.
-pub fn (d: mut RichDocument)->replace_fragment(
+struct FragmentPlan {
+    result: DocumentPosition,
+    after: List<DocumentBlock>,
+    before: List<DocumentBlock>,
+    packed_old: PackedBlocks,
+    packed_new: PackedBlocks,
+    same: bool,
+}
+
+fn (d: RichDocument).plan_fragment(
     sel: DocumentSelection,
     fragment: DocumentFragment,
-) ?DocumentPosition {
-    if !d.can_replace_fragment(sel, fragment) {
+) ?FragmentPlan {
+    if !d.fragment_dimensions(sel, fragment) {
         return null
     }
     let a: DocumentPosition = sel.start()
@@ -239,27 +242,88 @@ pub fn (d: mut RichDocument)->replace_fragment(
             }
         }
     }
-    if same {
-        return result
-    }
     var before = List<DocumentBlock>.new()
     before->reserve(removed)
     for i in a.block..<(b.block + 1) {
         before->push(d.blocks[i].copy_block())
     }
-    if !d->splice(a.block, removed, after) {
+    var cost: usize = 0
+    for block in before {
+        cost += block.text.len() * 2
+    }
+    for block in after {
+        cost += block.text.len() * 2
+    }
+    if !same && cost > MAX_DOCUMENT_HISTORY_BYTES {
+        let old: ?PackedBlocks = pack_blocks(before, MAX_DOCUMENT_HISTORY_BYTES)
+        if old == null {
+            return null
+        }
+        let fresh: ?PackedBlocks = pack_blocks(after, MAX_DOCUMENT_HISTORY_BYTES - old.data.len())
+        if fresh == null {
+            return null
+        }
+        return FragmentPlan{
+            result: result,
+            after: own after,
+            before: List<DocumentBlock>.new(),
+            packed_old: own old,
+            packed_new: own fresh,
+            same: false,
+        }
+    }
+    return FragmentPlan{
+        result: result,
+        after: own after,
+        before: own before,
+        packed_old: PackedBlocks.empty(),
+        packed_new: PackedBlocks.empty(),
+        same: same,
+    }
+}
+
+pub fn (d: RichDocument).can_replace_fragment(
+    sel: DocumentSelection,
+    fragment: DocumentFragment,
+) bool {
+    return d.plan_fragment(sel, fragment) != null
+}
+
+pub fn (d: mut RichDocument)->replace_fragment(
+    sel: DocumentSelection,
+    fragment: DocumentFragment,
+) ?DocumentPosition {
+    let plan: ?FragmentPlan = d.plan_fragment(sel, fragment)
+    if plan == null {
         return null
+    }
+    if plan.same {
+        return plan.result
+    }
+    let a: DocumentPosition = sel.start()
+    let removed: usize = sel.end().block - a.block + 1
+    if !d->splice(a.block, removed, plan.after) {
+        return null
+    }
+    var kind: i32 = 4
+    var after = List<DocumentBlock>.new()
+    if plan.packed_old.count > 0 {
+        kind = 6
+    } else {
+        after = plan.after.clone()
     }
     d->record(
         DocChange{
-            kind: 4,
+            kind: kind,
             index: a.block,
             before: DocumentBlock.empty(),
             after: DocumentBlock.empty(),
-            old_blocks: own before,
+            old_blocks: plan.before.clone(),
             new_blocks: own after,
             format: StyleChange.empty(),
+            packed_old: plan.packed_old.clone(),
+            packed_new: plan.packed_new.clone(),
         },
     )
-    return result
+    return plan.result
 }

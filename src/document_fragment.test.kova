@@ -196,7 +196,7 @@ test "cut preflight rejects an overflowing merge before overwriting clipboard" {
     )
 }
 
-test "fragment full-document copy allowed but undo-over-budget paste cut refused" {
+test "fragment full-document compressed cut paste and exact history" {
     var d = RichDocument.new()
     let text: String = repeat_style(4096, 0)
     for _ in 0..<256 {
@@ -221,13 +221,26 @@ test "fragment full-document copy allowed but undo-over-budget paste cut refused
         dst->append_text("")
         dst->clear_history()
         let p = DocumentPosition{ block: 0, offset: 0 }
-        testing::expect(!dst.can_replace_fragment(DocumentSelection{ anchor: p, caret: p }, f))
+        testing::expect(dst.can_replace_fragment(DocumentSelection{ anchor: p, caret: p }, f))
         testing::expect(
-            dst->replace_fragment(DocumentSelection{ anchor: p, caret: p }, f) == null
-            && dst.block_text(0) == "",
+            dst->replace_fragment(DocumentSelection{ anchor: p, caret: p }, f) != null
+            && dst.encode() == original
+            && dst.history_bytes() < 65536,
         )
     }
-    testing::expect(cb->cut(mut d, sel) == null && d.encode() == original && d.history_count() == 0)
+    let p: ?DocumentPosition = cb->cut(mut d, sel)
+    testing::expect(p != null && d.byte_count() == 0 && d.history_bytes() < 65536)
+    if p != null {
+        testing::expect(
+            cb.paste(mut d, DocumentSelection{ anchor: p, caret: p }, 0) != null
+            && d.encode() == original
+            && d.history_count() == 2,
+        )
+        testing::expect(d->undo_block() == 0 && d.byte_count() == 0)
+        testing::expect(d->undo_block() == 0 && d.encode() == original)
+        testing::expect(d->redo_block() == 0 && d.byte_count() == 0)
+        testing::expect(d->redo_block() == 0 && d.encode() == original)
+    }
 }
 
 test "fragment codec rejects malformed input and preserves separator-only logical selection" {

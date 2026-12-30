@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.0 - Bounded compressed structural history
+
+- Large rich fragment transactions fall back to lossless byte packets within the existing 512 KiB payload limit.
+- Full 1 MiB repetitive document cut/paste and exact undo/redo; incompressible history rejected before clipboard mutation.
+- 84 unit tests plus actual local-clipboard GUI and native regression evidence.
+
 ## 0.20.0 - Structured rich document clipboard
 
 - Grapheme-safe fragments preserve styled text, empty pieces, structural separators and internal line breaks.
