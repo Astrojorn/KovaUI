@@ -1,7 +1,7 @@
 name = "kovaui"
-version = "0.3.0"
+version = "0.4.0"
 targets = ["windows-x86_64"]
 
 [c]
 sources = ["native/win32.c"]
-libs = ["d2d1", "dwrite", "dxguid", "ole32", "user32", "gdi32", "imm32"]
+libs = ["d2d1", "dwrite", "dxguid", "ole32", "user32", "gdi32", "imm32", "windowscodecs"]

@@ -23,4 +23,11 @@ int32_t kui_clipboard_read(uint8_t *out,size_t cap);
 float kui_edit_caret(const uint8_t *text,size_t len,size_t pos,float size);
 size_t kui_edit_hit(const uint8_t *text,size_t len,float size,float x);
 void kui_edit_render(const uint8_t *text,size_t len,size_t left,size_t right,size_t caret,float x,float y,float w,float h,float scroll,float size,uint32_t fg,uint32_t sel,uint32_t cursor,int32_t focused);
+uint32_t kui_image_rgba(uint32_t w,uint32_t h,const uint8_t *src,size_t len);
+uint32_t kui_image_decode(const uint8_t *src,size_t len);
+void kui_image_release(uint32_t id);
+uint32_t kui_image_width(uint32_t id);
+uint32_t kui_image_height(uint32_t id);
+size_t kui_image_bytes(void);
+int32_t kui_image_draw(uint32_t id,float x,float y,float w,float h);
 #endif

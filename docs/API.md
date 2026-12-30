@@ -30,3 +30,7 @@ The drawing API remains available. Event now has a defaulted mods field (Shift b
 ## Version 0.3.0
 
 EVENT_TEXT, EVENT_IME_UPDATE and EVENT_IME_COMMIT supplement the previous event types. Event.mods carries MOD_SHIFT and MOD_CTRL. New editor model, field registration and platform text APIs: see [native text editing](EDITOR.md).
+
+## Version 0.4.0
+
+EVENT_POINTER_DOWN, EVENT_POINTER_MOVE, EVENT_POINTER_UP and EVENT_POINTER_CANCEL add native pointer capture; EVENT_CLICK remains left release for existing clients. See [canvas and images](CANVAS.md) for the new high-level API and bitmap resource contract.

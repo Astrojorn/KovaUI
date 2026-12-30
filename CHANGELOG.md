@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0 — Native canvas and images
+
+- Kova-owned camera, cursor-anchored zoom, pan, selection, card drag/resize with captured pointer, active-card hit priority.
+- World-space viewport culling and a 10,000-card gallery using a shared texture.
+- Explicit native RGBA/WIC image handles, bounded CPU backing cache and cached Direct2D bitmaps.
+- 29 unit tests, image and GPU smoke, external consumer and four native GUI interaction tests.
+- Prior version binaries preserved; live device-loss, broader image formats and v0.3 IME/clipboard still need additional testing.
+
 ## 0.3.0 — Native text editing
 
 - Single-line grapheme-aware TextEdit model, selection, caret, bounded undo/redo.

@@ -13,9 +13,10 @@
 #include <math.h>
 #include <string.h>
 #include <imm.h>
+#include <wincodec.h>
 #include "../c.h"
 
-enum { DRAW=1, CLICK=2, KEY=3, SCROLL=4, RESIZE=5, TEXT_INPUT=6, IME_UPDATE=7, IME_COMMIT=8 };
+enum { DRAW=1, CLICK=2, KEY=3, SCROLL=4, RESIZE=5, TEXT_INPUT=6, IME_UPDATE=7, IME_COMMIT=8, POINTER_DOWN=9, POINTER_MOVE=10, POINTER_UP=11, POINTER_CANCEL=12 };
 static HWND win;
 static DWORD owner;
 static ID2D1Factory *factory;
@@ -35,12 +36,41 @@ static size_t ime_len;
 static void ime_read(HWND h,DWORD flag,int event);
 
 static int valid(void){return win && owner==GetCurrentThreadId();}
+#define IMAGE_SLOTS 16
+#define IMAGE_BUDGET (64u*1024u*1024u)
+typedef struct ImageSlot {uint32_t id,width,height;size_t bytes;uint8_t *pixels;ID2D1Bitmap *bitmap;} ImageSlot;
+static ImageSlot images[IMAGE_SLOTS];
+static size_t image_bytes;
+static uint32_t next_image_id;
+static int pointer_button;
+static ImageSlot *image_find(uint32_t id){if(!id)return NULL;for(int i=0;i<IMAGE_SLOTS;i++)if(images[i].id==id)return &images[i];return NULL;}
+static int image_slot(uint32_t w,uint32_t h,size_t *bytes){
+    if(!valid()||!w||!h||w>4096||h>4096)return -1;
+    size_t n=(size_t)w*h*4;
+    if(n>IMAGE_BUDGET-image_bytes)return -1;
+    for(int i=0;i<IMAGE_SLOTS;i++)if(!images[i].id){*bytes=n;return i;}
+    return -1;
+}
+static uint32_t image_install(int i,uint32_t w,uint32_t h,uint8_t*p,size_t n){
+    if(i<0||i>=IMAGE_SLOTS||next_image_id==UINT32_MAX)return 0;
+    images[i]=(ImageSlot){++next_image_id,w,h,n,p,NULL};image_bytes+=n;return images[i].id;
+}
+static void release_image(ImageSlot *s){
+    if(s->bitmap)ID2D1Bitmap_Release(s->bitmap);
+    if(s->pixels)HeapFree(GetProcessHeap(),0,s->pixels);
+    image_bytes-=s->bytes;*s=(ImageSlot){0};
+}
+static void release_image_bitmaps(void){for(int i=0;i<IMAGE_SLOTS;i++)if(images[i].bitmap){ID2D1Bitmap_Release(images[i].bitmap);images[i].bitmap=NULL;}}
+static void release_images(void){for(int i=0;i<IMAGE_SLOTS;i++)if(images[i].id)release_image(&images[i]);}
+
 static void release_target(void){
+    release_image_bitmaps();
     if(brush){ID2D1SolidColorBrush_Release(brush);brush=NULL;}
     if(target){ID2D1HwndRenderTarget_Release(target);target=NULL;}
 }
 static void release_all(void){
     release_target();
+    release_images();
     for(unsigned i=0;i<16;i++) if(fonts[i].format){IDWriteTextFormat_Release(fonts[i].format);fonts[i].format=NULL;}
     if(writer){IDWriteFactory_Release(writer);writer=NULL;}
     if(factory){ID2D1Factory_Release(factory);factory=NULL;}
@@ -66,7 +96,25 @@ static LRESULT CALLBACK winproc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         if(target) ID2D1HwndRenderTarget_SetDpi(target,dpi,dpi);
         {RECT *r=(RECT*)lp;SetWindowPos(h,NULL,r->left,r->top,r->right-r->left,r->bottom-r->top,SWP_NOZORDER|SWP_NOACTIVATE);}return 0;
     case WM_KILLFOCUS: high_surrogate=0;return DefWindowProcW(h,msg,wp,lp);
-    case WM_LBUTTONUP: signal_event(CLICK,GET_X_LPARAM(lp)*96.f/dpi,GET_Y_LPARAM(lp)*96.f/dpi,0);return 0;
+    case WM_LBUTTONDOWN: case WM_MBUTTONDOWN: case WM_RBUTTONDOWN: {
+        if(pointer_button)return 0;
+        pointer_button=msg==WM_LBUTTONDOWN?1:msg==WM_MBUTTONDOWN?2:3;
+        SetCapture(h);
+        signal_event(POINTER_DOWN,GET_X_LPARAM(lp)*96.f/dpi,GET_Y_LPARAM(lp)*96.f/dpi,pointer_button);
+        return 0;
+    }
+    case WM_MOUSEMOVE:
+        if(pointer_button){signal_event(POINTER_MOVE,GET_X_LPARAM(lp)*96.f/dpi,GET_Y_LPARAM(lp)*96.f/dpi,pointer_button);return 0;}
+        break;
+    case WM_LBUTTONUP: case WM_MBUTTONUP: case WM_RBUTTONUP: {
+        int button=msg==WM_LBUTTONUP?1:msg==WM_MBUTTONUP?2:3;
+        if(pointer_button&&button!=pointer_button)return 0;
+        pointer_button=0;if(GetCapture()==h)ReleaseCapture();
+        signal_event(button==1?CLICK:POINTER_UP,GET_X_LPARAM(lp)*96.f/dpi,GET_Y_LPARAM(lp)*96.f/dpi,button==1?0:button);return 0;
+    }
+    case WM_CAPTURECHANGED: case WM_CANCELMODE:
+        if(pointer_button){pointer_button=0;if(GetCapture()==h)ReleaseCapture();signal_event(POINTER_CANCEL,0,0,0);return 0;}
+        break;
     case WM_KEYDOWN: signal_event(KEY,0,0,(int)wp);return 0;
     case WM_CHAR: {
         uint32_t cp=(uint32_t)wp;
@@ -99,7 +147,7 @@ static LRESULT CALLBACK winproc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     case WM_MOUSEWHEEL: {POINT pt={GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};ScreenToClient(h,&pt);
         signal_event(SCROLL,pt.x*96.f/dpi,pt.y*96.f/dpi,GET_WHEEL_DELTA_WPARAM(wp));return 0;}
     case WM_CLOSE: DestroyWindow(h);return 0;
-    case WM_DESTROY: win=NULL;have_pending=0;PostQuitMessage(0);return 0;
+    case WM_DESTROY: pointer_button=0;win=NULL;have_pending=0;PostQuitMessage(0);return 0;
     default:break;
     }
     return DefWindowProcW(h,msg,wp,lp);
@@ -119,7 +167,7 @@ static int ensure_target(void){
 }
 int32_t kui_open(const char *title,int32_t w,int32_t h){
     if(win||owner||!title||w<160||h<120||w>8192||h>8192)return 0;
-    owner=GetCurrentThreadId();frames=clips=drawing=failed=have_pending=0;font_next=0;high_surrogate=0;ime_enabled=0;ime_len=0;
+    owner=GetCurrentThreadId();frames=clips=drawing=failed=have_pending=0;font_next=0;high_surrogate=0;ime_enabled=0;ime_len=0;pointer_button=0;
     MSG q; while(PeekMessageW(&q,NULL,WM_QUIT,WM_QUIT,PM_REMOVE)){}
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     WCHAR name[256];if(!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,title,-1,name,256))goto fail;
@@ -364,4 +412,78 @@ void kui_edit_render(const uint8_t *text,size_t len,size_t left,size_t right,siz
     }
     ID2D1HwndRenderTarget_PopAxisAlignedClip(target);
     IDWriteTextLayout_Release(ed.layout);
+}
+
+// Image resources are window-owner-thread confined. CPU pixels are retained so
+// Direct2D bitmaps can be rebuilt after a device/target loss.
+uint32_t kui_image_rgba(uint32_t w,uint32_t h,const uint8_t *src,size_t len){
+    size_t bytes=0;int slot=image_slot(w,h,&bytes);
+    if(slot<0||!src||len!=bytes||next_image_id==UINT32_MAX)return 0;
+    uint8_t *pixels=HeapAlloc(GetProcessHeap(),0,bytes);
+    if(!pixels)return 0;
+    for(size_t i=0;i<bytes;i+=4){
+        unsigned a=src[i+3];
+        pixels[i]=(uint8_t)(((unsigned)src[i+2]*a+127)/255);
+        pixels[i+1]=(uint8_t)(((unsigned)src[i+1]*a+127)/255);
+        pixels[i+2]=(uint8_t)(((unsigned)src[i]*a+127)/255);
+        pixels[i+3]=(uint8_t)a;
+    }
+    return image_install(slot,w,h,pixels,bytes);
+}
+uint32_t kui_image_decode(const uint8_t *src,size_t len){
+    if(!valid()||!src||len==0||len>16u*1024u*1024u||next_image_id==UINT32_MAX)return 0;
+    HRESULT co=CoInitializeEx(NULL,COINIT_APARTMENTTHREADED);
+    if(FAILED(co)&&co!=RPC_E_CHANGED_MODE)return 0;
+    IWICImagingFactory *wic=NULL;IWICStream *stream=NULL;IWICBitmapDecoder *dec=NULL;
+    IWICBitmapFrameDecode *frame=NULL;IWICFormatConverter *cv=NULL;
+    uint8_t *encoded=NULL,*pixels=NULL;
+    UINT w=0,h=0;size_t bytes=0;int slot=-1;uint32_t result=0;
+    encoded=HeapAlloc(GetProcessHeap(),0,len);
+    if(!encoded)goto done;
+    memcpy(encoded,src,len);
+    if(FAILED(CoCreateInstance(&CLSID_WICImagingFactory,NULL,CLSCTX_INPROC_SERVER,&IID_IWICImagingFactory,(void**)&wic)))goto done;
+    if(FAILED(IWICImagingFactory_CreateStream(wic,&stream)))goto done;
+    if(FAILED(IWICStream_InitializeFromMemory(stream,encoded,(DWORD)len)))goto done;
+    if(FAILED(IWICImagingFactory_CreateDecoderFromStream(wic,(IStream*)stream,NULL,WICDecodeMetadataCacheOnDemand,&dec)))goto done;
+    if(FAILED(IWICBitmapDecoder_GetFrame(dec,0,&frame)))goto done;
+    if(FAILED(IWICBitmapFrameDecode_GetSize(frame,&w,&h)))goto done;
+    slot=image_slot(w,h,&bytes);
+    if(slot<0)goto done;
+    if(FAILED(IWICImagingFactory_CreateFormatConverter(wic,&cv)))goto done;
+    if(FAILED(IWICFormatConverter_Initialize(cv,(IWICBitmapSource*)frame,&GUID_WICPixelFormat32bppPBGRA,WICBitmapDitherTypeNone,NULL,0,WICBitmapPaletteTypeCustom)))goto done;
+    pixels=HeapAlloc(GetProcessHeap(),0,bytes);
+    if(!pixels)goto done;
+    if(FAILED(IWICFormatConverter_CopyPixels(cv,NULL,w*4,(UINT)bytes,pixels)))goto done;
+    result=image_install(slot,w,h,pixels,bytes);if(result)pixels=NULL;
+done:
+    if(pixels)HeapFree(GetProcessHeap(),0,pixels);
+    if(cv)IWICFormatConverter_Release(cv);
+    if(frame)IWICBitmapFrameDecode_Release(frame);
+    if(dec)IWICBitmapDecoder_Release(dec);
+    if(stream)IWICStream_Release(stream);
+    if(wic)IWICImagingFactory_Release(wic);
+    if(encoded)HeapFree(GetProcessHeap(),0,encoded);
+    if(SUCCEEDED(co))CoUninitialize();
+    return result;
+}
+void kui_image_release(uint32_t id){
+    if(!valid())return;
+    ImageSlot *s=image_find(id);
+    if(!s)return;
+    release_image(s);
+}
+uint32_t kui_image_width(uint32_t id){ImageSlot *s=valid()?image_find(id):NULL;return s?s->width:0;}
+uint32_t kui_image_height(uint32_t id){ImageSlot *s=valid()?image_find(id):NULL;return s?s->height:0;}
+size_t kui_image_bytes(void){return valid()?image_bytes:0;}
+int32_t kui_image_draw(uint32_t id,float x,float y,float w,float h){
+    if(!valid()||!drawing||!geometry(x,y,w,h))return 0;
+    ImageSlot *s=image_find(id);if(!s)return 0;
+    if(!s->bitmap){
+        D2D1_SIZE_U size={s->width,s->height};
+        D2D1_BITMAP_PROPERTIES p={{DXGI_FORMAT_B8G8R8A8_UNORM,D2D1_ALPHA_MODE_PREMULTIPLIED},96.f,96.f};
+        if(FAILED(ID2D1HwndRenderTarget_CreateBitmap(target,size,s->pixels,s->width*4,&p,&s->bitmap)))return 0;
+    }
+    D2D1_RECT_F dest=rect(x,y,w,h);
+    ID2D1HwndRenderTarget_DrawBitmap(target,s->bitmap,&dest,1.f,D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,NULL);
+    return 1;
 }

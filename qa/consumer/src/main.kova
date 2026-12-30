@@ -1,36 +1,37 @@
 import kovaui
 
 fn main() u8 {
-    let area = kovaui::Rect.new(0, 0, 320, 240)
-    let slots: [2]kovaui::Slot = [kovaui::Slot.fixed(52), kovaui::Slot.flex(1)]
-    let rows: List<kovaui::Rect> = area.inset(10).column(8, slots)
-    var ui = kovaui::Ui.new()
-    if !ui->field(1, rows[0], true) {
+    if !kovaui::open("KovaUI consumer v0.4", 320, 240) {
         return 1
     }
-    ui->progress(rows[1], "External text editor import", 0.5)
-    ui->finish_layout()
-    ui->focus_next(false)
-    var e = kovaui::TextEdit.new("Kova")
-    e->move_left(false)
-    e->insert("UI")
-    if e.value() != "KovUIa" || ui.focus_id() != 1 {
+    let pixels: [16]u8 = [255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 0, 255]
+    let image: u32 = kovaui::image_rgba(2, 2, pixels)
+    if image == 0 {
+        kovaui::close()
         return 2
     }
-    if !kovaui::open("KovaUI consumer v0.3", 320, 240) {
+    var canvas = kovaui::Canvas.new()
+    if !canvas->add_card(1, kovaui::Rect.new(0, 0, 160, 100), "Consumer", 0x263946, image) {
+        kovaui::close()
         return 3
+    }
+    canvas->add_card(2, kovaui::Rect.new(1000, 1000, 160, 100), "Outside", 0x263946, 0)
+    let view = kovaui::Rect.new(0, 0, 250, 180)
+    if canvas.visible_count(view) != 1 {
+        kovaui::close()
+        return 4
     }
     let theme = kovaui::Theme.dark()
     if !kovaui::begin_frame(theme.background) {
         kovaui::close()
-        return 4
-    }
-    ui.draw(theme)
-    e->draw(rows[0], theme, true)
-    let result: i32 = kovaui::end_frame()
-    kovaui::close()
-    if result != 1 {
         return 5
+    }
+    let stats: kovaui::CanvasStats = canvas.draw(view, theme)
+    let result: i32 = kovaui::end_frame()
+    kovaui::image_release(image)
+    kovaui::close()
+    if result != 1 || stats.visible != 1 || stats.images != 1 {
+        return 6
     }
     return 0
 }

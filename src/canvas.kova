@@ -1,0 +1,316 @@
+import std::math
+
+pub const POINTER_LEFT: i32 = 1
+pub const POINTER_MIDDLE: i32 = 2
+pub const POINTER_RIGHT: i32 = 3
+pub const CANVAS_MIN_ZOOM: f32 = 0.125
+pub const CANVAS_MAX_ZOOM: f32 = 4
+
+pub struct Point {
+    pub x: f32,
+    pub y: f32,
+}
+
+pub struct Camera {
+    offset_x: f32,
+    offset_y: f32,
+    zoom: f32,
+}
+
+pub fn Camera.new() Camera {
+    return Camera{ offset_x: 0, offset_y: 0, zoom: 1 }
+}
+
+pub fn (c: Camera).scale() f32 {
+    return c.zoom
+}
+
+pub fn (c: Camera).offset() Point {
+    return Point{ x: c.offset_x, y: c.offset_y }
+}
+
+fn bound_coord(n: f32) f32 {
+    if !math::is_finite(n) {
+        return 0
+    }
+    if n > 1000000 {
+        return 1000000
+    }
+    if n < -1000000 {
+        return -1000000
+    }
+    return n
+}
+
+pub fn (c: Camera).to_world(view: Rect, p: Point) Point {
+    return Point{ x: (p.x - view.x - c.offset_x) / c.zoom, y: (p.y - view.y - c.offset_y) / c.zoom }
+}
+
+pub fn (c: Camera).to_screen(view: Rect, p: Point) Point {
+    return Point{ x: view.x + c.offset_x + p.x * c.zoom, y: view.y + c.offset_y + p.y * c.zoom }
+}
+
+pub fn (c: Camera).project(view: Rect, r: Rect) Rect {
+    let p: Point = c.to_screen(view, Point{ x: r.x, y: r.y })
+    return Rect.new(p.x, p.y, r.w * c.zoom, r.h * c.zoom)
+}
+
+pub fn (c: Camera).visible_world(view: Rect) Rect {
+    let p: Point = c.to_world(view, Point{ x: view.x, y: view.y })
+    return Rect.new(p.x, p.y, view.w / c.zoom, view.h / c.zoom)
+}
+
+pub fn (c: mut Camera)->pan(dx: f32, dy: f32) {
+    if math::is_finite(dx) && math::is_finite(dy) {
+        c.offset_x = bound_coord(c.offset_x + dx)
+        c.offset_y = bound_coord(c.offset_y + dy)
+    }
+}
+
+pub fn (c: mut Camera)->zoom_at(view: Rect, p: Point, factor: f32) bool {
+    if !math::is_finite(factor) || !(factor > 0) || !math::is_finite(p.x) || !math::is_finite(p.y) {
+        return false
+    }
+    let world: Point = c.to_world(view, p)
+    var next: f32 = c.zoom * factor
+    if next < CANVAS_MIN_ZOOM {
+        next = CANVAS_MIN_ZOOM
+    }
+    if next > CANVAS_MAX_ZOOM {
+        next = CANVAS_MAX_ZOOM
+    }
+    if next == c.zoom {
+        return false
+    }
+    c.zoom = next
+    c.offset_x = bound_coord(p.x - view.x - world.x * next)
+    c.offset_y = bound_coord(p.y - view.y - world.y * next)
+    return true
+}
+
+pub fn (r: Rect).intersects(other: Rect) bool {
+    return (
+        r.w > 0
+        && r.h > 0
+        && other.w > 0
+        && other.h > 0
+        && r.x < other.x + other.w
+        && r.x + r.w > other.x
+        && r.y < other.y + other.h
+        && r.y + r.h > other.y
+    )
+}
+
+struct Card {
+    id: u32,
+    bounds: Rect,
+    title: String,
+    color: u32,
+    image: u32,
+}
+
+pub struct Canvas {
+    cards: List<Card>,
+    ids: Map<u32, usize>,
+    camera: Camera,
+    selected: u32,
+    mode: i32,
+    last: Point,
+}
+
+pub fn Canvas.new() Canvas {
+    return Canvas{
+        cards: List<Card>.new(),
+        ids: Map<u32, usize>.new(),
+        camera: Camera.new(),
+        selected: 0,
+        mode: 0,
+        last: Point{ x: 0, y: 0 },
+    }
+}
+
+pub fn (s: Canvas).count() usize {
+    return s.cards.len()
+}
+
+pub fn (s: Canvas).view_camera() Camera {
+    return s.camera
+}
+
+pub fn (s: Canvas).selected_id() u32 {
+    return s.selected
+}
+
+pub fn (s: Canvas).card_bounds(id: u32) ?Rect {
+    let index: ?usize = s.ids.get(id)
+    if index == null {
+        return null
+    }
+    return s.cards[index].bounds
+}
+
+pub fn (s: mut Canvas)->add_card(
+    id: u32,
+    bounds: Rect,
+    title: own String,
+    color: u32,
+    image: u32,
+) bool {
+    if (
+        id == 0
+        || s.ids.get(id) != null
+        || !(bounds.w > 0)
+        || !(bounds.h > 0)
+        || !math::is_finite(bounds.x)
+        || !math::is_finite(bounds.y)
+        || !math::is_finite(bounds.w)
+        || !math::is_finite(bounds.h)
+        || bounds.w > 1000000
+        || bounds.h > 1000000
+        || bounds.x != bound_coord(bounds.x)
+        || bounds.y != bound_coord(bounds.y)
+    ) {
+        return false
+    }
+    s.ids->put(id, s.cards.len())
+    s.cards->push(Card{ id: id, bounds: bounds, title: own title, color: color, image: image })
+    return true
+}
+
+pub fn (s: mut Canvas)->home() {
+    s.camera = Camera.new()
+    s.mode = 0
+}
+
+pub fn (s: Canvas).hit_test(view: Rect, p: Point) u32 {
+    if !view.contains(p.x, p.y) {
+        return 0
+    }
+    let world: Point = s.camera.to_world(view, p)
+    // The active selection is painted last and receives priority in overlap.
+    let selected: ?usize = s.ids.get(s.selected)
+    if selected != null && s.cards[selected].bounds.contains(world.x, world.y) {
+        return s.selected
+    }
+    var i: usize = s.cards.len()
+    for i > 0 {
+        i -= 1
+        let c: Card = s.cards[i]
+        if c.bounds.contains(world.x, world.y) {
+            return c.id
+        }
+    }
+    return 0
+}
+
+pub fn (s: Canvas).visible_count(view: Rect) usize {
+    let world: Rect = s.camera.visible_world(view)
+    var count: usize = 0
+    for card in s.cards {
+        if card.bounds.intersects(world) {
+            count += 1
+        }
+    }
+    return count
+}
+
+pub fn (s: mut Canvas)->event(e: Event, view: Rect) bool {
+    let p = Point{ x: e.x, y: e.y }
+    if e.kind == EVENT_POINTER_CANCEL {
+        let changed: bool = s.mode != 0
+        s.mode = 0
+        return changed
+    }
+    if e.kind == EVENT_CLICK || e.kind == EVENT_POINTER_UP {
+        if s.mode != 0 {
+            // Apply final pointer location before completing the drag.
+            s->drag_to(p)
+            s.mode = 0
+            return true
+        }
+        if e.kind == EVENT_CLICK && view.contains(p.x, p.y) {
+            s.selected = s.hit_test(view, p)
+            return true
+        }
+        return false
+    }
+    if e.kind == EVENT_POINTER_DOWN && view.contains(p.x, p.y) {
+        s.last = p
+        if e.value == POINTER_MIDDLE || e.value == POINTER_RIGHT {
+            s.mode = 2
+            return true
+        }
+        if e.value != POINTER_LEFT {
+            return false
+        }
+        s.selected = s.hit_test(view, p)
+        if s.selected == 0 {
+            s.mode = 2
+            return true
+        }
+        s.mode = 1
+        let idx: ?usize = s.ids.get(s.selected)
+        if idx != null {
+            let r: Rect = s.camera.project(view, s.cards[idx].bounds)
+            if Rect.new(r.x + r.w - 14, r.y + r.h - 14, 14, 14).contains(p.x, p.y) {
+                s.mode = 3
+            }
+        }
+        return true
+    }
+    if e.kind == EVENT_POINTER_MOVE && s.mode != 0 {
+        s->drag_to(p)
+        return true
+    }
+    if e.kind == EVENT_SCROLL && view.contains(p.x, p.y) && s.mode == 0 {
+        var delta = f64(e.value) / 120
+        if delta > 24 {
+            delta = 24
+        }
+        if delta < -24 {
+            delta = -24
+        }
+        return s.camera->zoom_at(view, p, f32(math::pow(1.12, delta)))
+    }
+    return false
+}
+
+fn (s: mut Canvas)->drag_to(p: Point) {
+    if !math::is_finite(p.x) || !math::is_finite(p.y) {
+        return
+    }
+    let dx: f32 = p.x - s.last.x
+    let dy: f32 = p.y - s.last.y
+    s.last = p
+    if s.mode == 2 {
+        s.camera->pan(dx, dy)
+        return
+    }
+    let idx: ?usize = s.ids.get(s.selected)
+    if idx == null {
+        return
+    }
+    let z: f32 = s.camera.scale()
+    if s.mode == 1 {
+        s.cards[idx].bounds.x = bound_coord(s.cards[idx].bounds.x + dx / z)
+        s.cards[idx].bounds.y = bound_coord(s.cards[idx].bounds.y + dy / z)
+    }
+    if s.mode == 3 {
+        var w: f32 = s.cards[idx].bounds.w + dx / z
+        var h: f32 = s.cards[idx].bounds.h + dy / z
+        if w < 80 {
+            w = 80
+        }
+        if h < 48 {
+            h = 48
+        }
+        if w > 1000000 {
+            w = 1000000
+        }
+        if h > 1000000 {
+            h = 1000000
+        }
+        s.cards[idx].bounds.w = w
+        s.cards[idx].bounds.h = h
+    }
+}

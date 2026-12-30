@@ -1,0 +1,100 @@
+import std::testing
+
+fn approx(a: f32, b: f32) bool {
+    let d: f32 = a - b
+    return d < 0.01 && d > -0.01
+}
+
+fn pointer(kind: i32, x: f32, y: f32, value: i32) Event {
+    return Event{ kind: kind, x: x, y: y, width: 400, height: 300, value: value, .. }
+}
+
+test "camera transform roundtrip and cursor anchored zoom" {
+    var camera = Camera.new()
+    let view = Rect.new(20, 40, 300, 240)
+    let p = Point{ x: 120, y: 140 }
+    camera->pan(30, -15)
+    let w: Point = camera.to_world(view, p)
+    testing::expect(camera->zoom_at(view, p, 2))
+    let back: Point = camera.to_screen(view, w)
+    testing::expect(approx(back.x, p.x) && approx(back.y, p.y))
+    testing::expect(camera.scale() == 2)
+    camera->zoom_at(view, p, 100)
+    testing::expect(camera.scale() == CANVAS_MAX_ZOOM)
+    camera->zoom_at(view, p, 0.0001)
+    testing::expect(camera.scale() == CANVAS_MIN_ZOOM)
+}
+
+test "hit test selects topmost intersecting card and culls outside viewport" {
+    var s = Canvas.new()
+    s->add_card(1, Rect.new(10, 10, 100, 80), "one", 0, 0)
+    s->add_card(2, Rect.new(20, 20, 100, 80), "two", 0, 0)
+    s->add_card(3, Rect.new(1000, 1000, 40, 40), "outside", 0, 0)
+    testing::expect(!s->add_card(2, Rect.new(0, 0, 100, 20), "duplicate", 0, 0))
+    let view = Rect.new(0, 0, 400, 300)
+    testing::expect(s.hit_test(view, Point{ x: 25, y: 25 }) == 2)
+    testing::expect(s.visible_count(view) == 2)
+    testing::expect(s.hit_test(view, Point{ x: 401, y: 10 }) == 0)
+}
+
+test "drag and resize use world units and keep minimum size" {
+    var s = Canvas.new()
+    s->add_card(1, Rect.new(10, 10, 100, 80), "card", 0, 0)
+    let view = Rect.new(0, 0, 400, 300)
+    s->event(pointer(EVENT_POINTER_DOWN, 20, 20, POINTER_LEFT), view)
+    s->event(pointer(EVENT_POINTER_MOVE, 50, 40, POINTER_LEFT), view)
+    s->event(pointer(EVENT_CLICK, 50, 40, 0), view)
+    let moved: ?Rect = s.card_bounds(1)
+    testing::expect(moved != null && moved.x == 40 && moved.y == 30)
+    s->event(pointer(EVENT_POINTER_DOWN, 139, 109, POINTER_LEFT), view)
+    s->event(pointer(EVENT_POINTER_MOVE, 10, 10, POINTER_LEFT), view)
+    s->event(pointer(EVENT_CLICK, 10, 10, 0), view)
+    let resized: ?Rect = s.card_bounds(1)
+    testing::expect(resized != null && resized.w == 80 && resized.h == 48)
+}
+
+test "pan on blank space and cancel capture" {
+    var s = Canvas.new()
+    let view = Rect.new(0, 0, 400, 300)
+    s->event(pointer(EVENT_POINTER_DOWN, 50, 50, POINTER_MIDDLE), view)
+    s->event(pointer(EVENT_POINTER_MOVE, 70, 90, POINTER_MIDDLE), view)
+    s->event(pointer(EVENT_POINTER_CANCEL, 70, 90, 0), view)
+    testing::expect(!s->event(pointer(EVENT_POINTER_MOVE, 90, 120, 0), view))
+    let p: Point = s.view_camera().offset()
+    testing::expect(p.x == 20 && p.y == 40)
+    s->home()
+    testing::expect(s.view_camera().offset().x == 0 && s.view_camera().scale() == 1)
+}
+
+test "ten thousand cards remain bounded in viewport" {
+    var s = Canvas.new()
+    for i in 0..<10000 {
+        testing::expect(
+            s->add_card(
+                u32(i) + 1,
+                Rect.new(f32(i % 100) * 180, f32(i / 100) * 120, 160, 100),
+                "card",
+                0,
+                0,
+            ),
+        )
+    }
+    testing::expect(s.count() == 10000)
+    testing::expect(s.visible_count(Rect.new(0, 0, 400, 300)) == 9)
+}
+
+test "selected card stays above later cards during overlapping drag" {
+    var s = Canvas.new()
+    s->add_card(1, Rect.new(0, 0, 160, 100), "first", 0, 0)
+    s->add_card(2, Rect.new(180, 120, 160, 100), "later", 0, 0)
+    let view = Rect.new(0, 0, 500, 400)
+    s->event(pointer(EVENT_POINTER_DOWN, 20, 20, POINTER_LEFT), view)
+    s->event(pointer(EVENT_POINTER_MOVE, 90, 90, POINTER_LEFT), view)
+    s->event(pointer(EVENT_CLICK, 90, 90, 0), view)
+    testing::expect(s.hit_test(view, Point{ x: 200, y: 150 }) == 1)
+    s->event(pointer(EVENT_POINTER_DOWN, 229, 169, POINTER_LEFT), view)
+    s->event(pointer(EVENT_POINTER_MOVE, 249, 189, POINTER_LEFT), view)
+    s->event(pointer(EVENT_CLICK, 249, 189, 0), view)
+    let r: ?Rect = s.card_bounds(1)
+    testing::expect(r != null && r.w == 180 && r.h == 120)
+}

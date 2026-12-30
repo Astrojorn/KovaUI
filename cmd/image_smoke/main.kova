@@ -1,0 +1,158 @@
+import kovaui
+
+fn main() u8 {
+    if !kovaui::open("KovaUI image smoke", 320, 240) {
+        return 2
+    }
+    let rgba: [16]u8 = [255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 0, 128]
+    let invalid: [3]u8 = [1, 2, 3]
+    if (
+        kovaui::image_rgba(4097, 1, rgba) != 0
+        || kovaui::image_rgba(2, 2, invalid) != 0
+        || kovaui::image_decode(invalid) != 0
+    ) {
+        kovaui::close()
+        return 3
+    }
+    let id: u32 = kovaui::image_rgba(2, 2, rgba)
+    let png: [86]u8 = [
+        137,
+        80,
+        78,
+        71,
+        13,
+        10,
+        26,
+        10,
+        0,
+        0,
+        0,
+        13,
+        73,
+        72,
+        68,
+        82,
+        0,
+        0,
+        0,
+        2,
+        0,
+        0,
+        0,
+        2,
+        8,
+        6,
+        0,
+        0,
+        0,
+        114,
+        182,
+        13,
+        36,
+        0,
+        0,
+        0,
+        29,
+        73,
+        68,
+        65,
+        84,
+        120,
+        1,
+        1,
+        18,
+        0,
+        237,
+        255,
+        0,
+        255,
+        0,
+        0,
+        255,
+        0,
+        255,
+        0,
+        255,
+        0,
+        0,
+        0,
+        255,
+        255,
+        255,
+        255,
+        0,
+        255,
+        71,
+        202,
+        8,
+        248,
+        35,
+        144,
+        114,
+        90,
+        0,
+        0,
+        0,
+        0,
+        73,
+        69,
+        78,
+        68,
+        174,
+        66,
+        96,
+        130,
+    ]
+    let decoded: u32 = kovaui::image_decode(png)
+    if (
+        id == 0
+        || decoded == 0
+        || kovaui::image_info(decoded).width != 2
+        || kovaui::image_info(decoded).height != 2
+        || kovaui::image_memory_bytes() != 32
+    ) {
+        kovaui::close()
+        return 4
+    }
+    if !kovaui::begin_frame(0x101419) {
+        kovaui::close()
+        return 5
+    }
+    let ok: bool = kovaui::Rect.new(10, 10, 100, 100).image(id)
+    let ok2: bool = kovaui::Rect.new(125, 10, 100, 100).image_fit(decoded)
+    let frame: i32 = kovaui::end_frame()
+    if !ok || !ok2 || frame != 1 {
+        kovaui::close()
+        return 6
+    }
+    kovaui::image_release(id)
+    if kovaui::image_info(id).width != 0 || kovaui::image_memory_bytes() != 16 {
+        kovaui::close()
+        return 7
+    }
+    for _ in 0..<15 {
+        if kovaui::image_rgba(2, 2, rgba) == 0 {
+            kovaui::close()
+            return 8
+        }
+    }
+    if kovaui::image_rgba(2, 2, rgba) != 0 || kovaui::image_memory_bytes() != 256 {
+        kovaui::close()
+        return 9
+    }
+    kovaui::close()
+    if !kovaui::open("KovaUI image reopen", 320, 240) {
+        return 10
+    }
+    if kovaui::image_memory_bytes() != 0 || kovaui::image_info(decoded).width != 0 {
+        kovaui::close()
+        return 11
+    }
+    let fresh: u32 = kovaui::image_rgba(2, 2, rgba)
+    if fresh == 0 || fresh == id || fresh == decoded {
+        kovaui::close()
+        return 12
+    }
+    kovaui::close()
+    return 0
+}

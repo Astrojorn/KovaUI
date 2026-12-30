@@ -1,0 +1,115 @@
+import kovaui
+
+const COUNT: i32 = 10000
+
+fn checker() u32 {
+    var pixels = [12288]u8.filled(0)
+    for y in 0..<48 {
+        for x in 0..<64 {
+            let i: usize = (y * 64 + x) * 4
+            var r: u8 = 55
+            var g: u8 = 117
+            var b: u8 = 128
+            if ((x / 8 + y / 8) % 2) == 0 {
+                r = 129
+                g = 211
+                b = 162
+            }
+            pixels[i] = r
+            pixels[i + 1] = g
+            pixels[i + 2] = b
+            pixels[i + 3] = 255
+        }
+    }
+    return kovaui::image_rgba(64, 48, pixels)
+}
+
+fn build(image: u32) kovaui::Canvas {
+    var board = kovaui::Canvas.new()
+    for i in 0..<COUNT {
+        var picture: u32 = 0
+        if i % 5 == 0 {
+            picture = image
+        }
+        board->add_card(
+            u32(i) + 1,
+            kovaui::Rect.new(f32(i % 100) * 180, f32(i / 100) * 120, 160, 100),
+            "Card ${i+1}",
+            0x263946,
+            picture,
+        )
+    }
+    return board
+}
+
+fn report(board: kovaui::Canvas, stats: kovaui::CanvasStats) String {
+    let camera: kovaui::Camera = board.view_camera()
+    let pan: kovaui::Point = camera.offset()
+    let card: ?kovaui::Rect = board.card_bounds(1)
+    if card != null {
+        return "KovaUI / Canvas - selected ${board.selected_id()}, card1 ${i32(card.x)}:${i32(card.y)} ${i32(card.w)}x${i32(card.h)}, zoom ${i32(camera.scale()*100+0.5)}, pan ${i32(pan.x)}:${i32(pan.y)}, visible ${stats.visible}, images ${stats.images}"
+    }
+    return "KovaUI / Canvas"
+}
+
+fn main() u8 {
+    if !kovaui::open("KovaUI / Canvas", 1100, 740) {
+        return 2
+    }
+    let image: u32 = checker()
+    if image == 0 {
+        kovaui::close()
+        return 3
+    }
+    var board: kovaui::Canvas = build(image)
+    let theme = kovaui::Theme.dark()
+    var status: u8 = 0
+    var last_report = ""
+    for {
+        let e: kovaui::Event = kovaui::next_event()
+        if e.kind == kovaui::EVENT_CLOSE || (e.kind == kovaui::EVENT_KEY && e.value == 27) {
+            break
+        }
+        let view = kovaui::Rect.new(24, 92, e.width - 48, e.height - 112)
+        if e.kind == kovaui::EVENT_DRAW {
+            if !kovaui::begin_frame(theme.background) {
+                status = 4
+                break
+            }
+            kovaui::Rect.new(24, 18, 500, 38).label(
+                "KovaUI 0.4 / Infinite canvas",
+                26,
+                theme.text,
+                true,
+            )
+            let stats: kovaui::CanvasStats = board.draw(view, theme)
+            kovaui::Rect.new(24, 57, e.width - 48, 28).label(
+                "10,000 cards / ${stats.visible} visible / ${stats.images} images / wheel-to-zoom / drag cards or pan blank space / Home resets",
+                14,
+                theme.muted,
+                false,
+            )
+            if kovaui::end_frame() < 0 {
+                status = 5
+                break
+            }
+            let current: String = report(board, stats)
+            if current != last_report {
+                kovaui::set_title(current.clone())
+                last_report = own current
+            }
+        } else {
+            if e.kind == kovaui::EVENT_KEY && e.value == 36 {
+                board->home()
+                kovaui::invalidate()
+            } else {
+                if board->event(e, view) {
+                    kovaui::invalidate()
+                }
+            }
+        }
+    }
+    kovaui::image_release(image)
+    kovaui::close()
+    return status
+}

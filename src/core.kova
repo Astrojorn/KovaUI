@@ -10,6 +10,10 @@ pub const EVENT_RESIZE: i32 = 5
 pub const EVENT_TEXT: i32 = 6
 pub const EVENT_IME_UPDATE: i32 = 7
 pub const EVENT_IME_COMMIT: i32 = 8
+pub const EVENT_POINTER_DOWN: i32 = 9
+pub const EVENT_POINTER_MOVE: i32 = 10
+pub const EVENT_POINTER_UP: i32 = 11
+pub const EVENT_POINTER_CANCEL: i32 = 12
 
 pub struct Rect {
     pub x: f32,

@@ -1,0 +1,120 @@
+import c
+
+pub struct ImageInfo {
+    pub width: u32,
+    pub height: u32,
+}
+
+#c(thread_bound)
+pub fn image_rgba(width: u32, height: u32, pixels: []u8) u32 {
+    return c::kui_image_rgba(width, height, pixels, pixels.len())
+}
+
+// Decode caller-provided encoded bytes through Windows Imaging Component. This API never opens a
+// filename or URL.
+#c(thread_bound)
+pub fn image_decode(encoded: []u8) u32 {
+    return c::kui_image_decode(encoded, encoded.len())
+}
+
+#c(thread_bound)
+pub fn image_release(id: u32) {
+    c::kui_image_release(id)
+}
+
+#c(thread_bound)
+pub fn image_info(id: u32) ImageInfo {
+    return ImageInfo{ width: c::kui_image_width(id), height: c::kui_image_height(id) }
+}
+
+#c(thread_bound)
+pub fn image_memory_bytes() usize {
+    return c::kui_image_bytes()
+}
+
+#c(thread_bound)
+pub fn (r: Rect).image(id: u32) bool {
+    return c::kui_image_draw(id, r.x, r.y, r.w, r.h) == 1
+}
+
+pub fn (r: Rect).image_fit(id: u32) bool {
+    let info: ImageInfo = image_info(id)
+    if info.width == 0 || info.height == 0 || r.w <= 0 || r.h <= 0 {
+        return false
+    }
+    var w: f32 = r.w
+    var h: f32 = w * f32(info.height) / f32(info.width)
+    if h > r.h {
+        h = r.h
+        w = h * f32(info.width) / f32(info.height)
+    }
+    return Rect.new(r.x + (r.w - w) / 2, r.y + (r.h - h) / 2, w, h).image(id)
+}
+
+pub struct CanvasStats {
+    pub visible: usize,
+    pub images: usize,
+}
+
+// The consumer owns the camera, scene and image handles. Draw O(N) visibility tests on world
+// bounds, but submit only visible rectangles/labels/bitmaps.
+pub fn (s: Canvas).draw(view: Rect, theme: Theme) CanvasStats {
+    var stats = CanvasStats{ visible: 0, images: 0 }
+    if view.w <= 0 || view.h <= 0 {
+        return stats
+    }
+    view.fill(theme.radius, theme.surface)
+    view.clip()
+    let world: Rect = s.camera.visible_world(view)
+    for card in s.cards {
+        if card.id == s.selected || !card.bounds.intersects(world) {
+            continue
+        }
+        stats.visible += 1
+        if card.paint(s.camera, view, theme, false) {
+            stats.images += 1
+        }
+    }
+    let selected: ?usize = s.ids.get(s.selected)
+    if selected != null {
+        let card: Card = s.cards[selected]
+        if card.bounds.intersects(world) {
+            stats.visible += 1
+            if card.paint(s.camera, view, theme, true) {
+                stats.images += 1
+            }
+        }
+    }
+    unclip()
+    return stats
+}
+
+fn (card: Card).paint(camera: Camera, view: Rect, theme: Theme, selected: bool) bool {
+    let zoom: f32 = camera.scale()
+    let r: Rect = camera.project(view, card.bounds)
+    if selected {
+        r.fill(8 * zoom, theme.accent)
+    } else {
+        r.fill(8 * zoom, theme.border)
+    }
+    r.inset(2).fill(6 * zoom, card.color)
+    if r.w > 42 && r.h > 22 {
+        var size: f32 = 14 * zoom
+        if size < 7 {
+            size = 7
+        }
+        if size > 44 {
+            size = 44
+        }
+        Rect.new(r.x + 8, r.y + 8, r.w - 16, size + 7).label(card.title, size, 0xf2f6f5, true)
+    }
+    var picture = false
+    if card.image != 0 && r.w > 44 && r.h > 50 {
+        let target = Rect.new(r.x + 8, r.y + 30, r.w - 16, r.h - 39)
+        picture = target.image_fit(card.image)
+    }
+    if selected && r.w >= 14 && r.h >= 14 {
+        Rect.new(r.x + r.w - 10, r.y + r.h - 10, 10, 10).fill(2, theme.accent)
+    }
+    return picture
+}
