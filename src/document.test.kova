@@ -1,0 +1,75 @@
+import std::testing
+
+test "document codec preserves Unicode blocks and style runs" {
+    var d = RichDocument.new()
+    var e = TextEdit.new_rich("A\ne\u{301}\u{1f600}")
+    e->set_caret(2, false)
+    e->set_caret(5, true)
+    testing::expect(e->toggle_style(STYLE_BOLD))
+    testing::expect(d->append_editor(e))
+    testing::expect(d->append_text("second\nblock"))
+    testing::expect(d.block_count() == 2 && d.byte_count() == 21)
+    let data: String = d.encode()
+    let restored: ?RichDocument = RichDocument.decode(data)
+    testing::expect(restored != null)
+    if restored != null {
+        testing::expect(restored.encode() == data)
+        let block: ?TextEdit = restored.block_editor(0)
+        testing::expect(block != null)
+        if block != null {
+            testing::expect(
+                block.value() == "A\ne\u{301}\u{1f600}"
+                && block.style_at(2) == 1
+                && block.style_at(5) == 0,
+            )
+        }
+    }
+}
+
+test "document parser rejects malformed, noncanonical and split grapheme runs" {
+    testing::expect(RichDocument.decode("not a document") == null)
+    testing::expect(RichDocument.decode("KUIDOC1\n1025\n") == null)
+    testing::expect(RichDocument.decode("KUIDOC1\n01\n") == null)
+    testing::expect(RichDocument.decode("KUIDOC1\n1\n4097\n") == null)
+    testing::expect(RichDocument.decode("KUIDOC1\n1\n3\ne\u{301}\n2\n1\n1\n2\n2\n") == null)
+    testing::expect(RichDocument.decode("KUIDOC1\n1\n1\na\n1\n1\n8\n") == null)
+    testing::expect(RichDocument.decode("KUIDOC1\n1\n1\na\n1\n0\n0\n") == null)
+    testing::expect(RichDocument.decode("KUIDOC1\n1\n2\nab\n2\n1\n1\n1\n1\n") == null)
+    testing::expect(RichDocument.decode("KUIDOC1\n0\ntrailing") == null)
+    testing::expect(RichDocument.decode("KUIDOC1\n1\n1\n\r\n1\n1\n0\n") == null)
+}
+
+test "document local replacement leaves neighboring blocks unchanged" {
+    var d = RichDocument.new()
+    d->append_text("first")
+    d->append_text("second")
+    let old: String = d.encode()
+    let initial: ?TextEdit = d.block_editor(1)
+    testing::expect(initial != null)
+    if initial != null {
+        var e: TextEdit = own initial
+        e->insert("!")
+        testing::expect(d->replace_editor(1, e))
+        testing::expect(d.block_text(0) == "first" && d.block_text(1) == "second!")
+        testing::expect(d.byte_count() == 12 && !d->replace_editor(3, e))
+    }
+    testing::expect(d.encode() != old)
+    testing::expect(d->remove_last() && d.byte_count() == 5)
+}
+
+test "document exceeds single block cap but refuses overflow of document size" {
+    var d = RichDocument.new()
+    let sample: String = repeat_style(4096, 0)
+    for _ in 0..<256 {
+        testing::expect(d->append_text(sample))
+    }
+    testing::expect(d.byte_count() == MAX_DOCUMENT_BYTES && d.block_count() == 256)
+    testing::expect(!d->append_text("x"))
+    let encoded: String = d.encode()
+    testing::expect(encoded.len() > MAX_DOCUMENT_BYTES && encoded.len() < MAX_DOCUMENT_FILE_BYTES)
+    let decoded: ?RichDocument = RichDocument.decode(encoded)
+    testing::expect(decoded != null)
+    if decoded != null {
+        testing::expect(decoded.byte_count() == MAX_DOCUMENT_BYTES && decoded.block_count() == 256)
+    }
+}

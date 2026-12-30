@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.14.0 - Rich block documents
+
+- Bounded document model up to 1 MiB, canonical KUIDOC1 run-length style format and atomic file drafts.
+- Native block editor with local save/reload, invalid-file rollback and overwrite/discard guards.
+
 ## 0.13.0 - Unicode word editing and basic rich text
 
 - Grapheme-safe Unicode word tokens, Ctrl+Left/Right and Ctrl+Backspace/Delete; matching UIA Word units.

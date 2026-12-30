@@ -1,0 +1,395 @@
+import kovaui
+import std
+import std::fs
+
+struct App {
+    doc: kovaui::RichDocument,
+    editor: kovaui::TextEdit,
+    path: kovaui::TextEdit,
+    trusted: String,
+    index: usize,
+    epoch: u32,
+    dirty: bool,
+    load_armed: bool,
+    save_armed: String,
+    message: String,
+}
+
+fn App.new(path: String) App {
+    var d = kovaui::RichDocument.new()
+    d->append_text("")
+    return App{
+        doc: own d,
+        editor: kovaui::TextEdit.new_rich(""),
+        path: kovaui::TextEdit.new(path),
+        trusted: "",
+        index: 0,
+        epoch: 1,
+        dirty: false,
+        load_armed: false,
+        save_armed: "",
+        message: "ready",
+    }
+}
+
+fn (a: App).id() u32 {
+    return 1000 + 2048 * a.epoch + u32(a.index)
+}
+
+fn (a: mut App)->commit() bool {
+    if !a.doc->replace_editor(a.index, a.editor) {
+        return false
+    }
+    return true
+}
+
+fn (a: mut App)->switch_to(index: usize) bool {
+    if index >= a.doc.block_count() || !a->commit() {
+        return false
+    }
+    let editor: ?kovaui::TextEdit = a.doc.block_editor(index)
+    if editor == null {
+        return false
+    }
+    a.index = index
+    a.editor = own editor
+    a.message = "block"
+    return true
+}
+
+fn (a: mut App)->append() {
+    if !a->commit() || !a.doc->append_text("") {
+        a.message = "document-limit"
+        return
+    }
+    a.dirty = true
+    a.load_armed = false
+    a->switch_to(a.doc.block_count() - 1)
+}
+
+fn (a: mut App)->note() {
+    if !a.doc.matches_editor(a.index, a.editor) {
+        a.dirty = true
+        a.load_armed = false
+        a.save_armed->clear()
+        a.message = "changed"
+    }
+}
+
+fn (a: mut App)->save(io: std::Io) {
+    let path: String = a.path.value()
+    if !path.ends_with(".kuidoc") || path.len() <= 7 {
+        a.message = "enter-kuidoc-path"
+        return
+    }
+    if !a->commit() {
+        a.message = "document-limit"
+        return
+    }
+    if path != a.trusted && path != a.save_armed {
+        let stat: ?fs::Stat!std::IoError = fs::stat(path, io)
+        if stat.error != null {
+            a.message = "save-stat-error"
+            return
+        }
+        let exists: ?fs::Stat = stat
+        if exists != null {
+            a.save_armed = path.clone()
+            a.message = "confirm-overwrite"
+            return
+        }
+    }
+    let result: !std::IoError = a.doc.save(path, io)
+    if result.error != null {
+        a.message = "save-error"
+        return
+    }
+    a.trusted = path.clone()
+    a.dirty = false
+    a.load_armed = false
+    a.save_armed->clear()
+    a.message = "saved"
+}
+
+fn (a: mut App)->load(io: std::Io) {
+    let path: String = a.path.value()
+    if !path.ends_with(".kuidoc") || path.len() <= 7 {
+        a.message = "enter-kuidoc-path"
+        return
+    }
+    if a.dirty && !a.load_armed {
+        a.load_armed = true
+        a.message = "confirm-discard"
+        return
+    }
+    let result: !std::IoError = a->load_internal(path, io)
+    if result.error != null {
+        a.message = "load-error"
+    }
+}
+
+fn (a: mut App)->load_internal(path: String, io: std::Io) !std::IoError {
+    let next: ?kovaui::RichDocument = try kovaui::RichDocument.load(path, io)
+    if next == null {
+        a.message = "invalid-document"
+        return
+    }
+    var loaded: kovaui::RichDocument = own next
+    if loaded.block_count() == 0 {
+        loaded->append_text("")
+    }
+    let editor: ?kovaui::TextEdit = loaded.block_editor(0)
+    if editor == null || a.epoch >= 1000000 {
+        a.message = "load-error"
+        return
+    }
+    a.doc = own loaded
+    a.editor = own editor
+    a.index = 0
+    a.epoch += 1
+    a.trusted = path.clone()
+    a.dirty = false
+    a.load_armed = false
+    a.save_armed->clear()
+    a.message = "loaded"
+}
+
+fn compose(
+    ui: mut kovaui::Ui,
+    area: kovaui::Rect,
+    a: App,
+    theme: kovaui::Theme,
+    expose: bool,
+) List<kovaui::Rect> {
+    ui->clear()
+    let rows: List<kovaui::Rect> = (
+        area
+        .inset(24)
+        .column(
+            8,
+            [6]kovaui::Slot([
+                kovaui::Slot.fixed(34),
+                kovaui::Slot.fixed(28),
+                kovaui::Slot.fixed(36),
+                kovaui::Slot.fixed(34),
+                kovaui::Slot.flex(1),
+                kovaui::Slot.fixed(40),
+            ]),
+        )
+    )
+    ui->label(rows[0], "KovaUI 0.14 / Rich block document")
+    ui->label(
+        rows[1],
+        "Block ${a.index+1}/${a.doc.block_count()}  |  ${a.message}  |  Save/Load: .kuidoc path below",
+    )
+    let nav: List<kovaui::Rect> = rows[2].row(
+        6,
+        [5]kovaui::Slot([
+            kovaui::Slot.flex(1),
+            kovaui::Slot.flex(1),
+            kovaui::Slot.flex(1),
+            kovaui::Slot.flex(1),
+            kovaui::Slot.flex(1),
+        ]),
+    )
+    ui->button(2, nav[0], "Previous block", a.index > 0)
+    ui->button(3, nav[1], "Next block", a.index + 1 < a.doc.block_count())
+    ui->button(4, nav[2], "Add block", a.doc.block_count() < kovaui::MAX_DOCUMENT_BLOCKS)
+    ui->button(5, nav[3], "Save", true)
+    ui->button(6, nav[4], "Load", true)
+    let formats: List<kovaui::Rect> = rows[3].row(
+        8,
+        [3]kovaui::Slot([kovaui::Slot.flex(1), kovaui::Slot.flex(1), kovaui::Slot.flex(1)]),
+    )
+    let flags: u8 = a.editor.format_flags()
+    ui->toggle(8, formats[0], "Bold", (flags & kovaui::STYLE_BOLD) != 0, true)
+    ui->toggle(9, formats[1], "Italic", (flags & kovaui::STYLE_ITALIC) != 0, true)
+    ui->toggle(10, formats[2], "Underline", (flags & kovaui::STYLE_UNDERLINE) != 0, true)
+    if expose {
+        ui->field_document_view(a.id(), rows[4], "Active block", a.editor, theme, true)
+    } else {
+        ui->field_named(a.id(), rows[4], "Active block", true)
+    }
+    ui->field_named(7, rows[5], "Document path", true)
+    ui->finish_layout()
+    return rows
+}
+
+fn (a: App).report() {
+    kovaui::set_title(
+        "KovaUI / Document - block ${a.index+1}/${a.doc.block_count()}, total ${a.doc.byte_count()}, active ${a.editor.value().len()}, caret ${a.editor.caret()}, format ${a.editor.format_flags()}, id ${a.id()}, ${a.message}",
+    )
+}
+
+fn main(args: []String, io: std::Io) u8!std::IoError {
+    var path = ""
+    if args.len() > 2 && args[1] == "--file" {
+        path = args[2].clone()
+    }
+    var a = App.new(path)
+    if path.len() > 0 {
+        let existing: ?fs::Stat!std::IoError = fs::stat(path, io)
+        if existing.error == null && existing != null {
+            a->load(io)
+        }
+    }
+    if !kovaui::open("KovaUI / Document", 1100, 760) {
+        return 2
+    }
+    var ui = kovaui::Ui.new()
+    let theme = kovaui::Theme.dark()
+    var field = kovaui::Rect.new(0, 0, 0, 0)
+    var pathfield: kovaui::Rect = field
+    var first = true
+    var status: u8 = 0
+    for {
+        let ev: kovaui::Event = kovaui::next_event()
+        if ev.kind == kovaui::EVENT_CLOSE {
+            break
+        }
+        if ev.kind == kovaui::EVENT_KEY && ev.value == 27 {
+            if a.dirty && a.message != "confirm-close" {
+                a.message = "confirm-close"
+                kovaui::invalidate()
+                continue
+            }
+            break
+        }
+        if ev.kind == kovaui::EVENT_DRAW {
+            let area = kovaui::Rect.new(0, 0, ev.width, ev.height)
+            let rows: List<kovaui::Rect> = compose(mut ui, area, a, theme, false)
+            field = rows[4]
+            pathfield = rows[5]
+            if first {
+                ui->event(
+                    kovaui::Event{
+                        kind: kovaui::EVENT_ACCESS_FOCUS,
+                        x: 0,
+                        y: 0,
+                        width: 0,
+                        height: 0,
+                        value: i32(a.id()),
+                        mods: 0,
+                    },
+                )
+                kovaui::ime_focus(true)
+                first = false
+            }
+            if !kovaui::begin_frame(theme.background) {
+                status = 3
+                break
+            }
+            ui.paint(theme)
+            a.editor->draw(field, theme, ui.focus_id() == a.id())
+            a.path->draw(pathfield, theme, ui.focus_id() == 7)
+            let ended: i32 = kovaui::end_frame()
+            if ended < 0 {
+                status = 4
+                break
+            }
+            if ended > 0 {
+                compose(mut ui, area, a, theme, true)
+                ui.publish_accessibility()
+                a.report()
+            }
+            continue
+        }
+        if ev.kind == kovaui::EVENT_ACCESS_TEXT {
+            if a.editor->automation_event(a.id(), ev, field, theme) {
+                kovaui::invalidate()
+            }
+            continue
+        }
+        if a.editor.dragging() || a.path.dragging() {
+            if (
+                ev.kind == kovaui::EVENT_POINTER_MOVE
+                || ev.kind == kovaui::EVENT_POINTER_CANCEL
+                || ev.kind == kovaui::EVENT_CLICK
+                || ev.kind == kovaui::EVENT_POINTER_UP
+            ) {
+                if a.editor.dragging() {
+                    a.editor->event(ev, field, theme)
+                } else {
+                    a.path->event(ev, pathfield, theme)
+                }
+                kovaui::invalidate()
+                continue
+            }
+        }
+        let before: u32 = ui.focus_id()
+        var input: kovaui::Event = ev
+        if (
+            ev.kind == kovaui::EVENT_POINTER_DOWN
+            && ev.value == 1
+            && (field.contains(ev.x, ev.y) || pathfield.contains(ev.x, ev.y))
+        ) {
+            input.kind = kovaui::EVENT_CLICK
+        }
+        if (
+            input.kind == kovaui::EVENT_CLICK
+            || input.kind == kovaui::EVENT_ACCESS_ACTION
+            || input.kind == kovaui::EVENT_ACCESS_FOCUS
+            || (input.kind == kovaui::EVENT_KEY && input.value == kovaui::KEY_TAB)
+            || (before != a.id() && before != 7)
+        ) {
+            let action: kovaui::Action = ui->event(input)
+            if before != ui.focus_id() {
+                kovaui::ime_focus(ui.focus_id() == a.id() || ui.focus_id() == 7)
+                a.editor->cancel_composition()
+                a.path->cancel_composition()
+                a.editor->cancel_pointer()
+                a.path->cancel_pointer()
+            }
+            if action.id == a.id() && input.kind == kovaui::EVENT_CLICK {
+                a.editor->event(ev, field, theme)
+            }
+            if action.id == 7 && input.kind == kovaui::EVENT_CLICK {
+                a.path->event(ev, pathfield, theme)
+            }
+            if action.id == 2 && a.index > 0 {
+                a->switch_to(a.index - 1)
+            }
+            if action.id == 3 {
+                a->switch_to(a.index + 1)
+            }
+            if action.id == 4 {
+                a->append()
+            }
+            if action.id == 5 {
+                a->save(io)
+            }
+            if action.id == 6 {
+                a->load(io)
+            }
+            if action.id == 8 {
+                a.editor->toggle_style(kovaui::STYLE_BOLD)
+                a->note()
+            }
+            if action.id == 9 {
+                a.editor->toggle_style(kovaui::STYLE_ITALIC)
+                a->note()
+            }
+            if action.id == 10 {
+                a.editor->toggle_style(kovaui::STYLE_UNDERLINE)
+                a->note()
+            }
+            if action.redraw {
+                kovaui::invalidate()
+            }
+        } else if before == a.id() {
+            if a.editor->event(ev, field, theme) {
+                a->note()
+                kovaui::invalidate()
+            }
+        } else {
+            if a.path->event(ev, pathfield, theme) {
+                a.save_armed->clear()
+                a.load_armed = false
+                kovaui::invalidate()
+            }
+        }
+    }
+    kovaui::ime_focus(false)
+    kovaui::close()
+    return status
+}

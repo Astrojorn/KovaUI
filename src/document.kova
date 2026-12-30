@@ -1,0 +1,261 @@
+import std
+import std::utf8
+import std::fs
+
+// Many independently editable rich blocks; never one giant DirectWrite layout.
+pub const MAX_DOCUMENT_BYTES: usize = 1048576
+pub const MAX_DOCUMENT_BLOCKS: usize = 1024
+pub const MAX_DOCUMENT_FILE_BYTES: usize = 6291456
+const DOCUMENT_MAGIC: String = "KUIDOC1\n"
+
+struct DocumentBlock {
+    text: String,
+    styles: String,
+}
+
+pub struct RichDocument {
+    blocks: List<DocumentBlock>,
+    bytes: usize,
+}
+
+pub fn RichDocument.new() RichDocument {
+    return RichDocument{ blocks: List<DocumentBlock>.new(), bytes: 0 }
+}
+
+pub fn (d: RichDocument).block_count() usize {
+    return d.blocks.len()
+}
+
+pub fn (d: RichDocument).byte_count() usize {
+    return d.bytes
+}
+
+pub fn (d: RichDocument).block_text(index: usize) ?String {
+    if index >= d.blocks.len() {
+        return null
+    }
+    return d.blocks[index].text.clone()
+}
+
+pub fn (d: RichDocument).block_editor(index: usize) ?TextEdit {
+    if index >= d.blocks.len() {
+        return null
+    }
+    let b: DocumentBlock = d.blocks[index]
+    var e = TextEdit.new_rich(b.text)
+    e.styles = b.styles.clone()
+    e->refresh_typing_style()
+    return e
+}
+
+fn (d: mut RichDocument)->append_block(block: own DocumentBlock) bool {
+    if d.blocks.len() >= MAX_DOCUMENT_BLOCKS || block.text.len() > MAX_DOCUMENT_BYTES - d.bytes {
+        return false
+    }
+    d.bytes += block.text.len()
+    d.blocks->push(own block)
+    return true
+}
+
+// Reject, rather than truncate or normalize, a document block.
+pub fn (d: mut RichDocument)->append_text(text: String) bool {
+    if (
+        text.len() > MAX_EDIT_BYTES
+        || !utf8::is_valid(text.bytes())
+        || clean_text(text, true) != text
+    ) {
+        return false
+    }
+    return d->append_block(DocumentBlock{ text: text.clone(), styles: repeat_style(text.len(), 0) })
+}
+
+pub fn (d: mut RichDocument)->append_editor(editor: TextEdit) bool {
+    if !editor.rich_enabled() || editor.has_composition() {
+        return false
+    }
+    return d->append_block(DocumentBlock{ text: editor.value(), styles: editor.styles.clone() })
+}
+
+pub fn (d: mut RichDocument)->replace_editor(index: usize, editor: TextEdit) bool {
+    if index >= d.blocks.len() || !editor.rich_enabled() || editor.has_composition() {
+        return false
+    }
+    let old: usize = d.blocks[index].text.len()
+    let n: usize = editor.text.len()
+    if n > MAX_DOCUMENT_BYTES - (d.bytes - old) {
+        return false
+    }
+    if editor.text == d.blocks[index].text && editor.styles == d.blocks[index].styles {
+        return true
+    }
+    d.blocks[index].text = editor.text.clone()
+    d.blocks[index].styles = editor.styles.clone()
+    d.bytes = d.bytes - old + n
+    return true
+}
+
+pub fn (d: mut RichDocument)->remove_last() bool {
+    let b: ?DocumentBlock = d.blocks->pop()
+    if b == null {
+        return false
+    }
+    d.bytes -= b.text.len()
+    return true
+}
+
+// Canonical length-prefixed UTF-8, run-length encoded styles.
+pub fn (d: RichDocument).encode() String {
+    var out: String = DOCUMENT_MAGIC
+    out->append("${d.blocks.len()}\n")
+    for b in d.blocks {
+        let n: usize = b.text.len()
+        out->append("${n}\n")
+        out->append(b.text)
+        out->append("\n")
+        var runs: usize = 0
+        var last: u8 = 0
+        for f in b.styles.bytes() {
+            if f != last {
+                runs += 1
+            }
+            last = f
+        }
+        out->append("${runs}\n")
+        var a: usize = 0
+        for a < n {
+            let flag: u8 = b.styles.bytes()[a]
+            var end: usize = a + 1
+            for end < n && b.styles.bytes()[end] == flag {
+                end += 1
+            }
+            out->append("${end-a}\n${flag-48}\n")
+            a = end
+        }
+    }
+    return out
+}
+
+struct DocumentReader {
+    data: String,
+    pos: usize,
+}
+
+fn (r: mut DocumentReader)->number(limit: usize) ?usize {
+    if r.pos >= r.data.len() {
+        return null
+    }
+    let begin: usize = r.pos
+    var value: usize = 0
+    for r.pos < r.data.len() {
+        let c: u8 = r.data.bytes()[r.pos]
+        if c == 10 {
+            if r.pos == begin || (r.pos - begin > 1 && r.data.bytes()[begin] == 48) {
+                return null
+            }
+            r.pos += 1
+            return value
+        }
+        if c < 48 || c > 57 {
+            return null
+        }
+        let digit: usize = usize(c - 48)
+        if digit > limit || value > (limit - digit) / 10 {
+            return null
+        }
+        value = value * 10 + digit
+        r.pos += 1
+    }
+    return null
+}
+
+fn (r: mut DocumentReader)->block() ?DocumentBlock {
+    let length: ?usize = r->number(MAX_EDIT_BYTES)
+    if length == null {
+        return null
+    }
+    let n: usize = length
+    if n >= r.data.len() - r.pos {
+        return null
+    }
+    let text: String = r.data[r.pos..<(r.pos + n)].clone()
+    r.pos += n
+    if (
+        r.data.bytes()[r.pos] != 10
+        || !utf8::is_valid(text.bytes())
+        || clean_text(text, true) != text
+    ) {
+        return null
+    }
+    r.pos += 1
+    let count: ?usize = r->number(n)
+    if count == null {
+        return null
+    }
+    let runs: usize = count
+    var styles = ""
+    var last: usize = 8
+    for _ in 0..<runs {
+        let size: ?usize = r->number(n - styles.len())
+        if size == null || size == 0 {
+            return null
+        }
+        let flag: ?usize = r->number(7)
+        if flag == null || flag == last {
+            return null
+        }
+        last = flag
+        styles->append(repeat_style(size, u8(flag)))
+    }
+    if styles.len() != n || normalized_styles(text, styles) != styles {
+        return null
+    }
+    return DocumentBlock{ text: own text, styles: own styles }
+}
+
+pub fn RichDocument.decode(data: String) ?RichDocument {
+    if data.len() > MAX_DOCUMENT_FILE_BYTES || !data.starts_with(DOCUMENT_MAGIC) {
+        return null
+    }
+    var reader = DocumentReader{ data: data.clone(), pos: DOCUMENT_MAGIC.len() }
+    let count: ?usize = reader->number(MAX_DOCUMENT_BLOCKS)
+    if count == null {
+        return null
+    }
+    var d = RichDocument.new()
+    d.blocks->reserve(count)
+    for _ in 0..<count {
+        let b: ?DocumentBlock = reader->block()
+        if b == null {
+            return null
+        }
+        if !d->append_block(own b) {
+            return null
+        }
+    }
+    if reader.pos != reader.data.len() {
+        return null
+    }
+    return d
+}
+
+// std::fs::Draft flushes a sibling draft, then atomically replaces the path.
+pub fn (d: RichDocument).save(path: String, io: std::Io) !std::IoError {
+    let encoded: String = d.encode()
+    var draft = try fs::Draft.open(path, io)
+    try draft->write(encoded.bytes(), io)
+    try (own draft).finish(io)
+}
+
+pub fn RichDocument.load(path: String, io: std::Io) ?RichDocument!std::IoError {
+    var file = try fs::FileReader.open(path, io)
+    let text: String = try file->read_all(MAX_DOCUMENT_FILE_BYTES, io)
+    return RichDocument.decode(text)
+}
+
+pub fn (d: RichDocument).matches_editor(index: usize, editor: TextEdit) bool {
+    return (
+        index < d.blocks.len()
+        && d.blocks[index].text == editor.text
+        && d.blocks[index].styles == editor.styles
+    )
+}

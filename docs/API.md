@@ -66,3 +66,7 @@ Canvas.reserve_cards(additional) reserves up to a million total cards for known 
 ## Version 0.13.0
 
 `TextEdit.move_word(right,extend)`, `delete_word(right)`, `new_rich(text)`, `rich_enabled()`, `style_at(byte_offset)`, `format_flags()`, `toggle_style(flag)` add Unicode word editing and basic rich text; constants STYLE_BOLD, STYLE_ITALIC, STYLE_UNDERLINE. Rich document UIA Word/Format units and attributes are provided for opted-in fields. See [EDITOR.md](EDITOR.md) and [WINDOWS.md](WINDOWS.md) for the exact policy and limits.
+
+## Version 0.14.0
+
+RichDocument is a separate block document API with deterministic encode/decode and bounded file load/save. See [DOCUMENT.md](DOCUMENT.md).
