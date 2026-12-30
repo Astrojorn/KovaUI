@@ -248,3 +248,94 @@ test "view opt-in preserves document identity, rejects duplicate and unrelated a
     )
     testing::expect(editor.value() == "ab" && editor.caret() == 2)
 }
+
+test "word navigation preserves graphemes and treats symbols as tokens" {
+    var e = TextEdit.new_multiline("cafe\u{301}  mundo!\u{1f600} fim")
+    e->set_caret(0, false)
+    e->move_word(true, false)
+    testing::expect(e.caret() == 8)
+    e->move_word(true, true)
+    testing::expect(e.selected_text() == "mundo")
+    e->move_word(true, false)
+    testing::expect(e.caret() == 14)
+    e->move_word(true, false)
+    testing::expect(e.caret() == 19)
+    e->move_word(false, false)
+    testing::expect(e.caret() == 14)
+    testing::expect(e->delete_word(false) && e.value() == "cafe\u{301}  mundo\u{1f600} fim")
+}
+
+test "word shortcuts and whitespace deletion undo" {
+    var e = TextEdit.new("abc   def")
+    let b = Rect.new(0, 0, 100, 40)
+    let t = Theme.dark()
+    testing::expect(
+        e->event(
+            Event{ kind: EVENT_KEY, x: 0, y: 0, width: 0, height: 0, value: 37, mods: MOD_CTRL },
+            b,
+            t,
+        ),
+    )
+    testing::expect(e.caret() == 6)
+    testing::expect(
+        e->event(
+            Event{ kind: EVENT_KEY, x: 0, y: 0, width: 0, height: 0, value: 8, mods: MOD_CTRL },
+            b,
+            t,
+        ),
+    )
+    testing::expect(e.value() == "def" && e.caret() == 0)
+    testing::expect(e->undo() && e.value() == "abc   def")
+    e->set_caret(0, false)
+    testing::expect(e->delete_word(true) && e.value() == "def")
+}
+
+test "rich styles preserve grapheme bytes and undo redo selection" {
+    var e = TextEdit.new_rich("Ae\u{301}\u{1f600}B")
+    e->set_caret(1, false)
+    e->set_caret(8, true)
+    testing::expect(e->toggle_style(STYLE_BOLD) && e.value() == "Ae\u{301}\u{1f600}B")
+    testing::expect(
+        e.style_at(0) == 0 && e.style_at(1) == 1 && e.style_at(7) == 1 && e.style_at(8) == 0,
+    )
+    testing::expect(e->undo() && e.style_at(1) == 0 && e.selection_end() == 8)
+    testing::expect(e->redo() && e.format_flags() == STYLE_BOLD)
+    testing::expect(e->toggle_style(STYLE_ITALIC) && e.format_flags() == 3)
+    e->set_caret(4, false)
+    testing::expect(e->insert("X") && e.style_at(4) == 3 && e.style_at(5) == 3)
+    testing::expect(e->undo() && e.value() == "Ae\u{301}\u{1f600}B")
+}
+
+test "rich combining insertion inherits grapheme base style" {
+    var e = TextEdit.new_rich("")
+    testing::expect(e->toggle_style(STYLE_BOLD) && e->insert("e"))
+    testing::expect(e->toggle_style(STYLE_ITALIC) && e->insert("\u{301}"))
+    testing::expect(
+        e.value() == "e\u{301}" && e.style_at(0) == 1 && e.style_at(1) == 1 && e.style_at(2) == 1,
+    )
+    e->select_all()
+    testing::expect(e->toggle_style(STYLE_BOLD) && e.format_flags() == 0)
+    testing::expect(e->undo() && e.format_flags() == 1)
+    var plain = TextEdit.new("x")
+    testing::expect(!plain->toggle_style(STYLE_BOLD))
+}
+
+test "reversed rich selection adopts the first selected style for replacement" {
+    var e = TextEdit.new_rich("ab")
+    e->set_caret(1, false)
+    e->set_caret(2, true)
+    testing::expect(e->toggle_style(STYLE_BOLD))
+    e->set_caret(2, false)
+    e->set_caret(1, true)
+    testing::expect(e->insert("X") && e.value() == "aX" && e.style_at(1) == STYLE_BOLD)
+}
+
+test "select all rich replacement uses first grapheme style" {
+    var e = TextEdit.new_rich("ab")
+    e->set_caret(0, false)
+    e->set_caret(1, true)
+    testing::expect(e->toggle_style(STYLE_BOLD))
+    e->set_caret(2, false)
+    e->select_all()
+    testing::expect(e->insert("x") && e.style_at(0) == STYLE_BOLD)
+}

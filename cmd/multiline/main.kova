@@ -15,18 +15,19 @@ fn compose(
         .inset(24)
         .column(
             8,
-            [6]kovaui::Slot([
+            [7]kovaui::Slot([
                 kovaui::Slot.fixed(32),
                 kovaui::Slot.fixed(28),
                 kovaui::Slot.flex(1),
                 kovaui::Slot.fixed(36),
+                kovaui::Slot.fixed(34),
                 kovaui::Slot.fixed(40),
                 kovaui::Slot.fixed(24),
             ]),
         )
     )
-    ui->label(rows[0], "KovaUI 0.12 / Accessible wrapped editor")
-    ui->label(rows[1], "Drag selects / Up and Down: visible row / Ctrl+Home and End: document")
+    ui->label(rows[0], "KovaUI 0.13 / Rich text editor")
+    ui->label(rows[1], "Ctrl+arrows: words / Ctrl+B I U: styles / Drag selects")
     if expose && interactive {
         ui->field_document_view(1, rows[2], "Document", editor, theme, true)
     } else if expose {
@@ -53,15 +54,29 @@ fn compose(
         wrap_label = "Wrap: on"
     }
     ui->button(7, controls[4], own wrap_label, true)
-    ui->field_named(6, rows[4], "Private sample (not shared)", true)
-    ui->label(rows[5], "Wheel scrolls document. Tab changes focus. Esc closes.")
+    let format: List<kovaui::Rect> = rows[4].row(
+        8,
+        [3]kovaui::Slot([kovaui::Slot.flex(1), kovaui::Slot.flex(1), kovaui::Slot.flex(1)]),
+    )
+    let flags: u8 = editor.format_flags()
+    ui->toggle(8, format[0], "Bold", (flags & kovaui::STYLE_BOLD) != 0, editor.rich_enabled())
+    ui->toggle(9, format[1], "Italic", (flags & kovaui::STYLE_ITALIC) != 0, editor.rich_enabled())
+    ui->toggle(
+        10,
+        format[2],
+        "Underline",
+        (flags & kovaui::STYLE_UNDERLINE) != 0,
+        editor.rich_enabled(),
+    )
+    ui->field_named(6, rows[5], "Private sample (not shared)", true)
+    ui->label(rows[6], "Wheel scrolls document. Tab changes focus. Esc closes.")
     ui->finish_layout()
     return rows
 }
 
 fn report(ui: kovaui::Ui, e: kovaui::TextEdit) {
     kovaui::set_title(
-        "KovaUI / Multiline - bytes ${e.value().len()}, caret ${e.caret()}, select ${e.selection_start()}:${e.selection_end()}, scroll ${i32(e.vertical_scroll())}, focus ${ui.focus_id()}",
+        "KovaUI / Multiline - bytes ${e.value().len()}, caret ${e.caret()}, select ${e.selection_start()}:${e.selection_end()}, scroll ${i32(e.vertical_scroll())}, focus ${ui.focus_id()}, format ${e.format_flags()}",
     )
 }
 
@@ -76,7 +91,7 @@ fn main(args: []String) u8!std::IoError {
         return 2
     }
     var ui = kovaui::Ui.new()
-    var e = kovaui::TextEdit.new_wrapped("")
+    var e = kovaui::TextEdit.new_rich("")
     var hidden = kovaui::TextEdit.new("Unshared sample")
     var expose = true
     var first = true
@@ -93,7 +108,7 @@ fn main(args: []String) u8!std::IoError {
             let area = kovaui::Rect.new(0, 0, ev.width, ev.height)
             let rows: List<kovaui::Rect> = compose(mut ui, area, e, false, interactive, theme)
             field = rows[2]
-            secret = rows[4]
+            secret = rows[5]
             if first {
                 ui->focus_next(false)
                 kovaui::ime_focus(true)
@@ -212,6 +227,15 @@ fn main(args: []String) u8!std::IoError {
             }
             if action.id == 7 {
                 e->set_wrap(!e.wrap_enabled())
+            }
+            if action.id == 8 {
+                e->toggle_style(kovaui::STYLE_BOLD)
+            }
+            if action.id == 9 {
+                e->toggle_style(kovaui::STYLE_ITALIC)
+            }
+            if action.id == 10 {
+                e->toggle_style(kovaui::STYLE_UNDERLINE)
             }
             redraw = action.redraw
         } else if before == 1 {

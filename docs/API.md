@@ -62,3 +62,7 @@ Canvas.reserve_cards(additional) reserves up to a million total cards for known 
 ## Version 0.12.0
 
 `Ui.field_document_view(id,bounds,name,editor,theme,enabled)`, `Ui.paint(theme)` and `Ui.publish_accessibility()` opt into drawn text geometry and asynchronous automation selection/scroll, with publication after render. `EVENT_ACCESS_TEXT` (17) carries a control ID and opaque native serial; `TextEdit.automation_event(id,event,bounds,theme)` validates and consumes it on the owner thread. TextPattern adds GetBoundingRectangles, GetVisibleRanges, RangeFromPoint, Select and ScrollIntoView with actual text/selection notifications. Existing `field_document` remains read-only. See [WINDOWS.md](WINDOWS.md).
+
+## Version 0.13.0
+
+`TextEdit.move_word(right,extend)`, `delete_word(right)`, `new_rich(text)`, `rich_enabled()`, `style_at(byte_offset)`, `format_flags()`, `toggle_style(flag)` add Unicode word editing and basic rich text; constants STYLE_BOLD, STYLE_ITALIC, STYLE_UNDERLINE. Rich document UIA Word/Format units and attributes are provided for opted-in fields. See [EDITOR.md](EDITOR.md) and [WINDOWS.md](WINDOWS.md) for the exact policy and limits.

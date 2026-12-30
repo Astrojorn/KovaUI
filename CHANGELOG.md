@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.0 - Unicode word editing and basic rich text
+
+- Grapheme-safe Unicode word tokens, Ctrl+Left/Right and Ctrl+Backspace/Delete; matching UIA Word units.
+- Optional bold/italic/underline per grapheme, insertion style, undo/redo and format toolbar; UIA Format unit, individual/mixed attributes and styled geometry.
+- Bounded CRLF/UTF-16 clipboard conversion and Unicode adapter QA without interactive clipboard access. Optional actual clipboard round trip requires a verified private station, never elevated runtime.
+- No RTF/HTML interop, full regional word segmentation or live IME/screen reader certification.
+
 ## 0.12.0 - Accessible text geometry, actions and notifications
 
 - Explicit drawn-view opt-in for real clipped physical text bounds, point hit testing and visible grapheme ranges using DirectWrite on demand.

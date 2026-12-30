@@ -56,9 +56,11 @@ fn (e: mut TextEdit)->click_at(bounds: Rect, t: Theme, x: f32, y: f32, extend: b
     if e.multiline {
         at_y = y - inner.y + e.scroll_y
     }
-    let offset: usize = c::kui_edit_hit_width(
+    let offset: usize = c::kui_edit_hit_styled(
         e.text.bytes(),
         e.text.len(),
+        e.styles.bytes(),
+        e.styles.len(),
         t.text_size,
         e.wrap_width(inner),
         x - inner.x + e.scroll,
@@ -82,9 +84,11 @@ fn (e: mut TextEdit)->visual_vertical(bounds: Rect, t: Theme, down: bool, extend
     }
     var preferred: f32 = e.visual_x
     if preferred < 0 {
-        let m: c::KuiEditMetrics = c::kui_edit_metrics_width(
+        let m: c::KuiEditMetrics = c::kui_edit_metrics_styled(
             e.text.bytes(),
             e.text.len(),
+            e.styles.bytes(),
+            e.styles.len(),
             e.cursor,
             t.text_size,
             width,
@@ -95,9 +99,11 @@ fn (e: mut TextEdit)->visual_vertical(bounds: Rect, t: Theme, down: bool, extend
     if down {
         direction = 1
     }
-    let next: usize = c::kui_edit_vertical(
+    let next: usize = c::kui_edit_vertical_styled(
         e.text.bytes(),
         e.text.len(),
+        e.styles.bytes(),
+        e.styles.len(),
         e.cursor,
         t.text_size,
         width,
@@ -171,6 +177,24 @@ pub fn (e: mut TextEdit)->event(input: Event, bounds: Rect, theme: Theme) bool {
         return false
     }
     if ctrl {
+        if input.value == 37 || input.value == 39 {
+            e->move_word(input.value == 39, extend)
+            return true
+        }
+        if input.value == 8 || input.value == 46 {
+            return e->delete_word(input.value == 46)
+        }
+        if e.rich {
+            if input.value == 66 {
+                return e->toggle_style(STYLE_BOLD)
+            }
+            if input.value == 73 {
+                return e->toggle_style(STYLE_ITALIC)
+            }
+            if input.value == 85 {
+                return e->toggle_style(STYLE_UNDERLINE)
+            }
+        }
         if input.value == 65 {
             e->select_all()
             return true
@@ -245,6 +269,7 @@ pub fn (e: mut TextEdit)->draw(bounds: Rect, t: Theme, focused: bool) {
         return
     }
     var display: String = e.text.clone()
+    var styles: String = e.styles.clone()
     let left: usize = e.selection_start()
     var right: usize = e.selection_end()
     var caret: usize = e.cursor
@@ -253,12 +278,21 @@ pub fn (e: mut TextEdit)->draw(bounds: Rect, t: Theme, focused: bool) {
         display->append(e.text[..<left])
         display->append(e.preedit)
         display->append(e.text[right..])
+        if e.rich {
+            styles = ""
+            styles->append(e.styles[..<left])
+            styles->append(repeat_style(e.preedit.len(), e.typing_style))
+            styles->append(e.styles[right..])
+            styles = normalized_styles(display, styles)
+        }
         right = left + e.preedit.len()
         caret = right
     }
-    let metrics: c::KuiEditMetrics = c::kui_edit_metrics_width(
+    let metrics: c::KuiEditMetrics = c::kui_edit_metrics_styled(
         display.bytes(),
         display.len(),
+        styles.bytes(),
+        styles.len(),
         caret,
         t.text_size,
         e.wrap_width(inner),
@@ -303,9 +337,11 @@ pub fn (e: mut TextEdit)->draw(bounds: Rect, t: Theme, focused: bool) {
     if focused {
         selection = t.control
     }
-    c::kui_edit_render_width(
+    c::kui_edit_render_styled(
         display.bytes(),
         display.len(),
+        styles.bytes(),
+        styles.len(),
         left,
         right,
         caret,
@@ -354,9 +390,11 @@ pub fn (e: mut TextEdit)->automation_event(id: u32, input: Event, bounds: Rect, 
     if action.kind == 3 && right > left {
         at = previous_boundary(e.text, right)
     }
-    let metric: c::KuiEditMetrics = c::kui_edit_metrics_width(
+    let metric: c::KuiEditMetrics = c::kui_edit_metrics_styled(
         e.text.bytes(),
         e.text.len(),
+        e.styles.bytes(),
+        e.styles.len(),
         at,
         theme.text_size,
         e.wrap_width(inner),
@@ -371,9 +409,11 @@ pub fn (e: mut TextEdit)->automation_event(id: u32, input: Event, bounds: Rect, 
     if !e.wrap {
         var edge: f32 = metric.x
         if right > left {
-            let end_metric: c::KuiEditMetrics = c::kui_edit_metrics_width(
+            let end_metric: c::KuiEditMetrics = c::kui_edit_metrics_styled(
                 e.text.bytes(),
                 e.text.len(),
+                e.styles.bytes(),
+                e.styles.len(),
                 right,
                 theme.text_size,
                 0,

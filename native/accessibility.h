@@ -14,6 +14,7 @@ void access_begin(AccessibleState *s,uint32_t focused);
 int access_add(AccessibleState *s,uint32_t id,int kind,const uint8_t *text,size_t len,float x,float y,float w,float h,int enabled,int checked);
 int access_value(AccessibleState *s,uint32_t id,const uint8_t *text,size_t len);
 int access_document(AccessibleState *s,uint32_t id,const uint8_t *text,size_t len,const uint8_t *boundary,size_t left,size_t right);
+int access_style(AccessibleState *s,uint32_t id,const uint8_t *text,size_t len,const uint8_t *style,size_t style_len);
 int access_view(AccessibleState *s,uint32_t id,float x,float y,float w,float h,float size,float scroll_x,float scroll_y,float wrap_width);
 uint32_t access_action_id(AccessibleState *s,uint32_t serial);
 KuiTextAction access_take(AccessibleState *s,uint32_t serial,uint32_t id,const uint8_t *text,size_t len);

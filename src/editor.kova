@@ -3,11 +3,16 @@ import std::utf8
 
 pub const MAX_EDIT_BYTES: usize = 4096
 const HISTORY_LIMIT: usize = 64
+pub const STYLE_BOLD: u8 = 1
+pub const STYLE_ITALIC: u8 = 2
+pub const STYLE_UNDERLINE: u8 = 4
 
 struct EditSnapshot {
     text: String,
     cursor: usize,
     anchor: usize,
+    styles: String,
+    typing_style: u8,
 }
 
 pub struct TextEdit {
@@ -25,6 +30,9 @@ pub struct TextEdit {
     wrap: bool,
     drag_active: bool,
     visual_x: f32,
+    rich: bool,
+    styles: String,
+    typing_style: u8,
 }
 
 pub fn TextEdit.new(text: String) TextEdit {
@@ -39,6 +47,110 @@ pub fn TextEdit.new_wrapped(text: String) TextEdit {
     var e = TextEdit.make(text, true)
     e.wrap = true
     return e
+}
+
+pub fn TextEdit.new_rich(text: String) TextEdit {
+    var e = TextEdit.new_wrapped(text)
+    e.rich = true
+    e.styles = repeat_style(e.text.len(), 0)
+    return e
+}
+
+pub fn (e: TextEdit).rich_enabled() bool {
+    return e.rich
+}
+
+// Map is ASCII '0' through '7', one byte per UTF-8 byte. All bytes of a grapheme share a style. The
+// legacy plain model has an empty map.
+fn repeat_style(count: usize, flags: u8) String {
+    var out = ""
+    var code = ""
+    utf8::push(mut code, u32(48 + (flags & 7)))
+    for _ in 0..<count {
+        out->append(code)
+    }
+    return out
+}
+
+fn normalized_styles(text: String, styles: String) String {
+    var out = ""
+    var n: usize = 0
+    for cluster in unicode::graphemes(text) {
+        let flags: u8 = styles.bytes()[n] - 48
+        for _ in 0..<cluster.len() {
+            utf8::push(mut out, u32(48 + flags))
+        }
+        n += cluster.len()
+    }
+    return out
+}
+
+pub fn (e: TextEdit).style_at(offset: usize) u8 {
+    if !e.rich || offset >= e.styles.len() {
+        return 0
+    }
+    return e.styles.bytes()[offset] - 48
+}
+
+fn (e: mut TextEdit)->refresh_typing_style() {
+    if e.rich {
+        e.typing_style = 0
+        if e.anchor != e.cursor {
+            e.typing_style = e.style_at(e.selection_start())
+        } else if e.cursor > 0 {
+            e.typing_style = e.style_at(e.cursor - 1)
+        } else if e.text.len() > 0 {
+            e.typing_style = e.style_at(0)
+        }
+    }
+}
+
+pub fn (e: TextEdit).format_flags() u8 {
+    if !e.rich {
+        return 0
+    }
+    if e.anchor == e.cursor {
+        return e.typing_style
+    }
+    var flags: u8 = 7
+    for i in e.selection_start()..<e.selection_end() {
+        flags = flags & e.style_at(i)
+    }
+    return flags
+}
+
+pub fn (e: mut TextEdit)->toggle_style(flag: u8) bool {
+    if (
+        !e.rich
+        || (flag != STYLE_BOLD && flag != STYLE_ITALIC && flag != STYLE_UNDERLINE)
+        || e.has_composition()
+    ) {
+        return false
+    }
+    if e.anchor == e.cursor {
+        e.typing_style = e.typing_style ^ flag
+        return true
+    }
+    let start: usize = e.selection_start()
+    let end: usize = e.selection_end()
+    let remove: bool = (e.format_flags() & flag) != 0
+    var fresh = ""
+    fresh->append(e.styles[..<start])
+    for i in start..<end {
+        var bits: u8 = e.style_at(i)
+        if remove {
+            bits = bits & (7 ^ flag)
+        } else {
+            bits = bits | flag
+        }
+        utf8::push(mut fresh, u32(48 + bits))
+    }
+    fresh->append(e.styles[end..])
+    e->record()
+    e.styles = own fresh
+    e->refresh_typing_style()
+    e.follow_caret = true
+    return true
 }
 
 pub fn (e: TextEdit).wrap_enabled() bool {
@@ -78,6 +190,9 @@ fn TextEdit.make(text: String, multiline: bool) TextEdit {
         wrap: false,
         drag_active: false,
         visual_x: -1,
+        rich: false,
+        styles: "",
+        typing_style: 0,
     }
 }
 
@@ -214,6 +329,7 @@ pub fn (e: mut TextEdit)->set_caret(offset: usize, extend: bool) {
         e.anchor = e.cursor
     }
     e.preedit->clear()
+    e->refresh_typing_style()
 }
 
 pub fn (e: mut TextEdit)->select_all() {
@@ -223,6 +339,7 @@ pub fn (e: mut TextEdit)->select_all() {
     e.vertical_column = MAX_EDIT_BYTES + 1
     e.visual_x = -1
     e.preedit->clear()
+    e->refresh_typing_style()
 }
 
 pub fn (e: mut TextEdit)->move_left(extend: bool) {
@@ -242,7 +359,13 @@ pub fn (e: mut TextEdit)->move_right(extend: bool) {
 }
 
 fn (e: TextEdit).snapshot() EditSnapshot {
-    return EditSnapshot{ text: e.text.clone(), cursor: e.cursor, anchor: e.anchor }
+    return EditSnapshot{
+        text: e.text.clone(),
+        cursor: e.cursor,
+        anchor: e.anchor,
+        styles: e.styles.clone(),
+        typing_style: e.typing_style,
+    }
 }
 
 fn add_history(stack: mut List<EditSnapshot>, snap: own EditSnapshot) {
@@ -262,6 +385,8 @@ fn (e: mut TextEdit)->restore(snap: own EditSnapshot) {
     e.text = own snap.text
     e.cursor = snap.cursor
     e.anchor = snap.anchor
+    e.styles = own snap.styles
+    e.typing_style = snap.typing_style
     e.follow_caret = true
     e.vertical_column = MAX_EDIT_BYTES + 1
     e.visual_x = -1
@@ -308,7 +433,14 @@ fn (e: mut TextEdit)->replace(start: usize, end: usize, insert: String) bool {
     e.follow_caret = true
     e.vertical_column = MAX_EDIT_BYTES + 1
     e.visual_x = -1
-    if fresh == e.text {
+    var styles = ""
+    if e.rich {
+        styles->append(e.styles[..<start])
+        styles->append(repeat_style(insert.len(), e.typing_style))
+        styles->append(e.styles[end..])
+        styles = normalized_styles(fresh, styles)
+    }
+    if fresh == e.text && styles == e.styles {
         e.cursor = ceil_boundary(fresh, start + insert.len())
         e.anchor = e.cursor
         e.preedit->clear()
@@ -318,6 +450,7 @@ fn (e: mut TextEdit)->replace(start: usize, end: usize, insert: String) bool {
     e.cursor = ceil_boundary(fresh, start + insert.len())
     e.anchor = e.cursor
     e.text = own fresh
+    e.styles = own styles
     e.preedit->clear()
     return true
 }
@@ -331,6 +464,83 @@ pub fn (e: mut TextEdit)->insert(text: String) bool {
         return false
     }
     return e->replace(e.selection_start(), e.selection_end(), clean)
+}
+
+// Grapheme-token navigation: word characters form a run, whitespace separates runs, and each
+// symbol/punctuation grapheme is a token.
+fn word_class(cluster: String) u8 {
+    for cp in utf8::code_points(cluster.bytes()) {
+        if unicode::is_space(cp) {
+            return 0
+        }
+        if unicode::is_word(cp) {
+            return 1
+        }
+        return 2
+    }
+    return 0
+}
+
+fn word_left(text: String, offset: usize) usize {
+    var pos: usize = 0
+    var start: usize = 0
+    var last: u8 = 0
+    for cluster in unicode::graphemes(text) {
+        if pos >= offset {
+            break
+        }
+        let kind: u8 = word_class(cluster)
+        if kind != 0 && (kind != last || kind == 2) {
+            start = pos
+        }
+        last = kind
+        pos += cluster.len()
+    }
+    return start
+}
+
+fn word_right(text: String, offset: usize) usize {
+    var pos: usize = offset
+    var started = false
+    var first: u8 = 0
+    var skip_space = false
+    for cluster in unicode::graphemes(text[offset..]) {
+        let kind: u8 = word_class(cluster)
+        if !started {
+            started = true
+            first = kind
+            skip_space = first == 0 || first == 2
+        } else if skip_space {
+            if kind != 0 {
+                return pos
+            }
+        } else if kind != first {
+            if kind != 0 {
+                return pos
+            }
+            skip_space = true
+        }
+        pos += cluster.len()
+    }
+    return pos
+}
+
+pub fn (e: mut TextEdit)->move_word(right: bool, extend: bool) {
+    var at: usize = word_left(e.text, e.cursor)
+    if right {
+        at = word_right(e.text, e.cursor)
+    }
+    e->set_caret(at, extend)
+}
+
+pub fn (e: mut TextEdit)->delete_word(right: bool) bool {
+    if e.anchor != e.cursor {
+        return e->replace(e.selection_start(), e.selection_end(), "")
+    }
+    if right {
+        return e->replace(e.cursor, word_right(e.text, e.cursor), "")
+    }
+    return e->replace(word_left(e.text, e.cursor), e.cursor, "")
 }
 
 pub fn (e: mut TextEdit)->backspace() bool {

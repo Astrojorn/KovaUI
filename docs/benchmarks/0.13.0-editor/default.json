@@ -1,0 +1,23 @@
+{
+    "launchWindowMs":  231,
+    "dpi":  144,
+    "idleSeconds":  5.003,
+    "cpuTotalPercent":  0,
+    "workingSetMiB":  45.422,
+    "privateCommitMiB":  65.734,
+    "plainWidthPx":  54,
+    "boldWidthPx":  58,
+    "textEvents":  6,
+    "wordUnits":  "pass",
+    "formatUnits":  "pass",
+    "boldItalicUnderline":  "pass",
+    "mixedAttribute":  "pass",
+    "styleUndoRedo":  "pass",
+    "styleGeometry":  "pass",
+    "styleRangeHit":  "pass",
+    "typingStyle":  "pass",
+    "unicodeScalar":  "pass",
+    "invalidScalar":  "pass",
+    "private":  "pass",
+    "close":  "pass"
+}

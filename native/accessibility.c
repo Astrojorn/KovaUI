@@ -16,6 +16,7 @@
 #include <wchar.h>
 #include <string.h>
 #include "accessibility.h"
+#include "text_style.h"
 #define A11Y_MAX 128
 #define ACTION_MAX 16
 typedef struct TextView {float x,y,w,h,size,scroll_x,scroll_y,wrap_width;int valid;} TextView;
@@ -28,6 +29,7 @@ typedef struct Node {
     WCHAR *value;
     int has_value;
     uint8_t *boundary;
+    uint8_t *style;
     int units, left, right, document;
     uint64_t revision;
     TextView view;
@@ -71,7 +73,7 @@ AccessibleState *access_new(HWND hwnd,uint32_t window_id){
     s->refs=1;InitializeSRWLock(&s->lock);s->hwnd=hwnd;s->thread=GetCurrentThreadId();s->window_id=window_id;return s;
 }
 static void clear_values(Snapshot *snap){
-    for(unsigned i=0;i<snap->count;i++){WCHAR *v=snap->nodes[i].value;if(v){HeapFree(GetProcessHeap(),0,v);snap->nodes[i].value=NULL;}if(snap->nodes[i].boundary){HeapFree(GetProcessHeap(),0,snap->nodes[i].boundary);snap->nodes[i].boundary=NULL;}}
+    for(unsigned i=0;i<snap->count;i++){WCHAR *v=snap->nodes[i].value;if(v){HeapFree(GetProcessHeap(),0,v);snap->nodes[i].value=NULL;}if(snap->nodes[i].boundary){HeapFree(GetProcessHeap(),0,snap->nodes[i].boundary);snap->nodes[i].boundary=NULL;}if(snap->nodes[i].style){HeapFree(GetProcessHeap(),0,snap->nodes[i].style);snap->nodes[i].style=NULL;}}
     snap->count=0;
 }
 void access_destroy(AccessibleState *s){if(!s)return;AcquireSRWLockExclusive(&s->lock);s->hwnd=NULL;memset(s->actions,0,sizeof s->actions);clear_values(&s->published);clear_values(&s->staging);ReleaseSRWLockExclusive(&s->lock);state_unref(s);}
@@ -109,15 +111,27 @@ int access_document(AccessibleState *s,uint32_t id,const uint8_t *text,size_t le
     if(!map)return 0; // ValuePattern remains available on allocation failure.
     int u=0;size_t b=0;
     while(b<len){
-        if(boundary[b])map[u]=1;
+        if(boundary[b])map[u]=boundary[b]&3;
         if(b==left)n->left=u;
         if(b==right)n->right=u;
         unsigned c=text[b];size_t step=c<0x80?1:c<0xe0?2:c<0xf0?3:4;
         b+=step;u+=step==4?2:1;
     }
     if(u!=n->units){HeapFree(GetProcessHeap(),0,map);return 0;}
-    map[u]=1;if(left==len)n->left=u;if(right==len)n->right=u;
+    map[u]=boundary[len]&3;if(left==len)n->left=u;if(right==len)n->right=u;
     n->boundary=map;n->document=1;return 1;
+}
+int access_style(AccessibleState *s,uint32_t id,const uint8_t *text,size_t len,const uint8_t *style,size_t style_len){
+    if(!s||len>4096||style_len!=len||(len&&(!text||!style)))return 0;
+    Node *n=node(&s->staging,id);if(!n||!n->document||n->style)return 0;
+    if(!len)return 1;
+    WCHAR wide[4096];int units=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,(const char*)text,(int)len,wide,4096);
+    if(!units||units!=n->units||memcmp(wide,n->value,(size_t)units*sizeof(WCHAR)))return 0;
+    uint8_t *map=HeapAlloc(GetProcessHeap(),0,(size_t)units);if(!map)return 0;
+    if(!style_units(text,len,style,style_len,map,units)){HeapFree(GetProcessHeap(),0,map);return 0;}
+    // The Kova grapheme map is the authoritative range boundary.
+    for(int j=1;j<units;j++)if(map[j]!=map[j-1]&&!n->boundary[j]){HeapFree(GetProcessHeap(),0,map);return 0;}
+    n->style=map;return 1;
 }
 int access_view(AccessibleState *s,uint32_t id,float x,float y,float w,float h,float size,float scroll_x,float scroll_y,float wrap_width){
     if(!s||!isfinite(x)||!isfinite(y)||!isfinite(w)||!isfinite(h)||!isfinite(x+w)||!isfinite(y+h)||w<=0||h<=0||!isfinite(size)||size<1||size>100||
@@ -178,7 +192,7 @@ static int copy_node(Provider *p,Node *out,HWND *hwnd){
     AcquireSRWLockShared(&s->lock);
     if(s->hwnd){
         Node *n=node(&s->published,p->id);
-        if(!p->id||n){if(out&&n){*out=*n;out->value=NULL;out->boundary=NULL;}if(hwnd)*hwnd=s->hwnd;ok=1;}
+        if(!p->id||n){if(out&&n){*out=*n;out->value=NULL;out->boundary=NULL;out->style=NULL;}if(hwnd)*hwnd=s->hwnd;ok=1;}
     }
     ReleaseSRWLockShared(&s->lock);return ok;
 }
@@ -425,6 +439,8 @@ static int unit_boundary(Node *n,int p,enum TextUnit unit){
     if(p==0||p==n->units)return 1;
     if(!n->boundary[p])return 0;
     if(unit==TextUnit_Character)return 1;
+    if(unit==TextUnit_Format)return n->style&&n->style[p-1]!=n->style[p];
+    if(unit==TextUnit_Word)return (n->boundary[p]&2)!=0;
     if(unit<=TextUnit_Paragraph)return n->value[p-1]==L'\n';
     return 0;
 }
@@ -464,9 +480,21 @@ static HRESULT STDMETHODCALLTYPE range_find_text(ITextRangeProvider *i,BSTR text
 }
 static HRESULT STDMETHODCALLTYPE range_attribute(ITextRangeProvider *i,TEXTATTRIBUTEID attr,VARIANT *out){
     VariantInit(out);TextRange *r=range_obj(i);
-    AcquireSRWLockShared(&r->state->lock);int ok=range_node(r)!=NULL;ReleaseSRWLockShared(&r->state->lock);
-    if(!ok)return UIA_E_ELEMENTNOTAVAILABLE;
-    (void)attr;IUnknown *unknown=NULL;HRESULT hr=UiaGetReservedNotSupportedValue(&unknown);
+    int bit=attr==UIA_FontWeightAttributeId?1:attr==UIA_IsItalicAttributeId?2:attr==UIA_UnderlineStyleAttributeId?4:0;
+    AcquireSRWLockShared(&r->state->lock);Node *n=range_node(r);int valid=n!=NULL,mixed=0,flag=0;
+    if(n&&bit&&n->style&&n->units){
+        int a,b;endpoints(r,&a,&b);
+        if(a==b){if(a==n->units)a--;b=a+1;}
+        flag=(n->style[a]&bit)!=0;
+        for(int j=a+1;j<b;j++)if(((n->style[j]&bit)!=0)!=flag){mixed=1;break;}
+    }
+    ReleaseSRWLockShared(&r->state->lock);if(!valid)return UIA_E_ELEMENTNOTAVAILABLE;
+    if(bit&&!mixed){
+        if(bit==2)set_bool(out,flag);
+        else set_int(out,bit==1?(flag?700:400):(flag?1:0));
+        return S_OK;
+    }
+    IUnknown *unknown=NULL;HRESULT hr=mixed?UiaGetReservedMixedAttributeValue(&unknown):UiaGetReservedNotSupportedValue(&unknown);
     if(SUCCEEDED(hr)){out->vt=VT_UNKNOWN;out->punkVal=unknown;}return hr;
 }
 static HRESULT range_unimplemented(TextRange *r){
@@ -478,7 +506,7 @@ static HRESULT range_unimplemented(TextRange *r){
 // neither the renderer's COM objects nor the window lock escape to DirectWrite.
 typedef struct TextGeometry {
     AccessibleState *state;uint32_t id;uint64_t revision;HWND hwnd;
-    TextView view;int units,visible;WCHAR value[4097];uint8_t boundary[4097];
+    TextView view;int units,visible,styled;WCHAR value[4097];uint8_t boundary[4097],style[4096];
     POINT origin;RECT client;double scale,clip_l,clip_t,clip_r,clip_b;
 } TextGeometry;
 static HRESULT geometry_load(AccessibleState *s,uint32_t id,uint64_t revision,TextGeometry *g){
@@ -487,7 +515,7 @@ static HRESULT geometry_load(AccessibleState *s,uint32_t id,uint64_t revision,Te
     if(s->hwnd&&n&&n->document&&(!revision||n->revision==revision)){
         if(!n->view.valid)hr=UIA_E_NOTSUPPORTED;
         else{g->state=s;g->id=id;g->revision=n->revision;g->hwnd=s->hwnd;g->view=n->view;g->units=n->units;
-            memcpy(g->value,n->value,((size_t)n->units+1)*sizeof(WCHAR));memcpy(g->boundary,n->boundary,(size_t)n->units+1);hr=S_OK;}
+            memcpy(g->value,n->value,((size_t)n->units+1)*sizeof(WCHAR));memcpy(g->boundary,n->boundary,(size_t)n->units+1);if(n->style){g->styled=1;memcpy(g->style,n->style,(size_t)n->units);}hr=S_OK;}
     }
     ReleaseSRWLockShared(&s->lock);if(FAILED(hr))return hr;
     if(!ClientToScreen(g->hwnd,&g->origin)||!GetClientRect(g->hwnd,&g->client))return UIA_E_ELEMENTNOTAVAILABLE;
@@ -500,7 +528,7 @@ static HRESULT geometry_load(AccessibleState *s,uint32_t id,uint64_t revision,Te
 }
 static int geometry_current(TextGeometry *g){
     AccessibleState *s=g->state;int valid=0;AcquireSRWLockShared(&s->lock);Node *n=node(&s->published,g->id);
-    if(s->hwnd==g->hwnd&&n&&n->document&&n->revision==g->revision&&!memcmp(&n->view,&g->view,sizeof(TextView)))valid=1;
+    if(s->hwnd==g->hwnd&&n&&n->document&&n->revision==g->revision&&!memcmp(&n->view,&g->view,sizeof(TextView))&&g->styled==(n->style!=NULL)&&(!n->style||!memcmp(n->style,g->style,(size_t)n->units)))valid=1;
     ReleaseSRWLockShared(&s->lock);
     if(!valid)return 0;
     POINT now={0};RECT client={0};
@@ -512,6 +540,7 @@ static HRESULT geometry_layout(TextGeometry *g,IDWriteTextLayout **out){
     if(SUCCEEDED(hr))hr=IDWriteFactory_CreateTextFormat(f,L"Segoe UI",NULL,DWRITE_FONT_WEIGHT_NORMAL,DWRITE_FONT_STYLE_NORMAL,DWRITE_FONT_STRETCH_NORMAL,g->view.size,L"en-US",&format);
     if(SUCCEEDED(hr))hr=IDWriteTextFormat_SetWordWrapping(format,g->view.wrap_width>0?DWRITE_WORD_WRAPPING_WRAP:DWRITE_WORD_WRAPPING_NO_WRAP);
     if(SUCCEEDED(hr))hr=IDWriteFactory_CreateTextLayout(f,g->value,(UINT32)g->units,format,g->view.wrap_width>0?fmaxf(1,g->view.wrap_width):100000.f,1000000.f,out);
+    if(SUCCEEDED(hr)&&g->styled){hr=apply_text_styles(*out,g->style,g->units);if(FAILED(hr)){IDWriteTextLayout_Release(*out);*out=NULL;}}
     if(format)IDWriteTextFormat_Release(format);if(f)IDWriteFactory_Release(f);
     return hr;
 }
@@ -719,7 +748,7 @@ void access_commit(AccessibleState *s){
         Node *n=&s->staging.nodes[j],*p=node(&s->published,n->id);
         if(n->document){
             int same=p&&p->document&&p->units==n->units&&!memcmp(p->value,n->value,(size_t)n->units*sizeof(WCHAR));
-            if(listening&&p&&p->document){int sel=p->left!=n->left||p->right!=n->right;if(!same||sel)text_changes[text_count++]=(struct TextChange){n->id,!same,sel};}
+            if(listening&&p&&p->document){int sel=p->left!=n->left||p->right!=n->right;int format=same&&((p->style!=NULL)!=(n->style!=NULL)||(p->style&&n->style&&memcmp(p->style,n->style,(size_t)n->units)));if(!same||format||sel)text_changes[text_count++]=(struct TextChange){n->id,!same||format,sel};}
             if(same)n->revision=p->revision;
             else if(s->revision!=UINT64_MAX)n->revision=++s->revision;
             else n->document=0;
