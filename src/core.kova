@@ -7,6 +7,9 @@ pub const EVENT_CLICK: i32 = 2
 pub const EVENT_KEY: i32 = 3
 pub const EVENT_SCROLL: i32 = 4
 pub const EVENT_RESIZE: i32 = 5
+pub const EVENT_TEXT: i32 = 6
+pub const EVENT_IME_UPDATE: i32 = 7
+pub const EVENT_IME_COMMIT: i32 = 8
 
 pub struct Rect {
     pub x: f32,

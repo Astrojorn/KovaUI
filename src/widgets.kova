@@ -12,6 +12,7 @@ const KIND_TOGGLE: i32 = 4
 const KIND_PROGRESS: i32 = 5
 const KIND_PANEL: i32 = 6
 const KIND_DIVIDER: i32 = 7
+const KIND_FIELD: i32 = 8
 
 pub struct Theme {
     pub background: u32,
@@ -123,7 +124,7 @@ fn (ui: mut Ui)->add(
     fraction: f32,
 ) bool {
     if (
-        (kind == KIND_BUTTON || kind == KIND_CHECK || kind == KIND_TOGGLE)
+        (kind == KIND_BUTTON || kind == KIND_CHECK || kind == KIND_TOGGLE || kind == KIND_FIELD)
         && (id == 0 || ui.has_id(id))
     ) {
         return false
@@ -164,6 +165,10 @@ pub fn (ui: mut Ui)->toggle(
     enabled: bool,
 ) bool {
     return ui->add(KIND_TOGGLE, id, bounds, own text, enabled, checked, 0)
+}
+
+pub fn (ui: mut Ui)->field(id: u32, bounds: Rect, enabled: bool) bool {
+    return ui->add(KIND_FIELD, id, bounds, "", enabled, false, 0)
 }
 
 pub fn (ui: mut Ui)->label(bounds: Rect, text: own String) {
@@ -262,7 +267,7 @@ pub fn (ui: mut Ui)->event(e: Event) Action {
     }
     if e.kind == EVENT_KEY && (e.value == KEY_ENTER || e.value == KEY_SPACE) {
         for w in ui.items {
-            if w.id == ui.focused && w.interactive() {
+            if w.id == ui.focused && w.interactive() && w.kind != KIND_FIELD {
                 return Action{ id: w.id, redraw: true }
             }
         }
@@ -279,6 +284,9 @@ pub fn (ui: Ui).draw(theme: Theme) {
 fn (w: Widget).paint(t: Theme, focus: bool) {
     let r: Rect = w.bounds
     if r.w <= 0 || r.h <= 0 {
+        return
+    }
+    if w.kind == KIND_FIELD {
         return
     }
     if w.kind == KIND_PANEL {

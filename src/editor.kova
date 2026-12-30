@@ -1,0 +1,299 @@
+import std::unicode
+import std::utf8
+
+pub const MAX_EDIT_BYTES: usize = 4096
+const HISTORY_LIMIT: usize = 64
+
+struct EditSnapshot {
+    text: String,
+    cursor: usize,
+    anchor: usize,
+}
+
+pub struct TextEdit {
+    text: String,
+    cursor: usize,
+    anchor: usize,
+    undo_stack: List<EditSnapshot>,
+    redo_stack: List<EditSnapshot>,
+    preedit: String,
+    scroll: f32,
+}
+
+pub fn TextEdit.new(text: String) TextEdit {
+    let clean: String = clean_line(text)
+    let n: usize = clean.len()
+    return TextEdit{
+        text: own clean,
+        cursor: n,
+        anchor: n,
+        undo_stack: List<EditSnapshot>.new(),
+        redo_stack: List<EditSnapshot>.new(),
+        preedit: "",
+        scroll: 0,
+    }
+}
+
+pub fn (e: TextEdit).value() String {
+    return e.text.clone()
+}
+
+pub fn (e: TextEdit).caret() usize {
+    return e.cursor
+}
+
+pub fn (e: TextEdit).selection_start() usize {
+    if e.cursor < e.anchor {
+        return e.cursor
+    }
+    return e.anchor
+}
+
+pub fn (e: TextEdit).selection_end() usize {
+    if e.cursor > e.anchor {
+        return e.cursor
+    }
+    return e.anchor
+}
+
+pub fn (e: TextEdit).selected_text() String {
+    return e.text[e.selection_start()..<e.selection_end()].clone()
+}
+
+pub fn (e: TextEdit).composition() String {
+    return e.preedit.clone()
+}
+
+pub fn (e: TextEdit).has_composition() bool {
+    return e.preedit.len() > 0
+}
+
+pub fn (e: TextEdit).can_undo() bool {
+    return e.undo_stack.len() > 0
+}
+
+pub fn (e: TextEdit).can_redo() bool {
+    return e.redo_stack.len() > 0
+}
+
+fn clean_line(text: String) String {
+    if !utf8::is_valid(text.bytes()) {
+        return ""
+    }
+    var out = ""
+    for cluster in unicode::graphemes(text) {
+        var part = ""
+        for cp in utf8::code_points(cluster.bytes()) {
+            if cp == 10 || cp == 13 || cp == 9 {
+                part->append(" ")
+            } else {
+                if cp >= 32 && cp != 127 && !(cp >= 128 && cp <= 159) {
+                    utf8::push(mut part, cp)
+                }
+            }
+        }
+        if part.len() > MAX_EDIT_BYTES - out.len() {
+            break
+        }
+        out->append(part)
+    }
+    return out
+}
+
+fn floor_boundary(text: String, offset: usize) usize {
+    var n: usize = 0
+    for g in unicode::graphemes(text) {
+        if g.len() > offset - n {
+            return n
+        }
+        n += g.len()
+        if n >= offset {
+            return n
+        }
+    }
+    return n
+}
+
+fn ceil_boundary(text: String, offset: usize) usize {
+    var n: usize = 0
+    if offset == 0 {
+        return 0
+    }
+    for g in unicode::graphemes(text) {
+        n += g.len()
+        if n >= offset {
+            return n
+        }
+    }
+    return n
+}
+
+fn previous_boundary(text: String, offset: usize) usize {
+    var n: usize = 0
+    for g in unicode::graphemes(text) {
+        if n + g.len() >= offset {
+            return n
+        }
+        n += g.len()
+    }
+    return n
+}
+
+fn next_boundary(text: String, offset: usize) usize {
+    var n: usize = 0
+    for g in unicode::graphemes(text) {
+        n += g.len()
+        if n > offset {
+            return n
+        }
+    }
+    return n
+}
+
+pub fn (e: mut TextEdit)->set_caret(offset: usize, extend: bool) {
+    e.cursor = floor_boundary(e.text, offset)
+    if !extend {
+        e.anchor = e.cursor
+    }
+    e.preedit->clear()
+}
+
+pub fn (e: mut TextEdit)->select_all() {
+    e.anchor = 0
+    e.cursor = e.text.len()
+    e.preedit->clear()
+}
+
+pub fn (e: mut TextEdit)->move_left(extend: bool) {
+    if !extend && e.anchor != e.cursor {
+        e->set_caret(e.selection_start(), false)
+        return
+    }
+    e->set_caret(previous_boundary(e.text, e.cursor), extend)
+}
+
+pub fn (e: mut TextEdit)->move_right(extend: bool) {
+    if !extend && e.anchor != e.cursor {
+        e->set_caret(e.selection_end(), false)
+        return
+    }
+    e->set_caret(next_boundary(e.text, e.cursor), extend)
+}
+
+fn (e: TextEdit).snapshot() EditSnapshot {
+    return EditSnapshot{ text: e.text.clone(), cursor: e.cursor, anchor: e.anchor }
+}
+
+fn add_history(stack: mut List<EditSnapshot>, snap: own EditSnapshot) {
+    if stack.len() >= HISTORY_LIMIT {
+        stack->drop_first(1)
+    }
+    stack->push(own snap)
+}
+
+fn (e: mut TextEdit)->record() {
+    let before: EditSnapshot = e.snapshot()
+    add_history(mut e.undo_stack, own before)
+    e.redo_stack->clear()
+}
+
+fn (e: mut TextEdit)->restore(snap: own EditSnapshot) {
+    e.text = own snap.text
+    e.cursor = snap.cursor
+    e.anchor = snap.anchor
+    e.preedit->clear()
+}
+
+pub fn (e: mut TextEdit)->undo() bool {
+    let snap: ?EditSnapshot = e.undo_stack->pop()
+    if snap == null {
+        return false
+    }
+    let before: EditSnapshot = e.snapshot()
+    add_history(mut e.redo_stack, own before)
+    e->restore(own snap)
+    return true
+}
+
+pub fn (e: mut TextEdit)->redo() bool {
+    let snap: ?EditSnapshot = e.redo_stack->pop()
+    if snap == null {
+        return false
+    }
+    let before: EditSnapshot = e.snapshot()
+    add_history(mut e.undo_stack, own before)
+    e->restore(own snap)
+    return true
+}
+
+fn (e: mut TextEdit)->replace(start: usize, end: usize, insert: String) bool {
+    if (
+        start > end
+        || end > e.text.len()
+        || insert.len() > MAX_EDIT_BYTES - (e.text.len() - (end - start))
+    ) {
+        return false
+    }
+    if start == end && insert.len() == 0 {
+        return false
+    }
+    var fresh = ""
+    fresh->append(e.text[..<start])
+    fresh->append(insert)
+    fresh->append(e.text[end..])
+    if fresh == e.text {
+        e.cursor = ceil_boundary(fresh, start + insert.len())
+        e.anchor = e.cursor
+        e.preedit->clear()
+        return false
+    }
+    e->record()
+    e.cursor = ceil_boundary(fresh, start + insert.len())
+    e.anchor = e.cursor
+    e.text = own fresh
+    e.preedit->clear()
+    return true
+}
+
+pub fn (e: mut TextEdit)->insert(text: String) bool {
+    if text.len() == 0 || text.len() > MAX_EDIT_BYTES || !utf8::is_valid(text.bytes()) {
+        return false
+    }
+    let clean: String = clean_line(text)
+    if clean.len() == 0 {
+        return false
+    }
+    return e->replace(e.selection_start(), e.selection_end(), clean)
+}
+
+pub fn (e: mut TextEdit)->backspace() bool {
+    if e.anchor != e.cursor {
+        return e->replace(e.selection_start(), e.selection_end(), "")
+    }
+    return e->replace(previous_boundary(e.text, e.cursor), e.cursor, "")
+}
+
+pub fn (e: mut TextEdit)->delete_forward() bool {
+    if e.anchor != e.cursor {
+        return e->replace(e.selection_start(), e.selection_end(), "")
+    }
+    return e->replace(e.cursor, next_boundary(e.text, e.cursor), "")
+}
+
+pub fn (e: mut TextEdit)->set_composition(text: String) {
+    let clean: String = clean_line(text)
+    if clean.len() > MAX_EDIT_BYTES - (e.text.len() - (e.selection_end() - e.selection_start())) {
+        e.preedit->clear()
+        return
+    }
+    e.preedit = own clean
+}
+
+pub fn (e: mut TextEdit)->cancel_composition() {
+    e.preedit->clear()
+}
+
+pub fn (e: mut TextEdit)->commit_composition(text: String) bool {
+    e.preedit->clear()
+    return e->insert(text)
+}

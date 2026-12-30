@@ -15,4 +15,12 @@ void kui_label(const uint8_t *bytes, size_t len,float x,float y,float w,float h,
 void kui_clip(float x,float y,float w,float h);
 void kui_unclip(void);
 int32_t kui_frames(void);
+int32_t kui_read_ime(uint8_t *out,size_t cap);
+void kui_ime_focus(int32_t active);
+void kui_ime_position(float x,float y,float h);
+int32_t kui_clipboard_write(const uint8_t *text,size_t len);
+int32_t kui_clipboard_read(uint8_t *out,size_t cap);
+float kui_edit_caret(const uint8_t *text,size_t len,size_t pos,float size);
+size_t kui_edit_hit(const uint8_t *text,size_t len,float size,float x);
+void kui_edit_render(const uint8_t *text,size_t len,size_t left,size_t right,size_t caret,float x,float y,float w,float h,float scroll,float size,uint32_t fg,uint32_t sel,uint32_t cursor,int32_t focused);
 #endif

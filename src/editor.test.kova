@@ -1,0 +1,148 @@
+import std::testing
+
+test "grapheme movement and deletion preserve UTF8" {
+    var e = TextEdit.new("Ae\u{301}\u{1f469}\u{200d}\u{1f4bb}B")
+    e->move_left(false)
+    e->move_left(false)
+    testing::expect(e.caret() == 4)
+    testing::expect(e->backspace())
+    testing::expect(e.value() == "A\u{1f469}\u{200d}\u{1f4bb}B")
+    testing::expect(e->delete_forward())
+    testing::expect(e.value() == "AB")
+}
+
+test "selection replacement and undo redo" {
+    var e = TextEdit.new("abcdef")
+    e->set_caret(2, false)
+    e->set_caret(4, true)
+    testing::expect(e.selected_text() == "cd")
+    testing::expect(e->insert("X") && e.value() == "abXef")
+    testing::expect(e->undo() && e.value() == "abcdef" && e.selected_text() == "cd")
+    testing::expect(e->redo() && e.value() == "abXef")
+    e->undo()
+    e->insert("Y")
+    testing::expect(!e.can_redo() && e.value() == "abYef")
+}
+
+test "select all and collapse selection on arrows" {
+    var e = TextEdit.new("abc")
+    e->select_all()
+    e->move_left(false)
+    testing::expect(e.caret() == 0 && e.selection_end() == 0)
+    e->select_all()
+    e->move_right(false)
+    testing::expect(e.caret() == 3 && e.selection_start() == 3)
+    e->select_all()
+    testing::expect(e->backspace() && e.value() == "")
+}
+
+test "bounded editor rejects overflow and sanitizes one line" {
+    var e = TextEdit.new("hello")
+    e->select_all()
+    e->insert("a\nb\tc")
+    testing::expect(e.value() == "a b c")
+    var big = ""
+    for _ in 0..<4096 {
+        big->append("a")
+    }
+    testing::expect(!e->insert(big))
+    e->select_all()
+    testing::expect(e->insert(big) && e.value().len() == MAX_EDIT_BYTES)
+    testing::expect(!e->insert("b"))
+}
+
+test "composition is transient until commit" {
+    var e = TextEdit.new("abc")
+    e->select_all()
+    e->set_composition("abc")
+    testing::expect(e.value() == "abc" && e.composition() == "abc" && !e.can_undo())
+    e->commit_composition("\u{65e5}\u{672c}")
+    testing::expect(e.value() == "\u{65e5}\u{672c}" && e.composition() == "")
+    testing::expect(e->undo() && e.value() == "abc")
+}
+
+test "no-op edits do not fill undo history" {
+    var e = TextEdit.new("")
+    testing::expect(!e->backspace() && !e->delete_forward() && !e.can_undo())
+    e->insert("a")
+    e->select_all()
+    testing::expect(!e->insert("a"))
+    testing::expect(e->undo() && e.value() == "")
+}
+
+test "incremental combining mark input joins prior grapheme" {
+    var e = TextEdit.new("")
+    let bounds = Rect.new(0, 0, 100, 40)
+    let theme = Theme.dark()
+    testing::expect(
+        e->event(
+            Event{ kind: EVENT_TEXT, x: 0, y: 0, width: 0, height: 0, value: 65, .. },
+            bounds,
+            theme,
+        ),
+    )
+    testing::expect(
+        e->event(
+            Event{ kind: EVENT_TEXT, x: 0, y: 0, width: 0, height: 0, value: 101, .. },
+            bounds,
+            theme,
+        ),
+    )
+    testing::expect(
+        e->event(
+            Event{ kind: EVENT_TEXT, x: 0, y: 0, width: 0, height: 0, value: 769, .. },
+            bounds,
+            theme,
+        ),
+    )
+    testing::expect(e.value() == "Ae\u{301}" && e.caret() == 4)
+}
+
+test "field focus does not activate on space or enter" {
+    var ui = Ui.new()
+    ui->field(10, Rect.new(0, 0, 100, 40), true)
+    ui->button(20, Rect.new(0, 50, 100, 40), "Other", true)
+    ui->focus_next(false)
+    testing::expect(ui.focus_id() == 10)
+    let input = Event{ kind: EVENT_KEY, x: 0, y: 0, width: 0, height: 0, value: KEY_SPACE, .. }
+    testing::expect(ui->event(input).id == 0)
+}
+
+test "shift selection and control undo redo through editor events" {
+    var e = TextEdit.new("abc")
+    let bounds = Rect.new(0, 0, 100, 40)
+    let t = Theme.dark()
+    let left = Event{ kind: EVENT_KEY, x: 0, y: 0, width: 0, height: 0, value: 37, mods: MOD_SHIFT }
+    e->event(left, bounds, t)
+    testing::expect(e.selected_text() == "c")
+    e->event(Event{ kind: EVENT_TEXT, x: 0, y: 0, width: 0, height: 0, value: 88, .. }, bounds, t)
+    testing::expect(e.value() == "abX")
+    e->event(
+        Event{ kind: EVENT_KEY, x: 0, y: 0, width: 0, height: 0, value: 90, mods: MOD_CTRL },
+        bounds,
+        t,
+    )
+    testing::expect(e.value() == "abc" && e.selected_text() == "c")
+    e->event(
+        Event{
+            kind: EVENT_KEY,
+            x: 0,
+            y: 0,
+            width: 0,
+            height: 0,
+            value: 90,
+            mods: MOD_CTRL | MOD_SHIFT,
+        },
+        bounds,
+        t,
+    )
+    testing::expect(e.value() == "abX")
+}
+
+test "navigation keeps committed text unchanged during IME preedit" {
+    var e = TextEdit.new("abc")
+    e->set_composition("\u{65e5}")
+    let back = Event{ kind: EVENT_KEY, x: 0, y: 0, width: 0, height: 0, value: 8, .. }
+    testing::expect(!e->event(back, Rect.new(0, 0, 100, 40), Theme.dark()))
+    testing::expect(e.value() == "abc" && e.has_composition())
+}

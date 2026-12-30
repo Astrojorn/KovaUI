@@ -23,3 +23,5 @@ Control IDs must be unique and non-zero; insertion returns false for duplicates 
 ## Limits
 
 The preview uses an immediate construction pass, layout by row/column rather than a constraint solver, simple activation on mouse release/key-down, fixed line-height text and no accessibility tree. It has no hover/press-state capture, text input or focus restoration across OS windows. Shift+Tab behavior is unit-tested; native Shift modifier integration is not separately tested by the GUI script. One native window per process, Windows x64. No API stability promise.
+
+Version 0.3 adds field(id, rect, enabled) registration and special focus routing; see [TextEdit](EDITOR.md). The field owns no text itself; the consumer preserves a TextEdit instance.

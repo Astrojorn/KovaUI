@@ -9,3 +9,5 @@ Rendering contract: draw on WM_PAINT after invalidation, no animation/timer loop
 Benchmark: report CPU, memory and elapsed time with conditions; don't equate executable size to resident RAM or assume performance across platforms. See docs/VALIDATION.md.
 
 Version 0.2.0 acceptance: deterministic fixed/weighted automatic layout, reusable Kova components and themes, stable focus IDs, click and keyboard action routing, real gallery and external consumer import. Preserve GPU-only native backend, one-window limit, original API and v0.1.0 artifacts. No text editing, IME, UIA or canvas migration in this step.
+
+Version 0.3.0 acceptance: bounded single-line Kova edit state with UTF-8 grapheme boundaries, selection, undo/redo, DirectWrite hit testing and native input; explicit clipboard and experimental IME support with limitations documented. Native GUI and prior regression tests, separate consumer, no clipboard mutation during automated tests. No rich editing, canvas, UIA or other application migration.

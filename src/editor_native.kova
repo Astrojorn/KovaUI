@@ -1,0 +1,212 @@
+import c
+import std::utf8
+
+pub const MOD_CTRL: u32 = 2
+
+#c(thread_bound)
+pub fn ime_focus(active: bool) {
+    var value: i32 = 0
+    if active {
+        value = 1
+    }
+    c::kui_ime_focus(value)
+}
+
+#c(thread_bound)
+fn read_ime_text() String {
+    var buf = [4096]u8.filled(0)
+    let n: i32 = c::kui_read_ime(mut buf, buf.len())
+    if n < 0 || n > 4096 {
+        return ""
+    }
+    return String.over(buf[..<usize(n)]).clone()
+}
+
+#c(thread_bound)
+pub fn (e: TextEdit).copy_selection() bool {
+    let s: String = e.selected_text()
+    if s.len() == 0 {
+        return false
+    }
+    return c::kui_clipboard_write(s.bytes(), s.len()) == 1
+}
+
+pub fn (e: mut TextEdit)->cut_selection() bool {
+    if !e.copy_selection() {
+        return false
+    }
+    return e->backspace()
+}
+
+#c(thread_bound)
+pub fn (e: mut TextEdit)->paste() bool {
+    var buf = [4096]u8.filled(0)
+    let n: i32 = c::kui_clipboard_read(mut buf, buf.len())
+    if n <= 0 || n > 4096 {
+        return false
+    }
+    let text = String.over(buf[..<usize(n)])
+    return e->insert(text)
+}
+
+#c(thread_bound)
+fn (e: mut TextEdit)->click_at(bounds: Rect, t: Theme, x: f32, extend: bool) {
+    let inner: Rect = bounds.inset(t.padding)
+    let offset: usize = c::kui_edit_hit(
+        e.text.bytes(),
+        e.text.len(),
+        t.text_size,
+        x - inner.x + e.scroll,
+    )
+    e->set_caret(offset, extend)
+}
+
+pub fn (e: mut TextEdit)->event(input: Event, bounds: Rect, theme: Theme) bool {
+    let extend: bool = (input.mods & MOD_SHIFT) != 0
+    let ctrl: bool = (input.mods & MOD_CTRL) != 0
+    if input.kind == EVENT_CLICK && bounds.contains(input.x, input.y) {
+        if e.has_composition() {
+            ime_focus(false)
+            ime_focus(true)
+            e->cancel_composition()
+        }
+        e->click_at(bounds, theme, input.x, extend)
+        return true
+    }
+    if input.kind == EVENT_TEXT {
+        if (
+            input.value < 32
+            || input.value > 0x10ffff
+            || (input.value >= 0xd800 && input.value <= 0xdfff)
+        ) {
+            return false
+        }
+        var s = ""
+        utf8::push(mut s, u32(input.value))
+        return e->insert(s)
+    }
+    if input.kind == EVENT_IME_UPDATE {
+        e->set_composition(read_ime_text())
+        return true
+    }
+    if input.kind == EVENT_IME_COMMIT {
+        e->commit_composition(read_ime_text())
+        return true
+    }
+    if input.kind != EVENT_KEY || e.has_composition() {
+        return false
+    }
+    if ctrl {
+        if input.value == 65 {
+            e->select_all()
+            return true
+        }
+        if input.value == 67 {
+            e.copy_selection()
+            return false
+        }
+        if input.value == 88 {
+            return e->cut_selection()
+        }
+        if input.value == 86 {
+            return e->paste()
+        }
+        if input.value == 90 {
+            if extend {
+                return e->redo()
+            }
+            return e->undo()
+        }
+        if input.value == 89 {
+            return e->redo()
+        }
+    }
+    if input.value == 37 {
+        e->move_left(extend)
+        return true
+    }
+    if input.value == 39 {
+        e->move_right(extend)
+        return true
+    }
+    if input.value == 36 {
+        e->set_caret(0, extend)
+        return true
+    }
+    if input.value == 35 {
+        e->set_caret(e.text.len(), extend)
+        return true
+    }
+    if input.value == 8 {
+        return e->backspace()
+    }
+    if input.value == 46 {
+        return e->delete_forward()
+    }
+    return false
+}
+
+#c(thread_bound)
+pub fn (e: mut TextEdit)->draw(bounds: Rect, t: Theme, focused: bool) {
+    if bounds.w <= 0 || bounds.h <= 0 {
+        return
+    }
+    if focused {
+        bounds.fill(t.radius, t.accent)
+    } else {
+        bounds.fill(t.radius, t.border)
+    }
+    bounds.inset(2).fill(t.radius, t.surface)
+    let inner: Rect = bounds.inset(t.padding)
+    if inner.w <= 0 || inner.h <= 0 {
+        return
+    }
+    var display: String = e.text.clone()
+    let left: usize = e.selection_start()
+    var right: usize = e.selection_end()
+    var caret: usize = e.cursor
+    if e.preedit.len() > 0 {
+        display = ""
+        display->append(e.text[..<left])
+        display->append(e.preedit)
+        display->append(e.text[right..])
+        right = left + e.preedit.len()
+        caret = right
+    }
+    let x: f32 = c::kui_edit_caret(display.bytes(), display.len(), caret, t.text_size)
+    if x < e.scroll {
+        e.scroll = nonneg(x)
+    }
+    if x - e.scroll > inner.w - 3 {
+        e.scroll = nonneg(x - inner.w + 3)
+    }
+    if display.len() == 0 {
+        e.scroll = 0
+    }
+    var f: i32 = 0
+    if focused {
+        f = 1
+        c::kui_ime_position(inner.x + x - e.scroll, inner.y, t.text_size * 1.3)
+    }
+    var selection: u32 = t.border
+    if focused {
+        selection = t.control
+    }
+    c::kui_edit_render(
+        display.bytes(),
+        display.len(),
+        left,
+        right,
+        caret,
+        inner.x,
+        inner.y,
+        inner.w,
+        inner.h,
+        e.scroll,
+        t.text_size,
+        t.text,
+        selection,
+        t.accent,
+        f,
+    )
+}

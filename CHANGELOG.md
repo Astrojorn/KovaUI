@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 — Native text editing
+
+- Single-line grapheme-aware TextEdit model, selection, caret, bounded undo/redo.
+- DirectWrite hit tests/selection and horizontal scroll, UTF-16 surrogate handling.
+- Text field focus and keyboard editing events, explicit Unicode clipboard bridge.
+- Experimental IMM32 preedit/result and candidate positioning (live IME/clipboard validation pending).
+- 23 unit tests and GUI/editor + gallery regressions; previous artifacts preserved.
+
 ## 0.2.0 — Components and layout
 
 - Automatic fixed/weighted rows and columns with bounded overflow.

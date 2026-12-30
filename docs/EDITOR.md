@@ -1,0 +1,22 @@
+# Native text editing — KovaUI 0.3.0
+
+The experimental single-line editor is composed of a Kova-owned `TextEdit` model and the same DirectWrite/Direct2D native adapter used by the rest of the toolkit. The model does not depend on a window, and its UTF-8 selection/history operations are unit-testable. No WebView is used.
+
+## Model
+
+- `TextEdit.new(text)`, `value()`, `caret()`, `selection_start()`, `selection_end()`, `selected_text()`.
+- `set_caret(byte_offset, extend)`: snap to an extended grapheme boundary. `move_left(extend)`, `move_right(extend)`, `select_all()`, `insert(text)`, `backspace()`, `delete_forward()`.
+- `undo()`, `redo()`, `can_undo()`, `can_redo()`: bounded history of up to 64 snapshots per stack. Text is bounded to 4096 UTF-8 bytes. An edit that would exceed the bound is rejected, selection preserved; a multi-line paste is flattened to a single line, tabs/newlines become spaces. Invalid UTF-8 is rejected for insertion. The model works with byte offsets but moves by extended Unicode grapheme clusters (combining marks, emoji ZWJ and regional indicator sequences), not individual bytes.
+- `set_composition(text)`, `composition()`, `has_composition()`, `commit_composition(text)`, `cancel_composition()`: IME preedit remains separate from committed text/history. Commit is a single undoable operation.
+
+## Integration
+
+Register a `ui->field(stable_id, rect, enabled)` as part of the normal layout/focus pass. Focus navigation remains in `Ui`, but field painting and edit state are the consumer's responsibility. Route click and editing keys to the corresponding `TextEdit->event(event, rect, theme)` when that field is focused. Tab stays with `Ui`. On field focus changes call `kovaui::ime_focus(true/false)` and cancel preedit on blur. Draw `TextEdit->draw(rect, theme, focused)` inside a begin/end frame; it adjusts horizontal scroll to keep the caret visible. The library uses DirectWrite text-layout hit tests for pointer-to-byte conversion, selection rectangles, and caret placement. No approximate per-character pixel calculation.
+
+Key support: arrows (Shift extends selection), Home/End, Backspace, Delete, Ctrl+A/C/X/V/Z/Y, Ctrl+Shift+Z. Use `copy_selection()`, `cut_selection()`, `paste()` only on explicit action. Clipboard calls are synchronous, Unicode text only, and may return false when unavailable, busy, empty or larger than the bound. No automatic clipboard polling or logging. The editor demo reports only byte counts and selection positions in the window title; it does not put user text in diagnostics.
+
+Windows events: `EVENT_TEXT` supplies a Unicode scalar (WM_CHAR UTF-16 surrogate pairs reconstructed; WM_UNICHAR also handled). `EVENT_IME_UPDATE` and `EVENT_IME_COMMIT` supply the bounded preedit/result through the native adapter. `Event.mods` includes Shift and Ctrl bits. IMM32 candidate positioning is implemented experimentally for the focused field. The GUI script verified Unicode WM_CHAR, surrogate pairs, grapheme navigation, click hit testing, delete, select and history; **no live IME or system clipboard mutation was performed**. IME behavior should be manually tested with installed input methods, including Japanese/Chinese composition, commit/cancel and candidate positioning. For manual clipboard testing, use non-sensitive sample text in the editor.
+
+## Limitations
+
+One line, one window; no multiline/rich editor, visual bidi caret navigation, word-segment shortcuts, mouse drag selection, blinking caret, TSF-specific compatibility, password field, search or accessibility semantics. IME preview is highlighted rather than showing each composition clause. The library represents grapheme boundaries and uses native shaping, but full multilingual input validation, clipboard interoperability and accessibility are still future work. The native rendering code is not independently security-audited. See [validation](VALIDATION-0.3.0.md).

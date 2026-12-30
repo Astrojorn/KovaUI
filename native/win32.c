@@ -11,9 +11,11 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <math.h>
+#include <string.h>
+#include <imm.h>
 #include "../c.h"
 
-enum { DRAW=1, CLICK=2, KEY=3, SCROLL=4, RESIZE=5 };
+enum { DRAW=1, CLICK=2, KEY=3, SCROLL=4, RESIZE=5, TEXT_INPUT=6, IME_UPDATE=7, IME_COMMIT=8 };
 static HWND win;
 static DWORD owner;
 static ID2D1Factory *factory;
@@ -26,6 +28,11 @@ static unsigned font_next;
 static KuiEvent pending;
 static int have_pending, drawing, frames, clips, failed;
 static float dpi=96;
+static WCHAR high_surrogate;
+static int ime_enabled;
+static uint8_t ime_buffer[4096];
+static size_t ime_len;
+static void ime_read(HWND h,DWORD flag,int event);
 
 static int valid(void){return win && owner==GetCurrentThreadId();}
 static void release_target(void){
@@ -43,7 +50,7 @@ static D2D1_COLOR_F color(uint32_t rgb){
 }
 static void signal_event(int kind, float x,float y,int value){
     RECT rect={0};GetClientRect(win,&rect);
-    pending=(KuiEvent){kind,x,y,(rect.right-rect.left)*96.f/dpi,(rect.bottom-rect.top)*96.f/dpi,value,(GetKeyState(VK_SHIFT)<0)?1u:0u};
+    pending=(KuiEvent){kind,x,y,(rect.right-rect.left)*96.f/dpi,(rect.bottom-rect.top)*96.f/dpi,value,((GetKeyState(VK_SHIFT)<0)?1u:0u)|((GetKeyState(VK_CONTROL)<0)?2u:0u)};
     have_pending=1;
 }
 static LRESULT CALLBACK winproc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
@@ -58,14 +65,44 @@ static LRESULT CALLBACK winproc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     case WM_DPICHANGED: dpi=(float)HIWORD(wp);if(dpi<=0)dpi=96;
         if(target) ID2D1HwndRenderTarget_SetDpi(target,dpi,dpi);
         {RECT *r=(RECT*)lp;SetWindowPos(h,NULL,r->left,r->top,r->right-r->left,r->bottom-r->top,SWP_NOZORDER|SWP_NOACTIVATE);}return 0;
+    case WM_KILLFOCUS: high_surrogate=0;return DefWindowProcW(h,msg,wp,lp);
     case WM_LBUTTONUP: signal_event(CLICK,GET_X_LPARAM(lp)*96.f/dpi,GET_Y_LPARAM(lp)*96.f/dpi,0);return 0;
     case WM_KEYDOWN: signal_event(KEY,0,0,(int)wp);return 0;
+    case WM_CHAR: {
+        uint32_t cp=(uint32_t)wp;
+        if(cp>=0xd800&&cp<=0xdbff){high_surrogate=(WCHAR)cp;return 0;}
+        if(cp>=0xdc00&&cp<=0xdfff){
+            if(!high_surrogate)return 0;
+            cp=0x10000+(((uint32_t)high_surrogate-0xd800)<<10)+(cp-0xdc00);
+        }
+        high_surrogate=0;
+        if(cp>=32&&cp!=127&&cp<=0x10ffff)signal_event(TEXT_INPUT,0,0,(int)cp);
+        return 0;
+    }
+    case WM_UNICHAR:
+        if(wp==UNICODE_NOCHAR)return TRUE;
+        if(wp>=32&&wp!=127&&wp<=0x10ffff&&!(wp>=0xd800&&wp<=0xdfff))signal_event(TEXT_INPUT,0,0,(int)wp);
+        return 0;
+    case WM_IME_SETCONTEXT:
+        if(ime_enabled)lp&=~ISC_SHOWUICOMPOSITIONWINDOW;
+        return DefWindowProcW(h,msg,wp,lp);
+    case WM_IME_STARTCOMPOSITION:
+        if(ime_enabled){ime_len=0;signal_event(IME_UPDATE,0,0,0);return 0;}break;
+    case WM_IME_COMPOSITION:
+        if(ime_enabled){
+            if(lp&GCS_RESULTSTR)ime_read(h,GCS_RESULTSTR,IME_COMMIT);
+            else if(lp&GCS_COMPSTR)ime_read(h,GCS_COMPSTR,IME_UPDATE);
+            return 0;
+        }break;
+    case WM_IME_ENDCOMPOSITION:
+        if(ime_enabled){ime_len=0;signal_event(IME_UPDATE,0,0,0);return 0;}break;
     case WM_MOUSEWHEEL: {POINT pt={GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};ScreenToClient(h,&pt);
         signal_event(SCROLL,pt.x*96.f/dpi,pt.y*96.f/dpi,GET_WHEEL_DELTA_WPARAM(wp));return 0;}
     case WM_CLOSE: DestroyWindow(h);return 0;
     case WM_DESTROY: win=NULL;have_pending=0;PostQuitMessage(0);return 0;
-    default:return DefWindowProcW(h,msg,wp,lp);
+    default:break;
     }
+    return DefWindowProcW(h,msg,wp,lp);
 }
 static int ensure_target(void){
     if(target)return 1;
@@ -82,7 +119,7 @@ static int ensure_target(void){
 }
 int32_t kui_open(const char *title,int32_t w,int32_t h){
     if(win||owner||!title||w<160||h<120||w>8192||h>8192)return 0;
-    owner=GetCurrentThreadId();frames=clips=drawing=failed=have_pending=0;font_next=0;
+    owner=GetCurrentThreadId();frames=clips=drawing=failed=have_pending=0;font_next=0;high_surrogate=0;ime_enabled=0;ime_len=0;
     MSG q; while(PeekMessageW(&q,NULL,WM_QUIT,WM_QUIT,PM_REMOVE)){}
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     WCHAR name[256];if(!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,title,-1,name,256))goto fail;
@@ -103,7 +140,7 @@ void kui_close(void){
     if(owner!=GetCurrentThreadId())return;
     if(drawing){while(clips>0){ID2D1HwndRenderTarget_PopAxisAlignedClip(target);clips--;}ID2D1HwndRenderTarget_EndDraw(target,NULL,NULL);drawing=0;}
     if(win)DestroyWindow(win);
-    release_all();owner=0;have_pending=0;
+    release_all();owner=0;have_pending=0;ime_enabled=0;ime_len=0;high_surrogate=0;
 }
 KuiEvent kui_next(void){
     if(!valid()||failed)return (KuiEvent){0};
@@ -161,3 +198,170 @@ void kui_clip(float x,float y,float w,float h){
 }
 void kui_unclip(void){if(valid()&&drawing&&clips>0){ID2D1HwndRenderTarget_PopAxisAlignedClip(target);clips--;}}
 int32_t kui_frames(void){return frames;}
+
+// Native Unicode/IME, DirectWrite text geometry and clipboard adapters.
+// All use the window owner's thread. Clipboard operations are explicit calls only.
+static size_t utf16_to_utf8(const WCHAR *s, size_t n, uint8_t *out, size_t cap) {
+    if(n==0)return 0;
+    if(n>4096||cap>4096||!out)return SIZE_MAX;
+    int k=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,s,(int)n,(char*)out,(int)cap,NULL,NULL);
+    return k>0?(size_t)k:SIZE_MAX;
+}
+static int utf8_to_utf16(const uint8_t *s,size_t n,WCHAR *out){
+    if(!n)return 0;
+    if(!s||n>4096)return -1;
+    int k=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,(const char*)s,(int)n,out,4096);
+    return k>0?k:-1;
+}
+static void ime_read(HWND h,DWORD flag,int event){
+    HIMC ctx=ImmGetContext(h);
+    ime_len=0;
+    if(ctx){
+        LONG bytes=ImmGetCompositionStringW(ctx,flag,NULL,0);
+        if(bytes>0&&bytes<=8192&&bytes%sizeof(WCHAR)==0){
+            WCHAR buf[4096];
+            LONG got=ImmGetCompositionStringW(ctx,flag,buf,(DWORD)bytes);
+            if(got==bytes){
+                size_t n=utf16_to_utf8(buf,(size_t)got/sizeof(WCHAR),ime_buffer,sizeof ime_buffer);
+                if(n!=SIZE_MAX)ime_len=n;
+            }
+        }
+        ImmReleaseContext(h,ctx);
+    }
+    signal_event(event,0,0,0);
+}
+int32_t kui_read_ime(uint8_t *out,size_t cap){
+    if(!valid()||!out||cap<ime_len)return -1;
+    if(ime_len)memcpy(out,ime_buffer,ime_len);
+    return (int32_t)ime_len;
+}
+void kui_ime_focus(int32_t active){
+    if(!valid())return;
+    active=active!=0;
+    if(ime_enabled&&!active){
+        ime_enabled=0;
+        HIMC ctx=ImmGetContext(win);
+        if(ctx){ImmNotifyIME(ctx,NI_COMPOSITIONSTR,CPS_CANCEL,0);ImmReleaseContext(win,ctx);}
+        ime_len=0;
+    }else ime_enabled=active;
+}
+void kui_ime_position(float x,float y,float h){
+    if(!valid()||!ime_enabled||!isfinite(x)||!isfinite(y)||!isfinite(h)||fabsf(x)>32768||fabsf(y)>32768||h<0||h>4096)return;
+    HIMC ctx=ImmGetContext(win);
+    if(!ctx)return;
+    POINT pt={(LONG)(x*dpi/96.f),(LONG)((y+h)*dpi/96.f)};
+    COMPOSITIONFORM cf={0};cf.dwStyle=CFS_POINT;cf.ptCurrentPos=pt;
+    ImmSetCompositionWindow(ctx,&cf);
+    CANDIDATEFORM cand={0};cand.dwIndex=0;cand.dwStyle=CFS_CANDIDATEPOS;cand.ptCurrentPos=pt;
+    ImmSetCandidateWindow(ctx,&cand);
+    ImmReleaseContext(win,ctx);
+}
+int32_t kui_clipboard_write(const uint8_t *text,size_t len){
+    if(!valid()||!text||!len||len>4096||memchr(text,0,len))return 0;
+    WCHAR buffer[4097];int count=utf8_to_utf16(text,len,buffer);if(count<0)return 0;buffer[count]=0;
+    HGLOBAL mem=GlobalAlloc(GMEM_MOVEABLE,((size_t)count+1)*sizeof(WCHAR));if(!mem)return 0;
+    WCHAR* dst=GlobalLock(mem);if(!dst){GlobalFree(mem);return 0;}
+    memcpy(dst,buffer,((size_t)count+1)*sizeof(WCHAR));GlobalUnlock(mem);
+    if(!OpenClipboard(win)){GlobalFree(mem);return 0;}
+    int ok=0;
+    if(EmptyClipboard()&&SetClipboardData(CF_UNICODETEXT,mem)){ok=1;mem=NULL;}
+    CloseClipboard();if(mem)GlobalFree(mem);return ok;
+}
+int32_t kui_clipboard_read(uint8_t *out,size_t cap){
+    if(!valid()||!out||!cap||cap>4096||!OpenClipboard(win))return -1;
+    int result=-1;
+    HANDLE mem=GetClipboardData(CF_UNICODETEXT);
+    if(mem){
+        SIZE_T bytes=GlobalSize(mem);
+        const WCHAR *s=GlobalLock(mem);
+        if(s){
+            size_t limit=bytes/sizeof(WCHAR);
+            if(limit>4097)limit=4097;
+            size_t n=0;while(n<limit&&s[n])n++;
+            if(n<limit&&n<=4096){
+                size_t k=utf16_to_utf8(s,n,out,cap);
+                if(k!=SIZE_MAX)result=(int32_t)k;
+            }
+            GlobalUnlock(mem);
+        }
+    }
+    CloseClipboard();return result;
+}
+typedef struct EditLayout {IDWriteTextLayout* layout; WCHAR wide[4096];int n;} EditLayout;
+static int edit_layout(EditLayout *ed,const uint8_t *text,size_t len,float size){
+    if(!valid()||!writer||!isfinite(size)||size<1||size>100||len>4096)return 0;
+    ed->n=utf8_to_utf16(text,len,ed->wide);
+    if(ed->n<0)return 0;
+    IDWriteTextFormat *f=format(size,0);
+    if(!f)return 0;
+    return SUCCEEDED(IDWriteFactory_CreateTextLayout(writer,ed->wide,(UINT32)ed->n,f,100000.f,256.f,&ed->layout));
+}
+static UINT32 prefix_units(const uint8_t *text,size_t len,size_t pos){
+    if(pos>len)pos=len;
+    if(!pos)return 0;
+    int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,(const char*)text,(int)pos,NULL,0);
+    return n>0?(UINT32)n:0;
+}
+static float caret_layout(EditLayout *ed,UINT32 pos,float *py,float *height){
+    FLOAT x=0,y=0;DWRITE_HIT_TEST_METRICS hm={0};
+    if(pos>(UINT32)ed->n)pos=(UINT32)ed->n;
+    if(SUCCEEDED(IDWriteTextLayout_HitTestTextPosition(ed->layout,pos,FALSE,&x,&y,&hm))){
+        if(py)*py=y;
+        if(height)*height=hm.height;
+        return x;
+    }
+    DWRITE_TEXT_METRICS tm={0};
+    if(SUCCEEDED(IDWriteTextLayout_GetMetrics(ed->layout,&tm))){
+        if(height)*height=tm.height;
+        if(pos==(UINT32)ed->n)return tm.widthIncludingTrailingWhitespace;
+    }
+    return 0;
+}
+float kui_edit_caret(const uint8_t *text,size_t len,size_t pos,float size){
+    EditLayout ed={0};if(!edit_layout(&ed,text,len,size))return 0;
+    float x=caret_layout(&ed,prefix_units(text,len,pos),NULL,NULL);
+    IDWriteTextLayout_Release(ed.layout);return x;
+}
+size_t kui_edit_hit(const uint8_t *text,size_t len,float size,float x){
+    EditLayout ed={0};if(!isfinite(x)||!edit_layout(&ed,text,len,size))return 0;
+    WINBOOL trailing=FALSE,inside=FALSE;DWRITE_HIT_TEST_METRICS hm={0};UINT32 p=0;
+    if(SUCCEEDED(IDWriteTextLayout_HitTestPoint(ed.layout,x,size/2,&trailing,&inside,&hm)))p=hm.textPosition+(trailing?hm.length:0);
+    if(p>(UINT32)ed.n)p=(UINT32)ed.n;
+    int b=p>0?WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,ed.wide,(int)p,NULL,0,NULL,NULL):0;
+    IDWriteTextLayout_Release(ed.layout);
+    return b>0?(size_t)b:0;
+}
+void kui_edit_render(const uint8_t *text,size_t len,size_t left,size_t right,size_t caret,float x,float y,float w,float h,float scroll,float size,uint32_t fg,uint32_t sel,uint32_t cursor,int32_t focused){
+    if(!valid()||!drawing||!geometry(x,y,w,h)||!isfinite(scroll)||scroll<0)return;
+    EditLayout ed={0};if(!edit_layout(&ed,text,len,size))return;
+    D2D1_RECT_F cliprect=rect(x,y,w,h);
+    ID2D1HwndRenderTarget_PushAxisAlignedClip(target,&cliprect,D2D1_ANTIALIAS_MODE_ALIASED);
+    D2D1_POINT_2F origin={x-scroll,y};
+    UINT32 a=prefix_units(text,len,left),b=prefix_units(text,len,right);
+    if(b>a){
+        UINT32 needed=0;
+        IDWriteTextLayout_HitTestTextRange(ed.layout,a,b-a,origin.x,origin.y,NULL,0,&needed);
+        if(needed&&needed<=4096){
+            DWRITE_HIT_TEST_METRICS *m=HeapAlloc(GetProcessHeap(),0,(size_t)needed*sizeof *m);
+            if(m){
+                UINT32 used=0;
+                if(SUCCEEDED(IDWriteTextLayout_HitTestTextRange(ed.layout,a,b-a,origin.x,origin.y,m,needed,&used))){
+                    tint(sel);
+                    for(UINT32 i=0;i<used&&i<needed;i++){D2D1_RECT_F r=rect(m[i].left,m[i].top,m[i].width,m[i].height);ID2D1HwndRenderTarget_FillRectangle(target,&r,(ID2D1Brush*)brush);}
+                }
+                HeapFree(GetProcessHeap(),0,m);
+            }
+        }
+    }
+    tint(fg);
+    ID2D1HwndRenderTarget_DrawTextLayout(target,origin,ed.layout,(ID2D1Brush*)brush,D2D1_DRAW_TEXT_OPTIONS_NONE);
+    if(focused){
+        float cy=0,ch=size*1.3f;
+        float cx=caret_layout(&ed,prefix_units(text,len,caret),&cy,&ch);
+        if(ch<=0)ch=size*1.3f;
+        D2D1_RECT_F r=rect(origin.x+cx,origin.y+cy,1.5f,ch);
+        tint(cursor);ID2D1HwndRenderTarget_FillRectangle(target,&r,(ID2D1Brush*)brush);
+    }
+    ID2D1HwndRenderTarget_PopAxisAlignedClip(target);
+    IDWriteTextLayout_Release(ed.layout);
+}

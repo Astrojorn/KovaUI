@@ -26,3 +26,7 @@ Events: CLOSE=0, DRAW=1, CLICK=2 (left release), KEY=3 (Win32 virtual key), SCRO
 ## Version 0.2.0
 
 The drawing API remains available. Event now has a defaulted mods field (Shift bit); explicit literals must include mods or defaults (..) when constructed by users. See [components and layout](COMPONENTS.md) for the additional UI API.
+
+## Version 0.3.0
+
+EVENT_TEXT, EVENT_IME_UPDATE and EVENT_IME_COMMIT supplement the previous event types. Event.mods carries MOD_SHIFT and MOD_CTRL. New editor model, field registration and platform text APIs: see [native text editing](EDITOR.md).

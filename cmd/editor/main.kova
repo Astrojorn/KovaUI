@@ -1,0 +1,139 @@
+import kovaui
+
+fn compose(ui: mut kovaui::Ui, area: kovaui::Rect) kovaui::Rect {
+    ui->clear()
+    let rows: List<kovaui::Rect> = (
+        area
+        .inset(24)
+        .column(
+            10,
+            [5]kovaui::Slot([
+                kovaui::Slot.fixed(36),
+                kovaui::Slot.fixed(28),
+                kovaui::Slot.fixed(52),
+                kovaui::Slot.fixed(44),
+                kovaui::Slot.flex(1),
+            ]),
+        )
+    )
+    ui->label(rows[0], "KovaUI 0.3 / Native single-line editor")
+    ui->label(rows[1], "Unicode graphemes, selection, clipboard shortcuts and history")
+    ui->field(1, rows[2], true)
+    let controls: List<kovaui::Rect> = rows[3].row(
+        8,
+        [4]kovaui::Slot([
+            kovaui::Slot.flex(1),
+            kovaui::Slot.flex(1),
+            kovaui::Slot.flex(1),
+            kovaui::Slot.flex(1),
+        ]),
+    )
+    ui->button(2, controls[0], "Undo", true)
+    ui->button(3, controls[1], "Redo", true)
+    ui->button(4, controls[2], "Select all", true)
+    ui->button(5, controls[3], "Clear", true)
+    ui->label(rows[4], "Tab changes focus. Ctrl+A/C/X/V/Z/Y, Shift+arrows, Home/End; Esc exits.")
+    ui->finish_layout()
+    return rows[2]
+}
+
+fn report(ui: kovaui::Ui, editor: kovaui::TextEdit) {
+    var undo: i32 = 0
+    var redo: i32 = 0
+    if editor.can_undo() {
+        undo = 1
+    }
+    if editor.can_redo() {
+        redo = 1
+    }
+    let n: usize = editor.value().len()
+    kovaui::set_title(
+        "KovaUI / Editor - bytes ${n}, caret ${editor.caret()}, select ${editor.selection_start()}:${editor.selection_end()}, undo ${undo}, redo ${redo}, focus ${ui.focus_id()}",
+    )
+}
+
+fn main() u8 {
+    if !kovaui::open("KovaUI / Editor", 900, 460) {
+        return 2
+    }
+    var ui = kovaui::Ui.new()
+    var editor = kovaui::TextEdit.new("")
+    let theme = kovaui::Theme.dark()
+    var field = kovaui::Rect.new(0, 0, 0, 0)
+    var first = true
+    var status: u8 = 0
+    for {
+        let ev: kovaui::Event = kovaui::next_event()
+        if ev.kind == kovaui::EVENT_KEY && ev.value == 27 && editor.has_composition() {
+            kovaui::ime_focus(false)
+            editor->cancel_composition()
+            kovaui::ime_focus(true)
+            kovaui::invalidate()
+            continue
+        }
+        if ev.kind == kovaui::EVENT_CLOSE || (ev.kind == kovaui::EVENT_KEY && ev.value == 27) {
+            break
+        }
+        if ev.kind == kovaui::EVENT_DRAW {
+            field = compose(mut ui, kovaui::Rect.new(0, 0, ev.width, ev.height))
+            if first {
+                ui->focus_next(false)
+                kovaui::ime_focus(true)
+                first = false
+                report(ui, editor)
+            }
+            if !kovaui::begin_frame(theme.background) {
+                status = 3
+                break
+            }
+            ui.draw(theme)
+            editor->draw(field, theme, ui.focus_id() == 1)
+            if kovaui::end_frame() < 0 {
+                status = 4
+                break
+            }
+            continue
+        }
+        var redraw = false
+        if (
+            ev.kind == kovaui::EVENT_CLICK
+            || (ev.kind == kovaui::EVENT_KEY && ev.value == kovaui::KEY_TAB)
+            || ui.focus_id() != 1
+        ) {
+            let before: u32 = ui.focus_id()
+            let action: kovaui::Action = ui->event(ev)
+            if before != ui.focus_id() {
+                kovaui::ime_focus(ui.focus_id() == 1)
+                if ui.focus_id() != 1 {
+                    editor->cancel_composition()
+                }
+            }
+            if action.id == 1 && ev.kind == kovaui::EVENT_CLICK {
+                editor->event(ev, field, theme)
+            }
+            if action.id == 2 {
+                editor->undo()
+            }
+            if action.id == 3 {
+                editor->redo()
+            }
+            if action.id == 4 {
+                editor->select_all()
+            }
+            if action.id == 5 {
+                editor->select_all()
+                editor->backspace()
+            }
+            redraw = action.redraw
+        } else {
+            redraw = editor->event(ev, field, theme)
+        }
+        if redraw {
+            report(ui, editor)
+            kovaui::invalidate()
+        }
+    }
+    kovaui::ime_focus(false)
+    kovaui::close()
+    return status
+}

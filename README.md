@@ -2,11 +2,11 @@
 
 A small experimental native desktop UI toolkit for the [Kova language](https://github.com/kovalang-org/kova). Kova owns geometry, event handling and application state; a platform adapter draws directly through Windows Direct2D and DirectWrite. No Chromium, WebView, Electron or browser runtime.
 
-**v0.2.0 — technical preview.** Windows 11 x64, Kova 0.3.3. This is a foundation, not a complete GPUI or Blood UI replacement.
+**v0.3.0 — technical preview.** Windows 11 x64, Kova 0.3.3. This is a foundation, not a complete GPUI or Blood UI replacement.
 
-## Try the gallery
+## Try the examples
 
-Download the Windows x64 gallery from the release, or build it locally. It demonstrates a clickable accent control, keyboard selection and a 10,000-item list that draws only visible rows (plus at most one overscan row). The idle event loop waits for Windows messages, rather than drawing every display refresh.
+Build locally to try the v0.3 native editor, v0.2 component gallery or v0.1 virtual-list gallery. The 10,000-item list draws only visible rows (plus at most one overscan row). The idle event loop waits for Windows messages instead of drawing every display refresh.
 
 - Scroll the list with the wheel; click a row to select it.
 - Up/Down, Home/End select rows; Esc closes the window.
@@ -19,27 +19,30 @@ With Kova and LLVM-MinGW binaries in PATH:
 
 ```powershell
 .\build.ps1
-.\dist\v0.2.0\widgets.exe
+.\dist\v0.3.0\editor.exe
 .\test.ps1
-.\qa\widgets-interaction.ps1
+.\qa\editor-interaction.ps1
 ```
 
 Alternatively set `KOVA_EXE` and `KOVA_CLANG_BIN` to existing tool locations. No toolchain is bundled and no installation or elevated runtime is needed.
 
-The build generates `dist/v0.2.0/widgets.exe` (component gallery), `gallery.exe` (virtual list gallery) and `smoke.exe` (GPU test) in the versioned build directory. Kova programs can import the package as `kovaui`. For development in a second local package, add `kovaui = { path = "../KovaUI" }` under `[deps]` using the actual relative path.
+The build generates `dist/v0.3.0/editor.exe` (text editor), `widgets.exe` (component gallery), `gallery.exe` (virtual list gallery) and `smoke.exe` (GPU test) in the versioned build directory. Kova programs can import the package as `kovaui`. For development in a second local package, add `kovaui = { path = "../KovaUI" }` under `[deps]` using the actual relative path.
 
 ## Architecture
 
 - src/core.kova: drawing API, geometry, row virtualization and events.
 - src/layout.kova: weighted rows and columns with fixed/flexible slots.
 - src/widgets.kova: reusable components, customizable themes and stable keyboard focus.
-- cmd/widgets: interactive demo of the new component API.
+- `cmd/widgets`: interactive demo of the component API.
+- `src/editor.kova`: grapheme-aware single-line text model, selection and bounded undo/redo.
+- `src/editor_native.kova`: native editor event/drawing integration, clipboard and experimental IME.
+- `cmd/editor`: native text field demo.
 - `native/win32.c`: thread-confined platform adapter, Win32 message loop, hardware Direct2D HWND target, cached DirectWrite formats, UTF-8 to UTF-16 conversion and GPU-resource cleanup.
 - `cmd/gallery`: minimal interactive demo.
 - `cmd/smoke`: hardware target creation, rendering, shutdown and reopen test.
 - `qa/interaction.ps1`: isolated automated GUI interaction and idle resource sample.
 
-See [drawing API](docs/API.md), [components and layout](docs/COMPONENTS.md), and [v0.2.0 validation](docs/VALIDATION-0.2.0.md).
+See [drawing API](docs/API.md), [components and layout](docs/COMPONENTS.md), [native editor](docs/EDITOR.md), and [v0.3.0 validation](docs/VALIDATION-0.3.0.md).
 
 ## Example
 
@@ -75,9 +78,9 @@ fn main() u8 {
 
 ## Current scope and roadmap
 
-The preview is single-window, message-driven, with immediate construction of Kova widgets. It supports the original drawing primitives and virtual lists plus automatic weighted rows/columns, label, panel, button, checkbox, toggle, divider, progress indicator, customizable themes, stable focus, keyboard activation and action routing. No text editor, IME, accessible component tree, clipboard, images, gradients, general layout tree, drag/drop, multiple windows or non-Windows backend is implemented. Native platform FFI is not memory-safe by itself. As the Kova compiler and API are still evolving, do not rely on stable ABI or production readiness.
+The preview is single-window, message-driven, with immediate construction of Kova widgets. It supports the original drawing primitives and virtual lists plus automatic weighted rows/columns, label, panel, button, checkbox, toggle, divider, progress indicator, customizable themes, stable focus, keyboard activation and action routing. A single-line Unicode editor, grapheme-safe caret/selection, bounded undo/redo, explicit clipboard operations and experimental IMM32 integration are now implemented. Live clipboard and IME validation remain outstanding. No multiline/rich text editor, accessible component tree, images, gradients, general layout tree, drag/drop, multiple windows or non-Windows backend is implemented. Native platform FFI is not memory-safe by itself. As the Kova compiler and API are still evolving, do not rely on stable ABI or production readiness.
 
-Next: text editing/IME, clipboard and selection; then canvas interaction, image primitives, UI Automation, and wider profiling. Windows hardware acceleration is required; the preview does not silently switch to software rendering.
+Next: validate live IME and clipboard, then canvas interaction, image primitives, UI Automation, and wider profiling. Windows hardware acceleration is required; the preview does not silently switch to software rendering.
 
 ## License
 
