@@ -231,6 +231,32 @@ fn (a: mut App)->replace_selected() {
     a->finish_fragment_edit(r.position, "replaced-match")
 }
 
+fn (a: mut App)->replace_all() {
+    if (
+        a.epoch >= 500000
+        || a.editor.has_composition()
+        || a.search.has_composition()
+        || a.replacement.has_composition()
+        || !a->commit()
+    ) {
+        a.message = "document-limit"
+        return
+    }
+    let r: ?kovaui::DocumentBatchResult = a.doc->replace_all_matches(
+        kovaui::document_search_query(a.search.value()),
+        kovaui::document_search_query(a.replacement.value()),
+    )
+    if r == null {
+        a.message = "replace-all-limit-or-invalid"
+        return
+    }
+    if !r.changed {
+        a.message = "replace-all-no-change ${r.count}"
+        return
+    }
+    a->finish_fragment_edit(r.position, "replaced-all ${r.count}")
+}
+
 fn (a: mut App)->append() {
     if !a->commit() || !a.doc->append_text("") {
         a.message = "document-limit"
@@ -343,13 +369,14 @@ fn panes(area: kovaui::Rect) List<kovaui::Rect> {
 fn bottom_fields(area: kovaui::Rect) List<kovaui::Rect> {
     return area.row(
         8,
-        [6]kovaui::Slot([
+        [7]kovaui::Slot([
             kovaui::Slot.flex(2),
             kovaui::Slot.flex(1),
             kovaui::Slot.fixed(70),
             kovaui::Slot.fixed(70),
             kovaui::Slot.flex(1),
             kovaui::Slot.fixed(70),
+            kovaui::Slot.fixed(92),
         ]),
     )
 }
@@ -381,7 +408,7 @@ fn compose(
 ) List<kovaui::Rect> {
     ui->clear()
     let rows: List<kovaui::Rect> = document_rows(area)
-    ui->label(rows[0], "KovaUI 0.24 / Continuous rich document")
+    ui->label(rows[0], "KovaUI 0.25 / Continuous rich document")
     ui->label(
         rows[1],
         "Block ${a.index+1}/${a.doc.block_count()}  |  ${a.message}  |  Path | Find | Replace below",
@@ -522,6 +549,7 @@ fn compose(
     ui->compact_button(24, bottom[3], "Find prev", true)
     ui->field_named(25, bottom[4], "Replace with", true)
     ui->compact_button(26, bottom[5], "Replace", true)
+    ui->compact_button(27, bottom[6], "Replace all", true)
     ui->finish_layout()
     return rows
 }
@@ -840,6 +868,9 @@ fn main(args: []String, io: std::Io) u8!std::IoError {
             }
             if action.id == 26 {
                 a->replace_selected()
+            }
+            if action.id == 27 {
+                a->replace_all()
             }
             if (
                 action.id >= 1000 + 4096 * a.epoch

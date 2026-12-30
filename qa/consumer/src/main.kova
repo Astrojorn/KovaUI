@@ -121,6 +121,25 @@ fn main() u8 {
         kovaui::close()
         return 19
     }
+    let found: ?kovaui::DocumentSearchResult = dst.find_range("abcdef\nx", point, true, false)
+    if found == null || found.selection.end().block != 1 {
+        kovaui::close()
+        return 20
+    }
+    let replaced: ?kovaui::DocumentReplacementResult = dst->replace_match(
+        found.selection,
+        "abcdef\nx",
+        "Q",
+    )
+    if replaced == null || !replaced.changed || dst.block_text(0) != "Q" {
+        kovaui::close()
+        return 21
+    }
+    let batch: ?kovaui::DocumentBatchResult = dst->replace_all_matches("abcdef", "Z")
+    if batch == null || batch.count != 1 || dst.block_text(1) != "Z" {
+        kovaui::close()
+        return 22
+    }
     if !kovaui::begin_frame(theme.background) {
         kovaui::close()
         return 5

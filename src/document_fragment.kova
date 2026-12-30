@@ -152,8 +152,8 @@ pub fn DocumentFragment.from_plain(input: String, flags: u8) ?DocumentFragment {
     return DocumentFragment{ doc: own out }
 }
 
-// Nonallocating validation of document/block/history limits. No implicit block break is introduced
-// when merging fragment edges would overflow.
+// Nonallocating validation of document/block dimensions; history is checked by the plan. No
+// implicit block break is introduced when merging fragment edges would overflow.
 fn (d: RichDocument).fragment_dimensions(sel: DocumentSelection, fragment: DocumentFragment) bool {
     let a: DocumentPosition = sel.start()
     let b: DocumentPosition = sel.end()

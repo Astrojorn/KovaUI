@@ -1,0 +1,9 @@
+{
+    "batchGuiMs":  49,
+    "originalMatches":  3,
+    "singleUndoRedo":  "pass",
+    "exactPersistence":  "pass",
+    "crossBlockStyles":  "pass",
+    "noMatch":  "pass",
+    "matchCapAtomic":  "pass"
+}

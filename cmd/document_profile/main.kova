@@ -41,6 +41,9 @@ fn buffered_save(doc: kovaui::RichDocument, path: String, io: std::Io) !std::IoE
 }
 
 fn main(args: []String, io: std::Io) u8!std::IoError {
+    if args.len() > 1 && args[1] == "--search" {
+        return try search_profile(io)
+    }
     if args.len() > 1 && args[1] == "--clipboard" {
         return try clipboard_profile(io)
     }
@@ -255,6 +258,63 @@ fn clipboard_profile(io: std::Io) u8!std::IoError {
     )
     try stdout::print(
         "${large.byte_count()},${f.logical_bytes()},${copy_us},${read_us},${mid.byte_count()},${cut_us},${paste_us},${mid.history_bytes()},1\n",
+        io,
+    )
+    return 0
+}
+
+fn search_profile(io: std::Io) u8!std::IoError {
+    var d = kovaui::RichDocument.new()
+    var text = ""
+    for _ in 0..<4095 {
+        text->append("x")
+    }
+    text->append("Y")
+    for _ in 0..<256 {
+        d->append_text(text)
+    }
+    d->clear_history()
+    let original: String = d.encode()
+    let p = kovaui::DocumentPosition{ block: 0, offset: 0 }
+    let t: std::Instant = time::monotonic(io)
+    let miss: ?kovaui::DocumentSearchResult = d.find_range("absent", p, true, false)
+    let missing_us: i64 = (time::monotonic(io) - t) / 1us
+    let s: std::Instant = time::monotonic(io)
+    let last: ?kovaui::DocumentSearchResult = d.find_range("Y", p, false, true)
+    let reverse_us: i64 = (time::monotonic(io) - s) / 1us
+    if miss != null || last == null || last.selection.start().block != 255 {
+        return 40
+    }
+    let a: std::Instant = time::monotonic(io)
+    let r: ?kovaui::DocumentBatchResult = d->replace_all_matches("Y", "Z")
+    let replace_us: i64 = (time::monotonic(io) - a) / 1us
+    if r == null || r.count != 256 || !r.changed || d.history_count() != 1 {
+        return 41
+    }
+    let payload: usize = d.history_bytes()
+    let after: String = d.encode()
+    let u: std::Instant = time::monotonic(io)
+    if d->undo_block() == null {
+        return 42
+    }
+    let undo_us: i64 = (time::monotonic(io) - u) / 1us
+    if d.encode() != original {
+        return 43
+    }
+    let e: std::Instant = time::monotonic(io)
+    if d->redo_block() == null {
+        return 44
+    }
+    let redo_us: i64 = (time::monotonic(io) - e) / 1us
+    if d.encode() != after || d.byte_count() != kovaui::MAX_DOCUMENT_BYTES {
+        return 45
+    }
+    try stdout::print(
+        "document_bytes,blocks,absent_search_us,reverse_wrap_us,replace_all_us,undo_us,redo_us,matches,history_payload_bytes,raw_reference_bytes,exact_roundtrip\n",
+        io,
+    )
+    try stdout::print(
+        "${d.byte_count()},${d.block_count()},${missing_us},${reverse_us},${replace_us},${undo_us},${redo_us},${r.count},${payload},${d.byte_count()*4},1\n",
         io,
     )
     return 0

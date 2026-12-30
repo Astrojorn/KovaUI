@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.25.0 - Atomic bulk replacement
+
+- Exact left-to-right non-overlapping matches in original document; no recursive match on inserted text.
+- Bounded one-pass affected block reconstruction; at most 4096 matches, one undo/redo, no partial mutation on overflow/history rejection, no-op for identical text.
+- Native accessible Replace all control, explicit result count, exact style/persistence tests, search and batch profile.
+- Consolidated technical preview, 94 model tests; comprehensive development history and roadmap in docs/ROADMAP.md.
+
 ## 0.24.0 - Exact selected-match replacement
 
 - Replace current exact selected match, including multi-block ranges; empty replacement deletes, identical text is a no-op and preserves styling.

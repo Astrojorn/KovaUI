@@ -1,0 +1,19 @@
+{
+    "launchWindowMs":  242,
+    "serializedBytes":  40,
+    "idleSeconds":  3.002,
+    "cpuTotalPercent":  0,
+    "workingSetMiB":  45.84,
+    "privateCommitMiB":  66.852,
+    "unicode":  "pass",
+    "style":  "pass",
+    "blockNav":  "pass",
+    "staleBlock":  "pass",
+    "fileSave":  "pass",
+    "discardGuard":  "pass",
+    "invalidLoadRollback":  "pass",
+    "restart":  "pass",
+    "privatePath":  "pass",
+    "overwriteGuard":  "pass",
+    "close":  "pass"
+}

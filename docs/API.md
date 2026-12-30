@@ -94,3 +94,11 @@ RichDocument exposes block-size/query methods, bounded document-level undo/redo 
 ## Version 0.20.0
 
 `DocumentFragment`: `empty()/decode(data)/from_plain(input,flags)`, `encode/plain_text/block_count/byte_count/logical_bytes/block_text/block_editor`; `RichDocument.fragment(sel)`, `can_replace_fragment(sel,fragment)`, `replace_fragment(sel,fragment)` (atomic structural history). `DocumentClipboard.new(local)`, `is_local/clear_local/write/read/copy_selection/cut/paste`. Windows custom rich and CF_UNICODETEXT are bounded, explicit user commands; process-local mode for QA/privacy. `MAX_DOCUMENT_CLIP_TEXT_BYTES`, `MAX_DOCUMENT_FRAGMENT_BYTES`, `Ui.compact_button`. See [DOCUMENT.md](DOCUMENT.md).
+
+## Versions 0.21.0–0.25.0
+
+- 0.21: `can_replace_fragment` checks a bounded internal edit plan; raw small history, lossless byte-packet fallback for large fragment transactions within unchanged 512 KiB and 64-entry cap. It now allocates bounded temporary plan data; no mutation during preflight.
+- 0.22: `RichDocument.find_range(query, origin, forward, wrap)` -> optional `DocumentSearchResult { selection, wrapped }`. UTF-8 exact case-sensitive KMP with per-block grapheme endpoints, logical LF, and directional result. Legacy `find_block` remains.
+- 0.23: `document_search_query(input)` adapts a single-line field: literal escaped LF and backslash, other bytes unchanged. Native document UI uses Find next/prev and F3/Shift+F3.
+- 0.24: `RichDocument.replace_match(sel, query, replacement)` -> optional `DocumentReplacementResult { position, changed }`. Exact current nonempty selected match; validated plain replacement <=4096 UTF-8 bytes, no-op if same text, inherit first selected grapheme flags. Empty deletes.
+- 0.25: `RichDocument.replace_all_matches(query,replacement)` -> optional `DocumentBatchResult { count, changed, position }`. Original nonoverlapping matches, up to `MAX_DOCUMENT_REPLACE_MATCHES` (4096), one atomic bounded edit; no matches/identical text no-op; any invalid/overflow/over-budget result is null. Position is first affected block start when changed. See [DOCUMENT.md](DOCUMENT.md) and [ROADMAP.md](ROADMAP.md).

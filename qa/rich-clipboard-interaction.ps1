@@ -1,4 +1,4 @@
-param([string]$Exe=(Join-Path $PSScriptRoot '..\dist\v0.20.0\document.exe'),[int]$IdleSeconds=5)
+param([string]$Exe=(Join-Path $PSScriptRoot '..\dist\v0.25.0\document.exe'),[int]$IdleSeconds=5)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,WindowsBase
 Add-Type -TypeDefinition @'

@@ -1,0 +1,111 @@
+import std::testing
+
+test "replace all is non-overlapping original input, one undo, exact mixed style and structure" {
+    var d = RichDocument.new()
+    var e = TextEdit.new_rich("aaaa a")
+    e->set_caret(0, false)
+    e->set_caret(2, true)
+    e->toggle_style(STYLE_BOLD)
+    d->append_editor(e)
+    d->append_text("")
+    var last = TextEdit.new_rich("aa")
+    last->select_all()
+    last->toggle_style(STYLE_ITALIC)
+    d->append_editor(last)
+    d->clear_history()
+    let before: String = d.encode()
+    let result: ?DocumentBatchResult = d->replace_all_matches("aa", "aaa")
+    if result != null {
+        testing::expect(
+            result.count == 3
+            && result.changed
+            && d.block_text(0) == "aaaaaa a"
+            && d.block_text(2) == "aaa"
+            && d.block_count() == 3,
+        )
+    } else {
+        testing::expect(false)
+    }
+    let a: ?TextEdit = d.block_editor(0)
+    let z: ?TextEdit = d.block_editor(2)
+    if a != null && z != null {
+        testing::expect(a.style_at(0) == 1 && a.style_at(3) == 0 && z.style_at(0) == 2)
+    }
+    let after: String = d.encode()
+    testing::expect(d.history_count() == 1 && d->undo_block() == 0 && d.encode() == before)
+    testing::expect(d->redo_block() == 0 && d.encode() == after)
+}
+
+test "replace all across separators, empty replacement and no-op preserve redo" {
+    var d = RichDocument.new()
+    d->append_text("a")
+    d->append_text("")
+    d->append_text("ba")
+    d->append_text("")
+    d->append_text("b")
+    d->clear_history()
+    let before: String = d.encode()
+    let r: ?DocumentBatchResult = d->replace_all_matches("a\n\nb", "X")
+    if r != null {
+        testing::expect(r.count == 2 && d.block_count() == 1 && d.block_text(0) == "XX")
+    } else {
+        testing::expect(false)
+    }
+    testing::expect(d->undo_block() == 0 && d.encode() == before)
+    let same: ?DocumentBatchResult = d->replace_all_matches("a", "a")
+    if same != null {
+        testing::expect(!same.changed && same.count == 2 && d.can_redo())
+    } else {
+        testing::expect(false)
+    }
+    let miss: ?DocumentBatchResult = d->replace_all_matches("zzz", "")
+    if miss != null {
+        testing::expect(miss.count == 0 && !miss.changed && d.can_redo())
+    } else {
+        testing::expect(false)
+    }
+    testing::expect(
+        d->replace_all_matches("a\n\nb", "") != null
+        && d.block_count() == 1
+        && d.block_text(0) == "",
+    )
+}
+
+test "replace all refuses overflow and match cap without partial edits" {
+    var d = RichDocument.new()
+    d->append_text(repeat_style(4096, 0))
+    d->append_text("0")
+    d->clear_history()
+    let before: String = d.encode()
+    testing::expect(
+        d->replace_all_matches("0", "x") == null && d.encode() == before && !d.can_undo(),
+    )
+    testing::expect(d->replace_all_matches("\n", "") == null && d.encode() == before)
+    testing::expect(d->replace_all_matches("", "x") == null && d.encode() == before)
+}
+
+test "full one MiB replace all is one bounded compact transaction" {
+    var d = RichDocument.new()
+    let a: String = repeat_style(4096, 0)
+    let b: String = repeat_style(4096, 1)
+    for _ in 0..<256 {
+        d->append_text(a)
+    }
+    d->clear_history()
+    let before: String = d.encode()
+    let r: ?DocumentBatchResult = d->replace_all_matches(a, b)
+    if r != null {
+        testing::expect(
+            r.count == 256
+            && d.block_text(255) == b
+            && d.byte_count() == MAX_DOCUMENT_BYTES
+            && d.history_bytes() < 100000
+            && d.history_count() == 1,
+        )
+    } else {
+        testing::expect(false)
+    }
+    let after: String = d.encode()
+    testing::expect(d->undo_block() == 0 && d.encode() == before)
+    testing::expect(d->redo_block() == 0 && d.encode() == after)
+}

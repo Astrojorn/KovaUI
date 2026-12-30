@@ -53,3 +53,5 @@ Version 0.22.0 acceptance: case-sensitive logical document search, bounded KMP a
 Version 0.23.0 acceptance: native global next/previous search with exact projected selection, caret reveal, F3/Shift+F3 and single-line escaped LF query. Preserve save/selection/history and active-only UIA, test real window with same-block, wrapping and cross-empty-block matches.
 
 Version 0.24.0 acceptance: exact current selected-match replacement, validated plain text, first selected grapheme style, same-text no-op retains styles and redo, empty replacement deletes. Accessible native replacement field; reject stale or overflow without mutation, exact save/undo/redo.
+
+Version 0.25.0 acceptance: bounded atomic replace-all over non-overlapping original exact matches, 4096 matches max. Reconstruct affected block span once, preserve unmatched text/style and structural separators, first-selected style inheritance, no-op and no partial mutation on invalid query/cap/size/history. Native Replace all with count, one undo/redo and exact persistence; full 1 MiB profile, GUI and previous regressions; no remote publication or app migration.

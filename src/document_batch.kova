@@ -1,0 +1,150 @@
+import std::utf8
+
+pub const MAX_DOCUMENT_REPLACE_MATCHES: usize = 4096
+
+pub struct DocumentBatchResult {
+    pub count: usize,
+    pub changed: bool,
+    pub position: DocumentPosition,
+}
+
+struct ReplacementBuilder {
+    doc: RichDocument,
+    text: String,
+    styles: String,
+}
+
+fn ReplacementBuilder.new() ReplacementBuilder {
+    return ReplacementBuilder{ doc: RichDocument.new(), text: "", styles: "" }
+}
+
+fn (b: mut ReplacementBuilder)->push(text: String, styles: String) bool {
+    if text.len() != styles.len() || text.len() > MAX_EDIT_BYTES - b.text.len() {
+        return false
+    }
+    b.text->append(text)
+    b.styles->append(styles)
+    return true
+}
+
+fn (b: mut ReplacementBuilder)->flush() bool {
+    if (
+        !b.doc->append_block(
+            DocumentBlock.make(b.text.clone(), normalized_styles(b.text, b.styles)),
+        )
+    ) {
+        return false
+    }
+    b.text->clear()
+    b.styles->clear()
+    return true
+}
+
+// Retain structural boundaries only where they are outside the matched range.
+fn (b: mut ReplacementBuilder)->retain(
+    d: RichDocument,
+    a: DocumentPosition,
+    z: DocumentPosition,
+) bool {
+    for i in a.block..<(z.block + 1) {
+        let block: DocumentBlock = d.blocks[i]
+        var start: usize = 0
+        var end: usize = block.text.len()
+        if i == a.block {
+            start = a.offset
+        }
+        if i == z.block {
+            end = z.offset
+        }
+        if !b->push(block.text[start..<end], block.styles[start..<end]) {
+            return false
+        }
+        if i != z.block && !b->flush() {
+            return false
+        }
+    }
+    return true
+}
+
+// All matches come from the original committed document, left to right, non-overlapping. Build
+// affected pieces in one pass; publish a single undoable fragment transaction only after every
+// bound has been checked.
+pub fn (d: mut RichDocument)->replace_all_matches(
+    query: String,
+    replacement: String,
+) ?DocumentBatchResult {
+    if (
+        d.block_count() == 0
+        || replacement.len() > MAX_EDIT_BYTES
+        || !utf8::is_valid(replacement.bytes())
+        || clean_text(replacement, true) != replacement
+    ) {
+        return null
+    }
+    let cursor: ?SearchCursor = SearchCursor.new(query)
+    if cursor == null {
+        return null
+    }
+    var scan: SearchCursor = own cursor
+    let idx: SearchIndex = d.search_index()
+    var matches = List<LogicalMatch>.new()
+    var end: usize = 0
+    for {
+        let hit: ?LogicalMatch = scan->next(idx)
+        if hit == null {
+            break
+        }
+        if hit.start < end {
+            continue
+        }
+        if matches.len() >= MAX_DOCUMENT_REPLACE_MATCHES {
+            return null
+        }
+        matches->push(hit)
+        end = hit.end
+    }
+    let zero = DocumentPosition{ block: 0, offset: 0 }
+    if matches.len() == 0 {
+        return DocumentBatchResult{ count: 0, changed: false, position: zero }
+    }
+    let first: DocumentPosition = idx.position(matches[0].start)
+    if query == replacement {
+        return DocumentBatchResult{ count: matches.len(), changed: false, position: first }
+    }
+    let last: DocumentPosition = idx.position(matches[matches.len() - 1].end)
+    let start = DocumentPosition{ block: first.block, offset: 0 }
+    let tail = DocumentPosition{ block: last.block, offset: d.block_bytes(last.block) }
+    var at: DocumentPosition = start
+    var b = ReplacementBuilder.new()
+    for hit in matches {
+        let a: DocumentPosition = idx.position(hit.start)
+        let z: DocumentPosition = idx.position(hit.end)
+        if !b->retain(d, at, a) {
+            return null
+        }
+        if (
+            !b->push(
+                replacement,
+                repeat_style(
+                    replacement.len(),
+                    d.replacement_flags(DocumentSelection{ anchor: a, caret: z }),
+                ),
+            )
+        ) {
+            return null
+        }
+        at = z
+    }
+    if !b->retain(d, at, tail) || !b->flush() {
+        return null
+    }
+    let fragment = DocumentFragment{ doc: own b.doc }
+    let applied: ?DocumentPosition = d->replace_fragment(
+        DocumentSelection{ anchor: start, caret: tail },
+        fragment,
+    )
+    if applied == null {
+        return null
+    }
+    return DocumentBatchResult{ count: matches.len(), changed: true, position: start }
+}
