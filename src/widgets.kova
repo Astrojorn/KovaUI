@@ -1,0 +1,356 @@
+// Kova-owned component state, action routing, and keyboard focus. The native adapter only supplies
+// logical coordinates and Windows events.
+pub const KEY_TAB: i32 = 9
+pub const KEY_ENTER: i32 = 13
+pub const KEY_SPACE: i32 = 32
+pub const MOD_SHIFT: u32 = 1
+
+const KIND_LABEL: i32 = 1
+const KIND_BUTTON: i32 = 2
+const KIND_CHECK: i32 = 3
+const KIND_TOGGLE: i32 = 4
+const KIND_PROGRESS: i32 = 5
+const KIND_PANEL: i32 = 6
+const KIND_DIVIDER: i32 = 7
+
+pub struct Theme {
+    pub background: u32,
+    pub surface: u32,
+    pub control: u32,
+    pub border: u32,
+    pub text: u32,
+    pub muted: u32,
+    pub accent: u32,
+    pub on_accent: u32,
+    pub radius: f32,
+    pub padding: f32,
+    pub text_size: f32,
+}
+
+pub fn Theme.dark() Theme {
+    return Theme{
+        background: 0x101419,
+        surface: 0x191f27,
+        control: 0x25303a,
+        border: 0x435163,
+        text: 0xe8edf2,
+        muted: 0x9caab9,
+        accent: 0x75e0ad,
+        on_accent: 0x101419,
+        radius: 8,
+        padding: 12,
+        text_size: 15,
+    }
+}
+
+pub fn Theme.light() Theme {
+    return Theme{
+        background: 0xf1f4f5,
+        surface: 0xffffff,
+        control: 0xe0e7eb,
+        border: 0xa6b3bc,
+        text: 0x17212a,
+        muted: 0x495b68,
+        accent: 0x17643d,
+        on_accent: 0xffffff,
+        radius: 8,
+        padding: 12,
+        text_size: 15,
+    }
+}
+
+struct Widget {
+    kind: i32,
+    id: u32,
+    bounds: Rect,
+    text: String,
+    enabled: bool,
+    checked: bool,
+    fraction: f32,
+}
+
+pub struct Action {
+    pub id: u32 = 0,
+    pub redraw: bool = false,
+}
+
+pub struct Ui {
+    items: List<Widget>,
+    focused: u32,
+}
+
+pub fn Ui.new() Ui {
+    return Ui{ items: List<Widget>.new(), focused: 0 }
+}
+
+// Keep focus by ID across layout rebuilds. IDs must be non-zero and unique for interactive
+// controls. Decorative widgets use zero and are not focusable.
+pub fn (ui: mut Ui)->clear() {
+    ui.items->clear()
+}
+
+pub fn (ui: Ui).focus_id() u32 {
+    return ui.focused
+}
+
+pub fn (ui: Ui).count() usize {
+    return ui.items.len()
+}
+
+fn (w: Widget).interactive() bool {
+    return w.id != 0 && w.enabled && w.bounds.w > 0 && w.bounds.h > 0
+}
+
+fn (ui: Ui).has_id(id: u32) bool {
+    if id == 0 {
+        return false
+    }
+    for w in ui.items {
+        if w.id == id {
+            return true
+        }
+    }
+    return false
+}
+
+fn (ui: mut Ui)->add(
+    kind: i32,
+    id: u32,
+    bounds: Rect,
+    text: own String,
+    enabled: bool,
+    checked: bool,
+    fraction: f32,
+) bool {
+    if (
+        (kind == KIND_BUTTON || kind == KIND_CHECK || kind == KIND_TOGGLE)
+        && (id == 0 || ui.has_id(id))
+    ) {
+        return false
+    }
+    ui.items->push(
+        Widget{
+            kind: kind,
+            id: id,
+            bounds: bounds,
+            text: own text,
+            enabled: enabled,
+            checked: checked,
+            fraction: fraction,
+        },
+    )
+    return true
+}
+
+pub fn (ui: mut Ui)->button(id: u32, bounds: Rect, text: own String, enabled: bool) bool {
+    return ui->add(KIND_BUTTON, id, bounds, own text, enabled, false, 0)
+}
+
+pub fn (ui: mut Ui)->checkbox(
+    id: u32,
+    bounds: Rect,
+    text: own String,
+    checked: bool,
+    enabled: bool,
+) bool {
+    return ui->add(KIND_CHECK, id, bounds, own text, enabled, checked, 0)
+}
+
+pub fn (ui: mut Ui)->toggle(
+    id: u32,
+    bounds: Rect,
+    text: own String,
+    checked: bool,
+    enabled: bool,
+) bool {
+    return ui->add(KIND_TOGGLE, id, bounds, own text, enabled, checked, 0)
+}
+
+pub fn (ui: mut Ui)->label(bounds: Rect, text: own String) {
+    ui->add(KIND_LABEL, 0, bounds, own text, false, false, 0)
+}
+
+pub fn (ui: mut Ui)->panel(bounds: Rect) {
+    ui->add(KIND_PANEL, 0, bounds, "", false, false, 0)
+}
+
+pub fn (ui: mut Ui)->divider(bounds: Rect) {
+    ui->add(KIND_DIVIDER, 0, bounds, "", false, false, 0)
+}
+
+pub fn (ui: mut Ui)->progress(bounds: Rect, label: own String, fraction: f32) {
+    ui->add(KIND_PROGRESS, 0, bounds, own label, false, false, clamp_fraction(fraction))
+}
+
+pub fn clamp_fraction(value: f32) f32 {
+    if !(value > 0) {
+        return 0
+    }
+    if value >= 1 {
+        return 1
+    }
+    return value
+}
+
+pub fn (ui: mut Ui)->finish_layout() {
+    for w in ui.items {
+        if w.id == ui.focused && w.interactive() {
+            return
+        }
+    }
+    ui.focused = 0
+}
+
+pub fn (ui: mut Ui)->focus_next(reverse: bool) bool {
+    let old: u32 = ui.focused
+    var first: u32 = 0
+    var previous: u32 = 0
+    var found = false
+    var next: u32 = 0
+    for w in ui.items {
+        if !w.interactive() {
+            continue
+        }
+        if first == 0 {
+            first = w.id
+        }
+        if found && !reverse && next == 0 {
+            next = w.id
+        }
+        if w.id == old {
+            found = true
+            if reverse {
+                next = previous
+            }
+        }
+        previous = w.id
+    }
+    if next == 0 {
+        if reverse {
+            next = previous
+        } else {
+            next = first
+        }
+    }
+    ui.focused = next
+    return old != next
+}
+
+pub fn (ui: mut Ui)->event(e: Event) Action {
+    if e.kind == EVENT_CLICK {
+        // Last registered interactive control is topmost. An empty click clears focus; a disabled
+        // control never emits an action.
+        var i: usize = ui.items.len()
+        for i > 0 {
+            i -= 1
+            let w: Widget = ui.items[i]
+            if w.id != 0 && w.bounds.contains(e.x, e.y) {
+                if !w.interactive() {
+                    return Action{ .. }
+                }
+                let id: u32 = w.id
+                ui.focused = id
+                return Action{ id: id, redraw: true }
+            }
+        }
+        let changed: bool = ui.focused != 0
+        ui.focused = 0
+        return Action{ redraw: changed, .. }
+    }
+    if e.kind == EVENT_KEY && e.value == KEY_TAB {
+        return Action{ redraw: ui->focus_next((e.mods & MOD_SHIFT) != 0), .. }
+    }
+    if e.kind == EVENT_KEY && (e.value == KEY_ENTER || e.value == KEY_SPACE) {
+        for w in ui.items {
+            if w.id == ui.focused && w.interactive() {
+                return Action{ id: w.id, redraw: true }
+            }
+        }
+    }
+    return Action{ .. }
+}
+
+pub fn (ui: Ui).draw(theme: Theme) {
+    for w in ui.items {
+        w.paint(theme, w.id == ui.focused && w.id != 0)
+    }
+}
+
+fn (w: Widget).paint(t: Theme, focus: bool) {
+    let r: Rect = w.bounds
+    if r.w <= 0 || r.h <= 0 {
+        return
+    }
+    if w.kind == KIND_PANEL {
+        r.fill(t.radius, t.surface)
+        return
+    }
+    if w.kind == KIND_LABEL {
+        r.inset(3).label(w.text, t.text_size, t.muted, false)
+        return
+    }
+    if w.kind == KIND_DIVIDER {
+        r.fill(0, t.border)
+        return
+    }
+    if w.kind == KIND_PROGRESS {
+        r.inset(3).label(w.text, t.text_size, t.text, false)
+        let track = Rect.new(r.x + 3, r.y + r.h - 11, r.w - 6, 8)
+        track.fill(4, t.control)
+        Rect.new(track.x, track.y, track.w * w.fraction, track.h).fill(4, t.accent)
+        return
+    }
+    if focus {
+        r.fill(t.radius, t.accent)
+    } else {
+        r.fill(t.radius, t.border)
+    }
+    r.inset(2).fill(t.radius, t.control)
+    var fg: u32 = t.text
+    if !w.enabled {
+        fg = t.muted
+    }
+    if w.kind == KIND_BUTTON {
+        r.inset(t.padding).label(w.text, t.text_size, fg, true)
+        return
+    }
+    if w.kind == KIND_TOGGLE {
+        let track = Rect.new(r.x + t.padding, r.y + (r.h - 20) / 2, 36, 20)
+        track.fill(10, t.border)
+        var knob_x: f32 = track.x + 2
+        if w.checked {
+            track.fill(10, t.accent)
+            knob_x = track.x + 18
+        }
+        Rect.new(knob_x, track.y + 2, 16, 16).fill(8, t.surface)
+        (
+            Rect
+            .new(
+                r.x + t.padding + 46,
+                r.y + t.padding,
+                r.w - t.padding * 2 - 46,
+                r.h - t.padding * 2,
+            )
+        ).label(w.text, t.text_size, fg, true)
+        return
+    }
+    if w.kind == KIND_CHECK {
+        let mark = Rect.new(r.x + t.padding, r.y + (r.h - 20) / 2, 20, 20)
+        mark.fill(5, t.border)
+        if w.checked {
+            mark.inset(2).fill(4, t.accent)
+            mark.inset(3).label("✓", 13, t.on_accent, true)
+        } else {
+            mark.inset(2).fill(4, t.surface)
+        }
+        (
+            Rect
+            .new(
+                r.x + t.padding + 32,
+                r.y + t.padding,
+                r.w - t.padding * 2 - 32,
+                r.h - t.padding * 2,
+            )
+        ).label(w.text, t.text_size, fg, true)
+    }
+}

@@ -22,3 +22,7 @@ This is an experimental Kova API. Public geometry is in logical device-independe
 | frame_count() | Successful frame count since last open. |
 
 Events: CLOSE=0, DRAW=1, CLICK=2 (left release), KEY=3 (Win32 virtual key), SCROLL=4 (mouse wheel delta). RESIZE=5 is reserved; native resize triggers paint using current client size. Close and fatal renderer failure end the loop; do not draw outside a frame or call close from another thread. Draw is not continuous; call invalidate() when application state changes. If end_frame returns 0, wait for the requested redraw. No accessibility tree or text input features are claimed at this stage.
+
+## Version 0.2.0
+
+The drawing API remains available. Event now has a defaulted mods field (Shift bit); explicit literals must include mods or defaults (..) when constructed by users. See [components and layout](COMPONENTS.md) for the additional UI API.

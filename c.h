@@ -2,7 +2,7 @@
 #define KOVAUI_NATIVE_H
 #include <stdint.h>
 #include <stddef.h>
-typedef struct KuiEvent { int32_t kind; float x,y,width,height; int32_t value; } KuiEvent;
+typedef struct KuiEvent { int32_t kind; float x,y,width,height; int32_t value; uint32_t mods; } KuiEvent;
 int32_t kui_open(const char *title, int32_t width, int32_t height);
 void kui_close(void);
 KuiEvent kui_next(void);

@@ -2,7 +2,7 @@
 
 A small experimental native desktop UI toolkit for the [Kova language](https://github.com/kovalang-org/kova). Kova owns geometry, event handling and application state; a platform adapter draws directly through Windows Direct2D and DirectWrite. No Chromium, WebView, Electron or browser runtime.
 
-**v0.1.0 — technical preview.** Windows 11 x64, Kova 0.3.3. This is a foundation, not a complete GPUI or Blood UI replacement.
+**v0.2.0 — technical preview.** Windows 11 x64, Kova 0.3.3. This is a foundation, not a complete GPUI or Blood UI replacement.
 
 ## Try the gallery
 
@@ -19,24 +19,27 @@ With Kova and LLVM-MinGW binaries in PATH:
 
 ```powershell
 .\build.ps1
-.\dist\gallery.exe
+.\dist\v0.2.0\widgets.exe
 .\test.ps1
-.\qa\interaction.ps1
+.\qa\widgets-interaction.ps1
 ```
 
 Alternatively set `KOVA_EXE` and `KOVA_CLANG_BIN` to existing tool locations. No toolchain is bundled and no installation or elevated runtime is needed.
 
-The build generates `dist/gallery.exe` (GUI) and `dist/smoke.exe` (GPU test). Kova programs can import the package as `kovaui`. For development in a second local package, add `kovaui = { path = "../KovaUI" }` under `[deps]` using the actual relative path.
+The build generates `dist/v0.2.0/widgets.exe` (component gallery), `gallery.exe` (virtual list gallery) and `smoke.exe` (GPU test) in the versioned build directory. Kova programs can import the package as `kovaui`. For development in a second local package, add `kovaui = { path = "../KovaUI" }` under `[deps]` using the actual relative path.
 
 ## Architecture
 
-- `src/core.kova`: library API, rectangle and viewport math, row virtualization, event model.
+- src/core.kova: drawing API, geometry, row virtualization and events.
+- src/layout.kova: weighted rows and columns with fixed/flexible slots.
+- src/widgets.kova: reusable components, customizable themes and stable keyboard focus.
+- cmd/widgets: interactive demo of the new component API.
 - `native/win32.c`: thread-confined platform adapter, Win32 message loop, hardware Direct2D HWND target, cached DirectWrite formats, UTF-8 to UTF-16 conversion and GPU-resource cleanup.
 - `cmd/gallery`: minimal interactive demo.
 - `cmd/smoke`: hardware target creation, rendering, shutdown and reopen test.
 - `qa/interaction.ps1`: isolated automated GUI interaction and idle resource sample.
 
-See [API](docs/API.md) and [validation](docs/VALIDATION.md).
+See [drawing API](docs/API.md), [components and layout](docs/COMPONENTS.md), and [v0.2.0 validation](docs/VALIDATION-0.2.0.md).
 
 ## Example
 
@@ -72,9 +75,9 @@ fn main() u8 {
 
 ## Current scope and roadmap
 
-The preview is single-window and immediate-mode drawing over a message-driven loop. It currently supports rectangles, rounded rectangles, clipped text, hit testing, DPI-aware coordinates, basic click/key/wheel events and fixed-height virtual lists. No text editor, IME, accessible component tree, clipboard, images, gradients, layout tree, drag/drop, multiple windows or non-Windows backend is implemented. Native platform FFI is not memory-safe by itself. As the Kova compiler and API are still evolving, do not rely on stable ABI or production readiness.
+The preview is single-window, message-driven, with immediate construction of Kova widgets. It supports the original drawing primitives and virtual lists plus automatic weighted rows/columns, label, panel, button, checkbox, toggle, divider, progress indicator, customizable themes, stable focus, keyboard activation and action routing. No text editor, IME, accessible component tree, clipboard, images, gradients, general layout tree, drag/drop, multiple windows or non-Windows backend is implemented. Native platform FFI is not memory-safe by itself. As the Kova compiler and API are still evolving, do not rely on stable ABI or production readiness.
 
-Next: reusable widget state/focus, layout, image primitives, UI Automation, text editing/IME, profiling against fixed workloads, then additional platforms. Windows hardware acceleration is required; the preview does not silently switch to software rendering.
+Next: text editing/IME, clipboard and selection; then canvas interaction, image primitives, UI Automation, and wider profiling. Windows hardware acceleration is required; the preview does not silently switch to software rendering.
 
 ## License
 

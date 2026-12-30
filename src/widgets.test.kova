@@ -1,0 +1,64 @@
+import std::testing
+
+fn fixture() Ui {
+    var ui = Ui.new()
+    ui->button(1, Rect.new(0, 0, 100, 40), "First", true)
+    ui->checkbox(2, Rect.new(0, 50, 100, 40), "Second", false, false)
+    ui->toggle(3, Rect.new(0, 100, 100, 40), "Third", true, true)
+    return ui
+}
+
+fn key(value: i32, mods: u32) Event {
+    return Event{ kind: EVENT_KEY, x: 0, y: 0, width: 0, height: 0, value: value, mods: mods }
+}
+
+fn click(x: f32, y: f32) Event {
+    return Event{ kind: EVENT_CLICK, x: x, y: y, width: 0, height: 0, value: 0, mods: 0 }
+}
+
+test "focus wraps and skips disabled widgets" {
+    var ui: Ui = fixture()
+    testing::expect(ui.focus_id() == 0)
+    testing::expect(ui->event(key(KEY_TAB, 0)).redraw && ui.focus_id() == 1)
+    ui->event(key(KEY_TAB, 0))
+    testing::expect(ui.focus_id() == 3)
+    ui->event(key(KEY_TAB, 0))
+    testing::expect(ui.focus_id() == 1)
+    ui->event(key(KEY_TAB, MOD_SHIFT))
+    testing::expect(ui.focus_id() == 3)
+    testing::expect(ui->event(key(KEY_SPACE, 0)).id == 3)
+}
+
+test "click routes action and ignores disabled" {
+    var ui: Ui = fixture()
+    testing::expect(ui->event(click(5, 5)).id == 1)
+    testing::expect(ui->event(click(5, 55)).id == 0)
+    testing::expect(ui->event(key(KEY_ENTER, 0)).id == 1)
+    testing::expect(ui->event(click(999, 999)).redraw && ui.focus_id() == 0)
+}
+
+test "focus retained by stable IDs and cleared when removed" {
+    var ui: Ui = fixture()
+    ui->event(click(5, 105))
+    ui->clear()
+    ui->button(3, Rect.new(0, 0, 100, 40), "Moved", true)
+    ui->finish_layout()
+    testing::expect(ui.focus_id() == 3)
+    ui->clear()
+    ui->button(1, Rect.new(0, 0, 100, 40), "Other", true)
+    ui->finish_layout()
+    testing::expect(ui.focus_id() == 0)
+}
+
+test "reject duplicate and zero interactive ids" {
+    var ui: Ui = fixture()
+    testing::expect(!ui->button(1, Rect.new(0, 0, 50, 50), "Duplicate", true))
+    testing::expect(!ui->button(0, Rect.new(0, 0, 50, 50), "Reserved", true))
+    testing::expect(ui.count() == 3)
+}
+
+test "progress bounded and themes distinct" {
+    testing::expect(clamp_fraction(-10) == 0 && clamp_fraction(2) == 1)
+    testing::expect(clamp_fraction(0.5) == 0.5)
+    testing::expect(Theme.dark().background != Theme.light().background)
+}

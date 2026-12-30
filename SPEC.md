@@ -7,3 +7,5 @@ Version 0.1.0 acceptance: build on Kova 0.3.3; hardware render target, text, rou
 Rendering contract: draw on WM_PAINT after invalidation, no animation/timer loop. The host owns D2D/DirectWrite COM objects; release target on device loss and request redraw. Coordinates are DIP; no user input passed to shell. Bound text size and clip depth. Use explicit status codes, no software fallback in preview. Call native API only from opening thread.
 
 Benchmark: report CPU, memory and elapsed time with conditions; don't equate executable size to resident RAM or assume performance across platforms. See docs/VALIDATION.md.
+
+Version 0.2.0 acceptance: deterministic fixed/weighted automatic layout, reusable Kova components and themes, stable focus IDs, click and keyboard action routing, real gallery and external consumer import. Preserve GPU-only native backend, one-window limit, original API and v0.1.0 artifacts. No text editing, IME, UIA or canvas migration in this step.

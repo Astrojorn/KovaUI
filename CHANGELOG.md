@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0 — Components and layout
+
+- Automatic fixed/weighted rows and columns with bounded overflow.
+- Labels, panels, buttons, checkbox, switch, divider and progress indicator in Kova.
+- Customizable dark/light themes, focus identity, Tab/Shift+Tab traversal and Enter/Space actions.
+- Real widget gallery and independent consumer; 13 unit tests, GPU smoke and interaction QA.
+- Versioned build output preserves the v0.1.0 executable.
+
 ## 0.1.0 — Technical preview
 
 - Native Win32 / hardware Direct2D backend and DirectWrite text.

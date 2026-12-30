@@ -1,0 +1,131 @@
+import kovaui
+
+struct State {
+    clicks: i32 = 0,
+    enabled: bool = true,
+    checked: bool = false,
+    light: bool = false,
+}
+
+fn compose(ui: mut kovaui::Ui, bounds: kovaui::Rect, state: State) {
+    ui->clear()
+    let rows: List<kovaui::Rect> = (
+        bounds
+        .inset(24)
+        .column(
+            10,
+            [6]kovaui::Slot([
+                kovaui::Slot.fixed(50),
+                kovaui::Slot.fixed(32),
+                kovaui::Slot.fixed(48),
+                kovaui::Slot.fixed(48),
+                kovaui::Slot.fixed(48),
+                kovaui::Slot.flex(1),
+            ]),
+        )
+    )
+    ui->label(rows[0], "KovaUI 0.2 / Native component system")
+    ui->label(rows[1], "Resize the window, or use Tab and Enter to interact.")
+    let buttons: List<kovaui::Rect> = rows[2].row(
+        10,
+        [2]kovaui::Slot([kovaui::Slot.flex(2), kovaui::Slot.flex(1)]),
+    )
+    ui->button(1, buttons[0], "Add one  /  ${state.clicks}", state.enabled)
+    ui->button(2, buttons[1], "Reset", true)
+    let toggles: List<kovaui::Rect> = rows[3].row(
+        10,
+        [2]kovaui::Slot([kovaui::Slot.flex(1), kovaui::Slot.flex(1)]),
+    )
+    ui->toggle(3, toggles[0], "Enable counter", state.enabled, true)
+    ui->checkbox(4, toggles[1], "Acknowledged", state.checked, true)
+    ui->toggle(5, rows[4], "Light theme", state.light, true)
+    let panel: kovaui::Rect = rows[5]
+    ui->panel(panel)
+    let content: List<kovaui::Rect> = (
+        panel
+        .inset(14)
+        .column(
+            8,
+            [3]kovaui::Slot([kovaui::Slot.fixed(24), kovaui::Slot.fixed(42), kovaui::Slot.flex(1)]),
+        )
+    )
+    ui->label(content[0], "Application state / no manual component coordinates")
+    ui->progress(content[1], "Count to ten", f32(state.clicks) / 10)
+    ui->label(
+        content[2],
+        "This gallery uses the same public Ui, Theme and Slot APIs available to consumers.",
+    )
+    ui->finish_layout()
+}
+
+fn report(ui: kovaui::Ui, state: State) {
+    var enabled: i32 = 0
+    var checked: i32 = 0
+    var light: i32 = 0
+    if state.enabled {
+        enabled = 1
+    }
+    if state.checked {
+        checked = 1
+    }
+    if state.light {
+        light = 1
+    }
+    kovaui::set_title(
+        "KovaUI / Widgets - count ${state.clicks}, enabled ${enabled}, checked ${checked}, light ${light}, focus ${ui.focus_id()}",
+    )
+}
+
+fn main() u8 {
+    if !kovaui::open("KovaUI / Widgets", 900, 560) {
+        return 2
+    }
+    var state = State{ .. }
+    var ui = kovaui::Ui.new()
+    var status: u8 = 0
+    for {
+        let e: kovaui::Event = kovaui::next_event()
+        if e.kind == kovaui::EVENT_CLOSE || (e.kind == kovaui::EVENT_KEY && e.value == 27) {
+            break
+        }
+        if e.kind == kovaui::EVENT_DRAW {
+            compose(mut ui, kovaui::Rect.new(0, 0, e.width, e.height), state)
+            var theme = kovaui::Theme.dark()
+            if state.light {
+                theme = kovaui::Theme.light()
+            }
+            if !kovaui::begin_frame(theme.background) {
+                status = 3
+                break
+            }
+            ui.draw(theme)
+            if kovaui::end_frame() < 0 {
+                status = 4
+                break
+            }
+        } else {
+            let action: kovaui::Action = ui->event(e)
+            if action.id == 1 && state.clicks < 1000000 {
+                state.clicks += 1
+            }
+            if action.id == 2 {
+                state.clicks = 0
+            }
+            if action.id == 3 {
+                state.enabled = !state.enabled
+            }
+            if action.id == 4 {
+                state.checked = !state.checked
+            }
+            if action.id == 5 {
+                state.light = !state.light
+            }
+            if action.redraw {
+                report(ui, state)
+                kovaui::invalidate()
+            }
+        }
+    }
+    kovaui::close()
+    return status
+}

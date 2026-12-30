@@ -43,7 +43,7 @@ static D2D1_COLOR_F color(uint32_t rgb){
 }
 static void signal_event(int kind, float x,float y,int value){
     RECT rect={0};GetClientRect(win,&rect);
-    pending=(KuiEvent){kind,x,y,(rect.right-rect.left)*96.f/dpi,(rect.bottom-rect.top)*96.f/dpi,value};
+    pending=(KuiEvent){kind,x,y,(rect.right-rect.left)*96.f/dpi,(rect.bottom-rect.top)*96.f/dpi,value,(GetKeyState(VK_SHIFT)<0)?1u:0u};
     have_pending=1;
 }
 static LRESULT CALLBACK winproc(HWND h,UINT msg,WPARAM wp,LPARAM lp){

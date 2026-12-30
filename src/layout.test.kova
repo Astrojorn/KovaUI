@@ -1,0 +1,27 @@
+import std::testing
+
+test "row divides weighted remainder" {
+    let area = Rect.new(10, 20, 310, 80)
+    let slots: [3]Slot = [Slot.fixed(100), Slot.flex(1), Slot.flex(2)]
+    let rows: List<Rect> = area.row(5, slots)
+    testing::expect(rows.len() == 3)
+    testing::expect(rows[0].x == 10 && rows[0].w == 100)
+    testing::expect(rows[1].x == 115 && rows[1].w > 66 && rows[1].w < 67)
+    testing::expect(rows[2].x + rows[2].w <= 320.01)
+}
+
+test "column shrinks fixed slots rather than exceeding bounds" {
+    let area = Rect.new(0, 0, 100, 90)
+    let slots: [3]Slot = [Slot.fixed(80), Slot.fixed(80), Slot.flex(1)]
+    let rows: List<Rect> = area.column(5, slots)
+    testing::expect(rows[0].h == 40 && rows[1].h == 40)
+    testing::expect(rows[2].h == 0 && rows[2].y == 90)
+}
+
+test "zero viewport and excessive gap produce no overflow" {
+    let slots: [3]Slot = [Slot.fixed(20), Slot.flex(1), Slot.flex(1)]
+    let rows: List<Rect> = Rect.new(0, 0, 5, 0).row(100, slots)
+    testing::expect(rows.len() == 3 && rows[2].x <= 5 && rows[0].w == 0)
+    let empty = [0]Slot.filled(Slot.fixed(0))
+    testing::expect(Rect.new(0, 0, 10, 10).row(1, empty).len() == 0)
+}

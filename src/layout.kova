@@ -1,0 +1,83 @@
+// Deterministic one-axis layout. Fixed slots shrink proportionally when the viewport is too small;
+// flexible slots share the remaining extent by weight.
+pub struct Slot {
+    pub extent: f32,
+    pub weight: f32,
+}
+
+pub fn Slot.fixed(extent: f32) Slot {
+    return Slot{ extent: bounded_extent(extent), weight: 0 }
+}
+
+pub fn Slot.flex(weight: f32) Slot {
+    return Slot{ extent: 0, weight: bounded_extent(weight) }
+}
+
+fn bounded_extent(value: f32) f32 {
+    if value > 0 && value <= 1000000 {
+        return value
+    }
+    return 0
+}
+
+pub fn (r: Rect).row(gap: f32, slots: []Slot) List<Rect> {
+    return r.distribute(gap, slots, true)
+}
+
+pub fn (r: Rect).column(gap: f32, slots: []Slot) List<Rect> {
+    return r.distribute(gap, slots, false)
+}
+
+fn (r: Rect).distribute(gap: f32, slots: []Slot, horizontal: bool) List<Rect> {
+    var out = List<Rect>.new()
+    if slots.len() == 0 {
+        return out
+    }
+    var extent: f32 = bounded_extent(r.h)
+    if horizontal {
+        extent = bounded_extent(r.w)
+    }
+    var spacing: f32 = bounded_extent(gap)
+    let intervals = f32(slots.len() - 1)
+    if intervals > 0 && spacing * intervals > extent {
+        spacing = extent / intervals
+    }
+    var available: f32 = extent - spacing * intervals
+    if available < 0 {
+        available = 0
+    }
+    var fixed: f32 = 0
+    var weights: f32 = 0
+    for s in slots {
+        fixed += bounded_extent(s.extent)
+        weights += bounded_extent(s.weight)
+    }
+    var scale: f32 = 1
+    if fixed > available && fixed > 0 {
+        scale = available / fixed
+    }
+    var remaining: f32 = available - fixed * scale
+    if remaining < 0 {
+        remaining = 0
+    }
+    var pos: f32 = 0
+    for s in slots {
+        var size: f32 = bounded_extent(s.extent) * scale
+        if weights > 0 {
+            size += remaining * bounded_extent(s.weight) / weights
+        }
+        if size > extent - pos {
+            size = nonneg(extent - pos)
+        }
+        if horizontal {
+            out->push(Rect.new(r.x + pos, r.y, size, r.h))
+        } else {
+            out->push(Rect.new(r.x, r.y + pos, r.w, size))
+        }
+        pos += size + spacing
+        if pos > extent {
+            pos = extent
+        }
+    }
+    return out
+}

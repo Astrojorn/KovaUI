@@ -71,6 +71,7 @@ pub struct Event {
     pub width: f32,
     pub height: f32,
     pub value: i32,
+    pub mods: u32 = 0,
 }
 
 #c(thread_bound)
@@ -90,7 +91,15 @@ pub fn close() {
 #c(thread_bound)
 pub fn next_event() Event {
     let e: c::KuiEvent = c::kui_next()
-    return Event{ kind: e.kind, x: e.x, y: e.y, width: e.width, height: e.height, value: e.value }
+    return Event{
+        kind: e.kind,
+        x: e.x,
+        y: e.y,
+        width: e.width,
+        height: e.height,
+        value: e.value,
+        mods: e.mods,
+    }
 }
 
 #c(thread_bound)

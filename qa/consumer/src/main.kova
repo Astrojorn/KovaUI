@@ -2,21 +2,40 @@ import kovaui
 
 fn main() u8 {
     let r = kovaui::Rect.new(0, 0, 320, 240)
-    if !r.contains(20, 20) {
+    let slots: [2]kovaui::Slot = [kovaui::Slot.fixed(44), kovaui::Slot.flex(1)]
+    let rows: List<kovaui::Rect> = r.inset(10).column(8, slots)
+    var ui = kovaui::Ui.new()
+    if !ui->button(1, rows[0], "External package", true) {
         return 1
     }
-    if !kovaui::open("KovaUI consumer test", 320, 240) {
+    ui->progress(rows[1], "Import passed", 0.5)
+    ui->finish_layout()
+    let e = kovaui::Event{
+        kind: kovaui::EVENT_KEY,
+        x: 0,
+        y: 0,
+        width: 0,
+        height: 0,
+        value: kovaui::KEY_TAB,
+        ..
+    }
+    ui->event(e)
+    if ui.focus_id() != 1 {
         return 2
     }
-    if !kovaui::begin_frame(0x101419) {
-        kovaui::close()
+    if !kovaui::open("KovaUI consumer v0.2", 320, 240) {
         return 3
     }
-    r.fill(8, 0x75e0ad)
+    let theme = kovaui::Theme.dark()
+    if !kovaui::begin_frame(theme.background) {
+        kovaui::close()
+        return 4
+    }
+    ui.draw(theme)
     let result: i32 = kovaui::end_frame()
     kovaui::close()
     if result != 1 {
-        return 4
+        return 5
     }
     return 0
 }

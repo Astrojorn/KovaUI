@@ -5,9 +5,11 @@ if(!$Kova){$Kova=(Get-Command kova -ErrorAction Stop).Source}
 if($ClangBin){$env:Path="$ClangBin;$env:Path"}
 & $Kova --version
 if($LASTEXITCODE){throw 'Kova unavailable'}
-& $Kova build --release --out-dir=dist
+& $Kova build --release --out-dir=dist/v0.2.0
 if($LASTEXITCODE){throw 'Kova build failed'}
 
 $Objcopy=(Get-Command llvm-objcopy -ErrorAction Stop).Source
-& $Objcopy --subsystem=windows --strip-all "$PSScriptRoot/dist/gallery.exe"
+& $Objcopy --subsystem=windows --strip-all "$PSScriptRoot/dist/v0.2.0/gallery.exe"
 if($LASTEXITCODE){throw 'GUI subsystem conversion failed'}
+& $Objcopy --subsystem=windows --strip-all "$PSScriptRoot/dist/v0.2.0/widgets.exe"
+if($LASTEXITCODE){throw 'Widgets GUI subsystem conversion failed'}
