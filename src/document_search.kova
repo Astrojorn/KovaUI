@@ -1,6 +1,31 @@
 import std::utf8
 import std::unicode
 
+// Single-line search field adapter. Only \\n and \\\\ are interpreted; all other bytes remain
+// literal.
+pub fn document_search_query(input: String) String {
+    var out = List<u8>.new()
+    var i: usize = 0
+    for i < input.len() {
+        let c: u8 = input.bytes()[i]
+        if c == 92 && i + 1 < input.len() {
+            let next: u8 = input.bytes()[i + 1]
+            if next == 110 || next == 92 {
+                var v: u8 = 92
+                if next == 110 {
+                    v = 10
+                }
+                out->push(v)
+                i += 2
+                continue
+            }
+        }
+        out->push(c)
+        i += 1
+    }
+    return String.from(own out)
+}
+
 // Search indexes a bounded logical byte stream; structural separators are LF, but block positions
 // remain distinct. Boundary bitmap is per original block.
 struct SearchIndex {

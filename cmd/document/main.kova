@@ -175,19 +175,29 @@ fn (a: mut App)->history(redo: bool) {
     }
 }
 
-fn (a: mut App)->find() {
-    if !a->commit() {
+fn (a: mut App)->find(forward: bool) {
+    if a.search.has_composition() || a.editor.has_composition() || !a->commit() {
         a.message = "document-limit"
         return
     }
-    let found: ?usize = a.doc.find_block(a.search.value(), a.index + 1)
+    let sel: kovaui::DocumentSelection = a.selection()
+    var origin: kovaui::DocumentPosition = sel.start()
+    if forward {
+        origin = sel.end()
+    }
+    let found: ?kovaui::DocumentSearchResult = a.doc.find_range(
+        kovaui::document_search_query(a.search.value()),
+        origin,
+        forward,
+        true,
+    )
     if found == null {
         a.message = "not-found"
         return
     }
-    a->switch_to(found)
-    a->ensure_nav()
-    a.message = "found"
+    if a->project(found.selection.anchor, found.selection.caret) {
+        a.message = "found"
+    }
 }
 
 fn (a: mut App)->append() {
@@ -302,7 +312,12 @@ fn panes(area: kovaui::Rect) List<kovaui::Rect> {
 fn bottom_fields(area: kovaui::Rect) List<kovaui::Rect> {
     return area.row(
         8,
-        [3]kovaui::Slot([kovaui::Slot.flex(2), kovaui::Slot.flex(1), kovaui::Slot.fixed(74)]),
+        [4]kovaui::Slot([
+            kovaui::Slot.flex(2),
+            kovaui::Slot.flex(1),
+            kovaui::Slot.fixed(78),
+            kovaui::Slot.fixed(78),
+        ]),
     )
 }
 
@@ -333,7 +348,7 @@ fn compose(
 ) List<kovaui::Rect> {
     ui->clear()
     let rows: List<kovaui::Rect> = document_rows(area)
-    ui->label(rows[0], "KovaUI 0.20 / Continuous rich document")
+    ui->label(rows[0], "KovaUI 0.23 / Continuous rich document")
     ui->label(
         rows[1],
         "Block ${a.index+1}/${a.doc.block_count()}  |  ${a.message}  |  Save/Load: .kuidoc path below",
@@ -470,7 +485,8 @@ fn compose(
     let bottom: List<kovaui::Rect> = bottom_fields(rows[5])
     ui->field_named(7, bottom[0], "Document path", true)
     ui->field_named(13, bottom[1], "Find text", true)
-    ui->button(14, bottom[2], "Find next", true)
+    ui->compact_button(14, bottom[2], "Find next", true)
+    ui->compact_button(24, bottom[3], "Find prev", true)
     ui->finish_layout()
     return rows
 }
@@ -637,6 +653,11 @@ fn main(args: []String, io: std::Io) u8!std::IoError {
         ) {
             a->stop_drag(true)
         }
+        if ev.kind == kovaui::EVENT_KEY && ev.value == 114 {
+            a->find((ev.mods & kovaui::MOD_SHIFT) == 0)
+            kovaui::invalidate()
+            continue
+        }
         if ev.kind == kovaui::EVENT_ACCESS_TEXT {
             if !a.drag_doc {
                 let action: kovaui::SegmentAction = a.editor->segment_automation(
@@ -767,8 +788,8 @@ fn main(args: []String, io: std::Io) u8!std::IoError {
             if action.id == 12 {
                 a->history(true)
             }
-            if action.id == 14 {
-                a->find()
+            if action.id == 14 || action.id == 24 {
+                a->find(action.id == 14)
             }
             if action.id == 2 && a.index > 0 {
                 a->switch_to(a.index - 1)
@@ -839,7 +860,7 @@ fn main(args: []String, io: std::Io) u8!std::IoError {
             }
         } else if before == 13 {
             if ev.kind == kovaui::EVENT_KEY && ev.value == kovaui::KEY_ENTER {
-                a->find()
+                a->find(true)
                 kovaui::invalidate()
             } else if a.search->event(ev, searchfield, theme) {
                 kovaui::invalidate()

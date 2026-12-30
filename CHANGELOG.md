@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.23.0 - Selectable native global find
+
+- Find next/previous, F3/Shift+F3, exact match projection and optional wrap in continuous editor.
+- Single-line query accepts escaped line breaks and literal backslashes.
+- 88 unit tests, native build and actual UIA search interaction (including cross-block selection).
+
 ## 0.22.0 - Document-wide exact search model
 
 - Linear KMP over logical UTF-8 bytes, including structural and internal LF, with per-block grapheme boundary bitmap.

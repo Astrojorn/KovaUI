@@ -1,5 +1,9 @@
 import std::testing
 
+test "single-line search query escapes LF and literal backslash only" {
+    testing::expect(document_search_query("a\\nb\\\\c\\q") == "a\nb\\c\\q")
+}
+
 test "global exact search crosses structural separators and preserves grapheme endpoints" {
     var d = RichDocument.new()
     d->append_text("aa\ne\u{301}")

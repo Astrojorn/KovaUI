@@ -49,3 +49,5 @@ Version 0.20.0 acceptance: directional grapheme-aligned structured fragment extr
 Version 0.21.0 acceptance: large fragment replacement uses bounded lossless per-block byte packets only when raw history exceeds 512 KiB; preserve exact text and style, no-op and full undo/redo. Reject uncompressible payload over shared cap before clipboard mutation, preserve original small fast path. Internal storage only; unchanged KUIDOC1.
 
 Version 0.22.0 acceptance: case-sensitive logical document search, bounded KMP and grapheme boundary index, exact directional ranges including structural LF, optional wrap; invalid queries/positions rejected and no history mutation.
+
+Version 0.23.0 acceptance: native global next/previous search with exact projected selection, caret reveal, F3/Shift+F3 and single-line escaped LF query. Preserve save/selection/history and active-only UIA, test real window with same-block, wrapping and cross-empty-block matches.
