@@ -24,3 +24,7 @@ Limits: 16 live images, 4096x4096 max per image, 64 MiB aggregate backing-pixel 
 Run dist/v0.4.0/canvas.exe. The scene contains 10,000 generated cards, one shared synthetic checker image; drag cards, resize with the corner handle, pan blank space or with middle/right mouse, wheel to zoom, Home resets camera, Esc closes.
 
 Not yet implemented: arbitrary scene graph, permanent z-order editing, multi-selection, persistent canvas serialization, text editing embedded in cards, clipboard integration across canvas cards, spatial indexing, touch gestures, custom GPU shaders, multi-window accessibility semantics. The remaining v0.3 IME/clipboard live tests are still outstanding. See [validation](VALIDATION-0.4.0.md).
+
+### v0.7.0 update
+
+The historical O(N) culling description above applies to v0.4–0.6. v0.7 uses the insertion-order two-level AABB hierarchy with exact narrow-phase visibility, refit on move/resize, and preserved selected/topmost order. See [optimization](OPTIMIZATION.md); Canvas.query_stats(view) exposes diagnostic counts.

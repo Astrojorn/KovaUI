@@ -1,0 +1,40 @@
+{
+  "runs": 3,
+  "spatial": {
+    "10000": {
+      "queries": 600,
+      "linearCardTests": 6000000,
+      "indexedCardTests": 58880,
+      "candidateReductionPercent": 99.01867,
+      "visibleTotal": 23120,
+      "linearMedianUs": 7378.0,
+      "indexedMedianUs": 202.0,
+      "speedupMedian": 36.692
+    },
+    "100000": {
+      "queries": 600,
+      "linearCardTests": 60000000,
+      "indexedCardTests": 58880,
+      "candidateReductionPercent": 99.90187,
+      "visibleTotal": 23120,
+      "linearMedianUs": 75200.0,
+      "indexedMedianUs": 504.0,
+      "speedupMedian": 149.206
+    }
+  },
+  "text": {
+    "pairs": 6,
+    "framesPerPhase": 150,
+    "labelsPerFrame": 100,
+    "disabledPreEndDrawMedianUsPerFrame": 1071.227,
+    "enabledPreEndDrawMedianUsPerFrame": 131.523,
+    "medianPairedSpeedup": 8.451,
+    "disabledTotalMedianMs": 833.288,
+    "enabledTotalMedianMs": 833.5525,
+    "warmHits": 90000.0,
+    "warmMisses": 0.0,
+    "warmBypasses": 0.0,
+    "hitPercent": 100.0,
+    "maxEntries": 100.0
+  }
+}

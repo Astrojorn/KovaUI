@@ -38,3 +38,7 @@ EVENT_POINTER_DOWN, EVENT_POINTER_MOVE, EVENT_POINTER_UP and EVENT_POINTER_CANCE
 ## Version 0.5.0
 
 Legacy Event remains unchanged; next_window_event() routes events with window IDs. Native windows, menus and UI Automation previews are documented in [WINDOWS.md](WINDOWS.md). The single-window restriction in the historical 0.1 API above applies to that release only.
+
+## Version 0.7.0
+
+Canvas.query_stats(view) reports broad-phase candidates and exact visibility. text_cache_stats(), text_cache_enable(bool) and text_cache_clear() expose bounded native label-layout diagnostics/control. See [optimization](OPTIMIZATION.md).

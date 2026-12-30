@@ -1,0 +1,158 @@
+{
+  "machine": {
+    "os": "Microsoft Windows NT 10.0.26300.0",
+    "logicalProcessors": 16,
+    "outerWidth": 1280,
+    "outerHeight": 800,
+    "cpuName": "AMD Ryzen 7 5700X 8-Core Processor             ",
+    "videoControllers": [
+      {
+        "Name": "AMD Radeon RX 9060 XT",
+        "DriverVersion": "32.0.32031.5009",
+        "CurrentHorizontalResolution": 2560,
+        "CurrentVerticalResolution": 1440,
+        "CurrentRefreshRate": 180
+      }
+    ]
+  },
+  "geometry": [
+    {
+      "run": 1,
+      "dpi": 144,
+      "clientWidth": 1258,
+      "clientHeight": 744
+    },
+    {
+      "run": 2,
+      "dpi": 144,
+      "clientWidth": 1258,
+      "clientHeight": 744
+    },
+    {
+      "run": 3,
+      "dpi": 144,
+      "clientWidth": 1258,
+      "clientHeight": 744
+    }
+  ],
+  "exeSha256": "341E739694412B419DD5E86252ABCD758A2DB41ABAF7684F66C510FC4F3871F2",
+  "exeBytes": 334848,
+  "argusVersion": "0.10.1",
+  "argusFailedSamples": 0,
+  "startupExternalMs": [
+    455.973,
+    172.102,
+    172.355
+  ],
+  "startupInternalMs": [
+    144.058,
+    125.887,
+    129.978
+  ],
+  "frames": 12963,
+  "latency": {
+    "externalP50Ms": 11.8474,
+    "externalP95Ms": 13.1268,
+    "internalP50Ms": 0.98,
+    "internalMaxMs": 2.406,
+    "externalMaxMs": 20.8592,
+    "internalP95Ms": 1.459,
+    "n": 90
+  },
+  "scenarios": {
+    "idle": {
+      "resourceSamples": 30,
+      "foregroundSamples": 3,
+      "cpuTotalPercent": 0.00326,
+      "privateResidentMiB": 17.94,
+      "privateResidentPeakMiB": 18.1,
+      "workingSetMiB": 42.6457,
+      "workingSetPeakMiB": 44.5586,
+      "privateCommitMiB": 66.2344,
+      "gpuPercent": 0.0,
+      "gpuPeakPercent": 0.0,
+      "gpuDedicatedMiB": 20.5,
+      "gpuDedicatedPeakMiB": 20.5,
+      "gpuSharedMiB": 2.8
+    },
+    "normal": {
+      "resourceSamples": 33,
+      "foregroundSamples": 11,
+      "cpuTotalPercent": 0.89662,
+      "privateResidentMiB": 17.4091,
+      "privateResidentPeakMiB": 17.6,
+      "workingSetMiB": 42.1398,
+      "workingSetPeakMiB": 44.0508,
+      "privateCommitMiB": 38.1624,
+      "gpuPercent": 2.6939,
+      "gpuPeakPercent": 2.7,
+      "gpuDedicatedMiB": 20.5,
+      "gpuDedicatedPeakMiB": 20.5,
+      "gpuSharedMiB": 2.8,
+      "frames": 6482,
+      "submissionsPerSecond": [
+        180.005,
+        179.996,
+        180.005
+      ],
+      "visibleMean": 20.3666,
+      "visiblePeak": 24.0,
+      "imagesMean": 4.3666,
+      "drawP50Ms": 5.491,
+      "drawP95Ms": 6.12,
+      "drawP99Ms": 6.532,
+      "intervalP50Ms": 5.552,
+      "intervalP95Ms": 6.198,
+      "intervalP99Ms": 6.67,
+      "intervalMaxMs": 9.244,
+      "intervalsOver10Ms": 0
+    },
+    "dense": {
+      "resourceSamples": 33,
+      "foregroundSamples": 11,
+      "cpuTotalPercent": 2.22535,
+      "privateResidentMiB": 18.297,
+      "privateResidentPeakMiB": 18.4,
+      "workingSetMiB": 43.0779,
+      "workingSetPeakMiB": 44.9766,
+      "privateCommitMiB": 43.1206,
+      "gpuPercent": 8.2364,
+      "gpuPeakPercent": 8.4,
+      "gpuDedicatedMiB": 22.7,
+      "gpuDedicatedPeakMiB": 22.8,
+      "gpuSharedMiB": 2.8,
+      "frames": 6481,
+      "submissionsPerSecond": [
+        180.002,
+        179.914,
+        179.985
+      ],
+      "visibleMean": 69.8989,
+      "visiblePeak": 80.0,
+      "imagesMean": 12.3753,
+      "drawP50Ms": 5.493,
+      "drawP95Ms": 6.084,
+      "drawP99Ms": 6.399,
+      "intervalP50Ms": 5.554,
+      "intervalP95Ms": 6.165,
+      "intervalP99Ms": 6.533,
+      "intervalMaxMs": 10.78,
+      "intervalsOver10Ms": 1
+    },
+    "cooldown": {
+      "resourceSamples": 15,
+      "foregroundSamples": 8,
+      "cpuTotalPercent": 0.0,
+      "privateResidentMiB": 18.4467,
+      "privateResidentPeakMiB": 18.5,
+      "workingSetMiB": 44.3253,
+      "workingSetPeakMiB": 45.0625,
+      "privateCommitMiB": 43.2245,
+      "gpuPercent": 0.06,
+      "gpuPeakPercent": 0.8,
+      "gpuDedicatedMiB": 22.7,
+      "gpuDedicatedPeakMiB": 22.8,
+      "gpuSharedMiB": 2.8
+    }
+  }
+}

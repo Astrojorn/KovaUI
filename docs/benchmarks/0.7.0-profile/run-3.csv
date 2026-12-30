@@ -1,0 +1,8 @@
+spatial,scene,queries,linear_card_tests,indexed_card_tests,visible_total,linear_us,indexed_us
+spatial,10000,600,6000000,58880,23120,7378,202
+spatial,100000,600,60000000,58880,23120,71868,494
+text,pair,cache_enabled,frames,labels_per_frame,pre_enddraw_us,total_us,hits,misses,bypasses,evictions,entries
+text,1,0,150,100,160223,833355,0,0,15000,0,0
+text,1,1,150,100,18617,833645,15000,0,0,0,100
+text,2,1,150,100,21224,844458,15000,0,0,0,100
+text,2,0,150,100,180068,833221,0,0,15000,0,0

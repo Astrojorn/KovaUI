@@ -56,8 +56,7 @@ pub struct CanvasStats {
     pub images: usize,
 }
 
-// The consumer owns the camera, scene and image handles. Draw O(N) visibility tests on world
-// bounds, but submit only visible rectangles/labels/bitmaps.
+// Cull using the insertion-order spatial hierarchy, then exact card bounds.
 pub fn (s: Canvas).draw(view: Rect, theme: Theme) CanvasStats {
     var stats = CanvasStats{ visible: 0, images: 0 }
     if view.w <= 0 || view.h <= 0 {
@@ -66,7 +65,8 @@ pub fn (s: Canvas).draw(view: Rect, theme: Theme) CanvasStats {
     view.fill(theme.radius, theme.surface)
     view.clip()
     let world: Rect = s.camera.visible_world(view)
-    for card in s.cards {
+    for i in s.candidate_indices(world) {
+        let card: Card = s.cards[i]
         if card.id == s.selected || !card.bounds.intersects(world) {
             continue
         }

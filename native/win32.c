@@ -48,6 +48,30 @@ static IDWriteFactory *writer;
 typedef struct FontCache {float size; int bold; IDWriteTextFormat* format;} FontCache;
 static FontCache fonts[16];
 static unsigned font_next;
+// CPU-side DirectWrite layouts are immutable and target-independent.
+// 64 sets, 4 ways; exact UTF-8 bytes and logical geometry/format key.
+#define TEXT_SETS 64
+#define TEXT_WAYS 4
+#define TEXT_KEY_LIMIT 256
+typedef struct LabelLayout {
+    uint64_t hash, stamp;
+    float w,h,size;
+    size_t len;
+    int bold;
+    uint8_t bytes[TEXT_KEY_LIMIT];
+    IDWriteTextLayout *layout;
+} LabelLayout;
+static LabelLayout label_layouts[TEXT_SETS*TEXT_WAYS];
+static KuiTextCacheStats label_stats;
+static uint64_t label_clock;
+static int label_cache_enabled=1;
+static void clear_label_layouts(void){
+    for(unsigned i=0;i<TEXT_SETS*TEXT_WAYS;i++){
+        if(label_layouts[i].layout)IDWriteTextLayout_Release(label_layouts[i].layout);
+        memset(&label_layouts[i],0,sizeof label_layouts[i]);
+    }
+    label_stats=(KuiTextCacheStats){0};label_clock=0;
+}
 #define EVENT_LIMIT 256
 static KuiEvent events[EVENT_LIMIT];
 static unsigned event_head,event_count;
@@ -115,6 +139,7 @@ static void release_target(void){
     if(target){ID2D1HwndRenderTarget_Release(target);target=NULL;}
 }
 static void release_all(void){
+    clear_label_layouts();
     release_images();
     for(unsigned i=0;i<16;i++) if(fonts[i].format){IDWriteTextFormat_Release(fonts[i].format);fonts[i].format=NULL;}
     if(writer){IDWriteFactory_Release(writer);writer=NULL;}
@@ -247,7 +272,7 @@ static int ensure_target(void){
     return 1;
 }
 static int start_session(void){
-    owner=GetCurrentThreadId();font_next=0;event_head=event_count=0;event_overflow=0;stopping=0;
+    owner=GetCurrentThreadId();font_next=0;label_cache_enabled=1;event_head=event_count=0;event_overflow=0;stopping=0;
     HRESULT co=CoInitializeEx(NULL,COINIT_APARTMENTTHREADED);com_init=SUCCEEDED(co);
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     if(FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED,&IID_ID2D1Factory,NULL,(void**)&factory)))goto fail;
@@ -368,8 +393,59 @@ static IDWriteTextFormat *format(float size,int bold){
     if(FAILED(IDWriteFactory_CreateTextFormat(writer,L"Segoe UI",NULL,bold?DWRITE_FONT_WEIGHT_SEMI_BOLD:DWRITE_FONT_WEIGHT_NORMAL,DWRITE_FONT_STYLE_NORMAL,DWRITE_FONT_STRETCH_NORMAL,size,L"en-US",&fonts[i].format)))return NULL;
     fonts[i].size=size;fonts[i].bold=bold;IDWriteTextFormat_SetWordWrapping(fonts[i].format,DWRITE_WORD_WRAPPING_NO_WRAP);return fonts[i].format;
 }
+static uint64_t hash_key(const uint8_t *bytes,size_t len,float w,float h,float size,int bold){
+    uint64_t hash=UINT64_C(14695981039346656037);
+    for(size_t i=0;i<len;i++){hash^=bytes[i];hash*=UINT64_C(1099511628211);}
+    uint32_t key[4];memcpy(&key[0],&w,sizeof w);memcpy(&key[1],&h,sizeof h);
+    memcpy(&key[2],&size,sizeof size);key[3]=(uint32_t)bold;
+    for(unsigned i=0;i<4;i++){hash^=key[i];hash*=UINT64_C(1099511628211);}
+    return hash;
+}
+static IDWriteTextLayout *cached_label(const uint8_t *bytes,size_t len,float w,float h,float size,int bold){
+    if(!label_cache_enabled||len>TEXT_KEY_LIMIT||w>32768||h>32768){label_stats.bypasses++;return NULL;}
+    uint64_t hash=hash_key(bytes,len,w,h,size,bold);
+    unsigned first=(unsigned)(hash%TEXT_SETS)*TEXT_WAYS;
+    LabelLayout *victim=&label_layouts[first];
+    for(unsigned i=0;i<TEXT_WAYS;i++){
+        LabelLayout *s=&label_layouts[first+i];
+        if(s->layout&&s->hash==hash&&s->len==len&&s->w==w&&s->h==h&&s->size==size&&s->bold==bold&&memcmp(s->bytes,bytes,len)==0){
+            s->stamp=++label_clock;label_stats.hits++;return s->layout;
+        }
+        if(!s->layout||(victim->layout&&s->stamp<victim->stamp))victim=s;
+    }
+    label_stats.misses++;
+    WCHAR wide[TEXT_KEY_LIMIT];
+    int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,(const char*)bytes,(int)len,wide,TEXT_KEY_LIMIT);
+    if(!n)return NULL;
+    IDWriteTextFormat *f=format(size,bold);if(!f)return NULL;
+    IDWriteTextLayout *layout=NULL;
+    if(FAILED(IDWriteFactory_CreateTextLayout(writer,wide,(UINT32)n,f,w,h,&layout)))return NULL;
+    if(victim->layout){IDWriteTextLayout_Release(victim->layout);label_stats.evictions++;}
+    else label_stats.entries++;
+    *victim=(LabelLayout){.hash=hash,.stamp=++label_clock,.w=w,.h=h,.size=size,.len=len,.bold=bold,.layout=layout};
+    memcpy(victim->bytes,bytes,len);
+    return layout;
+}
+KuiTextCacheStats kui_text_cache_stats(void){return valid()?label_stats:(KuiTextCacheStats){0};}
+int32_t kui_text_cache_enable(int32_t enabled){
+    if(!valid()||drawing)return 0;
+    enabled=enabled!=0;
+    if(enabled!=label_cache_enabled){clear_label_layouts();label_cache_enabled=enabled;}
+    return 1;
+}
+int32_t kui_text_cache_clear(void){
+    if(!valid()||drawing)return 0;
+    clear_label_layouts();return 1;
+}
 void kui_label(const uint8_t* bytes,size_t len,float x,float y,float w,float h,float size,uint32_t rgb,int32_t bold){
     if(!valid()||!drawing||!geometry(x,y,w,h)||!isfinite(size)||size<1||size>256||!bytes||!len||len>4096)return;
+    IDWriteTextLayout *layout=cached_label(bytes,len,w,h,size,bold!=0);
+    if(layout){
+        D2D1_POINT_2F origin={x,y};tint(rgb);
+        ID2D1HwndRenderTarget_DrawTextLayout(target,origin,layout,(ID2D1Brush*)brush,D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        return;
+    }
+    // The original path handles oversized/dynamic labels and allocation errors.
     WCHAR buffer[4096];int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,(const char*)bytes,(int)len,buffer,4096);
     if(!n)return;IDWriteTextFormat *f=format(size,bold!=0);if(!f)return;
     D2D1_RECT_F r=rect(x,y,w,h);tint(rgb);

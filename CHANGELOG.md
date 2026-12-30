@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0 - Spatial and text optimization
+
+- Two-level insertion-order bounding hierarchy with incremental refit on drag and resize; exact visibility and selection order preserved.
+- Bounded immutable DirectWrite label layout cache shared across session windows, with exact keys, fallback, diagnostics, explicit clearing and disable switch.
+- Isolated 10,000/100,000-card and text-cache A/B profiler, deterministic reference tests and repeated v0.6 benchmark comparisons.
+- Existing API and event-driven architecture preserved; no backend migration or unconditional continuous renderer.
+
 ## 0.6.0 - Reproducible native performance benchmark
 
 - Dedicated Kova 10,000-card canvas load test with bounded warmup, normal/dense pan and per-frame monotonic samples.

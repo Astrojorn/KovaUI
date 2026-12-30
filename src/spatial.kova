@@ -1,0 +1,178 @@
+// Insertion-order AABB hierarchy: 16 cards per leaf, 16 leaves per branch. Store endpoints, not
+// width/height, to avoid union rounding shrinking a bound. No query allocations; insertion,
+// selection and painter order remain stable.
+const SPATIAL_LEAF: usize = 16
+const SPATIAL_BRANCH: usize = 16
+
+struct Bounds {
+    left: f32,
+    top: f32,
+    right: f32,
+    bottom: f32,
+}
+
+fn Bounds.from(r: Rect) Bounds {
+    return Bounds{ left: r.x, top: r.y, right: r.x + r.w, bottom: r.y + r.h }
+}
+
+fn (a: Bounds).union(b: Bounds) Bounds {
+    var c: Bounds = a
+    if b.left < c.left {
+        c.left = b.left
+    }
+    if b.top < c.top {
+        c.top = b.top
+    }
+    if b.right > c.right {
+        c.right = b.right
+    }
+    if b.bottom > c.bottom {
+        c.bottom = b.bottom
+    }
+    return c
+}
+
+fn (b: Bounds).overlaps(r: Rect) bool {
+    return (
+        r.w > 0
+        && r.h > 0
+        && b.left < r.x + r.w
+        && b.right > r.x
+        && b.top < r.y + r.h
+        && b.bottom > r.y
+    )
+}
+
+fn (b: Bounds).contains_point(p: Point) bool {
+    return p.x >= b.left && p.x < b.right && p.y >= b.top && p.y < b.bottom
+}
+
+fn bounded_end(start: usize, count: usize, length: usize) usize {
+    let end: usize = start + count
+    if end > length {
+        return length
+    }
+    return end
+}
+
+fn (s: mut Canvas)->index_append(index: usize, r: Rect) {
+    let bound: Bounds = Bounds.from(r)
+    let leaf: usize = index / SPATIAL_LEAF
+    if leaf == s.leaves.len() {
+        s.leaves->push(bound)
+    } else {
+        s.leaves[leaf] = s.leaves[leaf].union(bound)
+    }
+    let branch: usize = leaf / SPATIAL_BRANCH
+    if branch == s.branches.len() {
+        s.branches->push(bound)
+    } else {
+        s.branches[branch] = s.branches[branch].union(bound)
+    }
+}
+
+// A move or resize recomputes just its leaf and branch; shrinking is exact and moving across old
+// boundaries cannot leave stale membership behind.
+fn (s: mut Canvas)->index_refit(index: usize) {
+    let leaf: usize = index / SPATIAL_LEAF
+    let first: usize = leaf * SPATIAL_LEAF
+    let end: usize = bounded_end(first, SPATIAL_LEAF, s.cards.len())
+    var bound: Bounds = Bounds.from(s.cards[first].bounds)
+    for i in (first + 1)..<end {
+        bound = bound.union(Bounds.from(s.cards[i].bounds))
+    }
+    s.leaves[leaf] = bound
+    let branch: usize = leaf / SPATIAL_BRANCH
+    let first_leaf: usize = branch * SPATIAL_BRANCH
+    let end_leaf: usize = bounded_end(first_leaf, SPATIAL_BRANCH, s.leaves.len())
+    var merged: Bounds = s.leaves[first_leaf]
+    for i in (first_leaf + 1)..<end_leaf {
+        merged = merged.union(s.leaves[i])
+    }
+    s.branches[branch] = merged
+}
+
+iterator (s: Canvas).candidate_indices(world: Rect) usize {
+    for branch in 0..<s.branches.len() {
+        if !s.branches[branch].overlaps(world) {
+            continue
+        }
+        let first_leaf: usize = branch * SPATIAL_BRANCH
+        let end_leaf: usize = bounded_end(first_leaf, SPATIAL_BRANCH, s.leaves.len())
+        for leaf in first_leaf..<end_leaf {
+            if !s.leaves[leaf].overlaps(world) {
+                continue
+            }
+            let first: usize = leaf * SPATIAL_LEAF
+            let end: usize = bounded_end(first, SPATIAL_LEAF, s.cards.len())
+            for i in first..<end {
+                yield i
+            }
+        }
+    }
+}
+
+fn (s: Canvas).topmost(world: Point) u32 {
+    var b: usize = s.branches.len()
+    for b > 0 {
+        b -= 1
+        if !s.branches[b].contains_point(world) {
+            continue
+        }
+        let leaf_first: usize = b * SPATIAL_BRANCH
+        var l: usize = bounded_end(leaf_first, SPATIAL_BRANCH, s.leaves.len())
+        for l > leaf_first {
+            l -= 1
+            if !s.leaves[l].contains_point(world) {
+                continue
+            }
+            let first: usize = l * SPATIAL_LEAF
+            var i: usize = bounded_end(first, SPATIAL_LEAF, s.cards.len())
+            for i > first {
+                i -= 1
+                let card: Card = s.cards[i]
+                if card.bounds.contains(world.x, world.y) {
+                    return card.id
+                }
+            }
+        }
+    }
+    return 0
+}
+
+pub struct CanvasQueryStats {
+    pub branches: usize,
+    pub leaves: usize,
+    pub card_tests: usize,
+    pub visible: usize,
+}
+
+// Optional diagnostic: same broad-phase traversal, exact card tests. Does not update state or
+// allocate, and is not called as part of ordinary draw().
+pub fn (s: Canvas).query_stats(view: Rect) CanvasQueryStats {
+    var stats = CanvasQueryStats{ branches: 0, leaves: 0, card_tests: 0, visible: 0 }
+    let world: Rect = s.camera.visible_world(view)
+    for b in 0..<s.branches.len() {
+        stats.branches += 1
+        if !s.branches[b].overlaps(world) {
+            continue
+        }
+        let first_leaf: usize = b * SPATIAL_BRANCH
+        let end_leaf: usize = bounded_end(first_leaf, SPATIAL_BRANCH, s.leaves.len())
+        for l in first_leaf..<end_leaf {
+            stats.leaves += 1
+            if !s.leaves[l].overlaps(world) {
+                continue
+            }
+            let first: usize = l * SPATIAL_LEAF
+            let end: usize = bounded_end(first, SPATIAL_LEAF, s.cards.len())
+            for i in first..<end {
+                stats.card_tests += 1
+                if s.cards[i].bounds.intersects(world) {
+                    stats.visible += 1
+                }
+            }
+        }
+    }
+    return stats
+}

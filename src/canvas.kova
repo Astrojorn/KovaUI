@@ -112,6 +112,8 @@ struct Card {
 pub struct Canvas {
     cards: List<Card>,
     ids: Map<u32, usize>,
+    leaves: List<Bounds>,
+    branches: List<Bounds>,
     camera: Camera,
     selected: u32,
     mode: i32,
@@ -122,6 +124,8 @@ pub fn Canvas.new() Canvas {
     return Canvas{
         cards: List<Card>.new(),
         ids: Map<u32, usize>.new(),
+        leaves: List<Bounds>.new(),
+        branches: List<Bounds>.new(),
         camera: Camera.new(),
         selected: 0,
         mode: 0,
@@ -172,6 +176,7 @@ pub fn (s: mut Canvas)->add_card(
     ) {
         return false
     }
+    s->index_append(s.cards.len(), bounds)
     s.ids->put(id, s.cards.len())
     s.cards->push(Card{ id: id, bounds: bounds, title: own title, color: color, image: image })
     return true
@@ -192,22 +197,14 @@ pub fn (s: Canvas).hit_test(view: Rect, p: Point) u32 {
     if selected != null && s.cards[selected].bounds.contains(world.x, world.y) {
         return s.selected
     }
-    var i: usize = s.cards.len()
-    for i > 0 {
-        i -= 1
-        let c: Card = s.cards[i]
-        if c.bounds.contains(world.x, world.y) {
-            return c.id
-        }
-    }
-    return 0
+    return s.topmost(world)
 }
 
 pub fn (s: Canvas).visible_count(view: Rect) usize {
     let world: Rect = s.camera.visible_world(view)
     var count: usize = 0
-    for card in s.cards {
-        if card.bounds.intersects(world) {
+    for i in s.candidate_indices(world) {
+        if s.cards[i].bounds.intersects(world) {
             count += 1
         }
     }
@@ -294,6 +291,7 @@ fn (s: mut Canvas)->drag_to(p: Point) {
     if s.mode == 1 {
         s.cards[idx].bounds.x = bound_coord(s.cards[idx].bounds.x + dx / z)
         s.cards[idx].bounds.y = bound_coord(s.cards[idx].bounds.y + dy / z)
+        s->index_refit(idx)
     }
     if s.mode == 3 {
         var w: f32 = s.cards[idx].bounds.w + dx / z
@@ -312,5 +310,6 @@ fn (s: mut Canvas)->drag_to(p: Point) {
         }
         s.cards[idx].bounds.w = w
         s.cards[idx].bounds.h = h
+        s->index_refit(idx)
     }
 }

@@ -2,11 +2,11 @@
 
 A small experimental native desktop UI toolkit for the [Kova language](https://github.com/kovalang-org/kova). Kova owns geometry, event handling and application state; a platform adapter draws directly through Windows Direct2D and DirectWrite. No Chromium, WebView, Electron or browser runtime.
 
-**v0.6.0 - technical preview.** Windows 11 x64, Kova 0.3.3. This is a foundation, not a complete GPUI or Blood UI replacement.
+**v0.7.0 - technical preview.** Windows 11 x64, Kova 0.3.3. This is a foundation, not a complete GPUI or Blood UI replacement.
 
 ## Try the examples
 
-Build locally to run the v0.6 native performance benchmark and try the v0.5 multiple-window and accessible UI demo, v0.4 canvas, v0.3 native editor, v0.2 component gallery or v0.1 virtual-list gallery. The canvas has 10,000 cards, zoom anchored at the cursor, pan, selection, drag/resize and native bitmap drawing. The 10,000-item list draws only visible rows (plus at most one overscan row). The idle event loop waits for Windows messages instead of drawing every display refresh.
+Build locally to try the v0.7 spatial hierarchy and text-layout cache, run the v0.6 native performance benchmark and try the v0.5 multiple-window and accessible UI demo, v0.4 canvas, v0.3 native editor, v0.2 component gallery or v0.1 virtual-list gallery. The canvas has 10,000 cards, zoom anchored at the cursor, pan, selection, drag/resize and native bitmap drawing. The 10,000-item list draws only visible rows (plus at most one overscan row). The idle event loop waits for Windows messages instead of drawing every display refresh.
 
 - Scroll the list with the wheel; click a row to select it.
 - Up/Down, Home/End select rows; Esc closes the window.
@@ -19,15 +19,15 @@ With Kova and LLVM-MinGW binaries in PATH:
 
 ```powershell
 .\build.ps1
-.\dist\v0.6.0\windows.exe
+.\dist\v0.7.0\windows.exe
 .\test.ps1
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\qa\windows-interaction.ps1 -Exe .\dist\v0.6.0\windows.exe
-pwsh -NoProfile -File .\qa\benchmark.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\qa\windows-interaction.ps1 -Exe .\dist\v0.7.0\windows.exe
+pwsh -NoProfile -File .\qa\benchmark.ps1 -Exe .\dist\v0.7.0\benchmark.exe
 ```
 
 Alternatively set `KOVA_EXE` and `KOVA_CLANG_BIN` to existing tool locations. No toolchain is bundled and no installation or elevated runtime is needed.
 
-The build generates `benchmark.exe` (deterministic performance test), `windows.exe` (two-window and UIA demo), `window_smoke.exe` (window lifecycle test), `dist/v0.6.0/canvas.exe` (canvas gallery), `editor.exe` (text editor), `widgets.exe` (component gallery), `gallery.exe` (virtual list gallery), `image_smoke.exe` (image test) and `smoke.exe` (GPU test) in the versioned build directory. Kova programs can import the package as `kovaui`. For development in a second local package, add `kovaui = { path = "../KovaUI" }` under `[deps]` using the actual relative path.
+The build generates `profile.exe` (isolated canvas/text profiling), `text_cache_smoke.exe` (cache lifecycle test), `benchmark.exe` (deterministic performance test), `windows.exe` (two-window and UIA demo), `window_smoke.exe` (window lifecycle test), `dist/v0.7.0/canvas.exe` (canvas gallery), `editor.exe` (text editor), `widgets.exe` (component gallery), `gallery.exe` (virtual list gallery), `image_smoke.exe` (image test) and `smoke.exe` (GPU test) in the versioned build directory. Kova programs can import the package as `kovaui`. For development in a second local package, add `kovaui = { path = "../KovaUI" }` under `[deps]` using the actual relative path.
 
 ## Architecture
 
@@ -46,7 +46,7 @@ The build generates `benchmark.exe` (deterministic performance test), `windows.e
 - `cmd/smoke`: hardware target creation, rendering, shutdown and reopen test.
 - `qa/interaction.ps1`: isolated automated GUI interaction and idle resource sample.
 
-See [benchmark methodology and runner](docs/BENCHMARK.md), [windows, menus and accessibility](docs/WINDOWS.md), [drawing API](docs/API.md), [components and layout](docs/COMPONENTS.md), [native editor](docs/EDITOR.md), [canvas and images](docs/CANVAS.md), and [v0.6.0 validation](docs/VALIDATION-0.6.0.md).
+See [optimization and profiling](docs/OPTIMIZATION.md), [benchmark methodology and runner](docs/BENCHMARK.md), [windows, menus and accessibility](docs/WINDOWS.md), [drawing API](docs/API.md), [components and layout](docs/COMPONENTS.md), [native editor](docs/EDITOR.md), [canvas and images](docs/CANVAS.md), and [v0.7.0 validation](docs/VALIDATION-0.7.0.md).
 
 ## Example
 

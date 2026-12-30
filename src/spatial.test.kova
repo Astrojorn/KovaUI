@@ -1,0 +1,130 @@
+import std::testing
+
+fn (s: Canvas).brute_visible(view: Rect) usize {
+    let world: Rect = s.camera.visible_world(view)
+    var n: usize = 0
+    for card in s.cards {
+        if card.bounds.intersects(world) {
+            n += 1
+        }
+    }
+    return n
+}
+
+fn (s: Canvas).brute_hit(view: Rect, p: Point) u32 {
+    if !view.contains(p.x, p.y) {
+        return 0
+    }
+    let world: Point = s.camera.to_world(view, p)
+    let selected: ?usize = s.ids.get(s.selected)
+    if selected != null && s.cards[selected].bounds.contains(world.x, world.y) {
+        return s.selected
+    }
+    var i: usize = s.cards.len()
+    for i > 0 {
+        i -= 1
+        if s.cards[i].bounds.contains(world.x, world.y) {
+            return s.cards[i].id
+        }
+    }
+    return 0
+}
+
+test "spatial hierarchy broad phase prunes a ten thousand card grid" {
+    var s = Canvas.new()
+    for i in 0..<10000 {
+        s->add_card(
+            u32(i) + 1,
+            Rect.new(f32(i % 100) * 180, f32(i / 100) * 120, 160, 100),
+            "card",
+            0,
+            0,
+        )
+    }
+    let view = Rect.new(0, 0, 400, 300)
+    let stats: CanvasQueryStats = s.query_stats(view)
+    testing::expect(stats.visible == 9)
+    testing::expect(stats.card_tests <= 96)
+    testing::expect(stats.branches == 40 && stats.leaves <= 32)
+    testing::expect(s.visible_count(view) == s.brute_visible(view))
+    s.camera->pan(-8000, -4000)
+    let other: CanvasQueryStats = s.query_stats(view)
+    testing::expect(other.visible == s.brute_visible(view) && other.card_tests < 200)
+}
+
+test "spatial results preserve order and match reference with scattered and large cards" {
+    var s = Canvas.new()
+    for i in 0..<777 {
+        let x: f32 = f32(i32((i * 7919) % 3000) - 1500)
+        let y: f32 = f32(i32((i * 3571) % 2000) - 1000)
+        let w: f32 = f32(i % 200 + 1)
+        let h: f32 = f32(i % 160 + 1)
+        s->add_card(u32(i) + 1, Rect.new(x, y, w, h), "scattered", 0, 0)
+    }
+    s->add_card(1000, Rect.new(-1000000, -1000000, 1000000, 1000000), "giant", 0, 0)
+    for i in 0..<80 {
+        s->home()
+        s.camera->pan(f32(i32(i % 12) * 245 - 1200), f32(i32(i % 8) * 180 - 600))
+        let view = Rect.new(15, 25, 310, 270)
+        s.camera->zoom_at(view, Point{ x: 100, y: 100 }, f32(i % 4 + 1) / 2)
+        let w: Rect = s.camera.visible_world(view)
+        let expected: usize = s.brute_visible(view)
+        testing::expect(
+            s.visible_count(view) == expected && s.query_stats(view).visible == expected,
+        )
+        var previous: usize = 0
+        var found: usize = 0
+        for j in s.candidate_indices(w) {
+            if s.cards[j].bounds.intersects(w) {
+                if found > 0 {
+                    testing::expect(j > previous)
+                }
+                previous = j
+                found += 1
+            }
+        }
+        testing::expect(found == expected)
+        let p = Point{ x: f32(i % 300 + 20), y: f32(i * 3 % 260 + 30) }
+        testing::expect(s.hit_test(view, p) == s.brute_hit(view, p))
+    }
+}
+
+test "moving and resizing a card refits both hierarchy levels" {
+    var s = Canvas.new()
+    s->add_card(1, Rect.new(10, 10, 100, 80), "moving", 0, 0)
+    for i in 0..<600 {
+        s->add_card(u32(i) + 2, Rect.new(10000 + f32(i) * 10, 10000, 100, 80), "other", 0, 0)
+    }
+    let view = Rect.new(0, 0, 5000, 5000)
+    s->event(pointer(EVENT_POINTER_DOWN, 20, 20, POINTER_LEFT), view)
+    s->event(pointer(EVENT_POINTER_MOVE, 3000, 2000, POINTER_LEFT), view)
+    s->event(pointer(EVENT_CLICK, 3000, 2000, 0), view)
+    testing::expect(s.visible_count(Rect.new(0, 0, 400, 300)) == 0)
+    testing::expect(s.hit_test(view, Point{ x: 3010, y: 2010 }) == 1)
+    // Resize outside the old endpoint, then shrink and check the old far area.
+    s->event(pointer(EVENT_POINTER_DOWN, 3088, 2068, POINTER_LEFT), view)
+    s->event(pointer(EVENT_POINTER_MOVE, 4500, 4300, POINTER_LEFT), view)
+    s->event(pointer(EVENT_CLICK, 4500, 4300, 0), view)
+    testing::expect(s.hit_test(view, Point{ x: 4400, y: 4200 }) == 1)
+    s.camera->pan(-4350, -4150)
+    let small = Rect.new(0, 0, 100, 100)
+    testing::expect(s.visible_count(small) == 1 && s.visible_count(small) == s.brute_visible(small))
+    s->home()
+    s->event(pointer(EVENT_POINTER_DOWN, 4500, 4300, POINTER_LEFT), view)
+    s->event(pointer(EVENT_POINTER_MOVE, 3010, 2010, POINTER_LEFT), view)
+    s->event(pointer(EVENT_CLICK, 3010, 2010, 0), view)
+    s.camera->pan(-4350, -4150)
+    testing::expect(s.visible_count(small) == 0 && s.query_stats(small).visible == 0)
+}
+
+test "empty and half-open spatial boundaries" {
+    var s = Canvas.new()
+    let view = Rect.new(0, 0, 10, 10)
+    testing::expect(s.query_stats(view).card_tests == 0 && s.visible_count(view) == 0)
+    s->add_card(1, Rect.new(10, 0, 5, 5), "edge", 0, 0)
+    s->add_card(2, Rect.new(0, 10, 5, 5), "edge", 0, 0)
+    s->add_card(3, Rect.new(-5, -5, 5, 5), "edge", 0, 0)
+    testing::expect(s.visible_count(view) == 0)
+    testing::expect(s.hit_test(view, Point{ x: 9, y: 9 }) == 0)
+    testing::expect(s.visible_count(Rect.new(0, 0, 0, 10)) == 0)
+}

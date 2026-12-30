@@ -1,0 +1,173 @@
+import kovaui
+import std
+import std::time
+import std::stdout
+
+const QUERIES: usize = 600
+const LABELS: usize = 100
+const TEXT_FRAMES: usize = 150
+
+fn make_rect(i: usize, columns: usize) kovaui::Rect {
+    return kovaui::Rect.new(f32(i % columns) * 180, f32(i / columns) * 120, 160, 100)
+}
+
+fn query_view(i: usize) kovaui::Rect {
+    return kovaui::Rect.new(0, 0, 400 + f32(i % 30) * 80, 300 + f32(i % 15) * 20)
+}
+
+fn linear_count(cards: []kovaui::Rect, view: kovaui::Rect) usize {
+    var count: usize = 0
+    for r in cards {
+        if r.intersects(view) {
+            count += 1
+        }
+    }
+    return count
+}
+
+fn spatial(count: usize, io: std::Io) bool!std::IoError {
+    var board = kovaui::Canvas.new()
+    var bounds = List<kovaui::Rect>.new()
+    bounds->reserve(count)
+    for i in 0..<count {
+        let r: kovaui::Rect = make_rect(i, 100)
+        bounds->push(r)
+        if !board->add_card(u32(i) + 1, r, "profile", 0, 0) {
+            return false
+        }
+    }
+    var candidate_total: usize = 0
+    var exact_total: usize = 0
+    for i in 0..<QUERIES {
+        let view: kovaui::Rect = query_view(i)
+        let q: kovaui::CanvasQueryStats = board.query_stats(view)
+        if q.visible != linear_count(bounds, view) || q.visible != board.visible_count(view) {
+            return false
+        }
+        candidate_total += q.card_tests
+        exact_total += q.visible
+    }
+    for i in 0..<50 {
+        let view: kovaui::Rect = query_view(i)
+        if linear_count(bounds, view) != board.visible_count(view) {
+            return false
+        }
+    }
+    let start: std::Instant = time::monotonic(io)
+    var baseline: usize = 0
+    for i in 0..<QUERIES {
+        baseline += linear_count(bounds, query_view(i))
+    }
+    let linear_us: i64 = (time::monotonic(io) - start) / 1us
+    let start_index: std::Instant = time::monotonic(io)
+    var indexed: usize = 0
+    for i in 0..<QUERIES {
+        indexed += board.visible_count(query_view(i))
+    }
+    let indexed_us: i64 = (time::monotonic(io) - start_index) / 1us
+    if baseline != indexed || indexed != exact_total || indexed_us <= 0 || linear_us <= 0 {
+        return false
+    }
+    try stdout::print(
+        "spatial,${count},${QUERIES},${count*QUERIES},${candidate_total},${indexed},${linear_us},${indexed_us}\n",
+        io,
+    )
+    return true
+}
+
+fn render(labels: []String, step: usize) bool {
+    if !kovaui::begin_frame(0x101419) {
+        return false
+    }
+    for i in 0..<labels.len() {
+        let x: f32 = 8 + f32(i % 10) * 80 + f32(step % 2)
+        let y: f32 = 8 + f32(i / 10) * 28
+        kovaui::Rect.new(x, y, 76, 25).label(labels[i], 13.5, 0xe8edf2, false)
+    }
+    return true
+}
+
+fn text_profile(labels: []String, enabled: bool, run: usize, io: std::Io) bool!std::IoError {
+    if !kovaui::text_cache_enable(enabled) || !kovaui::text_cache_clear() {
+        return false
+    }
+    for i in 0..<15 {
+        if !render(labels, i) || kovaui::end_frame() != 1 {
+            return false
+        }
+    }
+    let before: kovaui::TextCacheStats = kovaui::text_cache_stats()
+    var submission_us: i64 = 0
+    let whole_start: std::Instant = time::monotonic(io)
+    for i in 0..<TEXT_FRAMES {
+        let frame_start: std::Instant = time::monotonic(io)
+        if !render(labels, i) {
+            return false
+        }
+        submission_us += (time::monotonic(io) - frame_start) / 1us
+        if kovaui::end_frame() != 1 {
+            return false
+        }
+    }
+    let elapsed: i64 = (time::monotonic(io) - whole_start) / 1us
+    let after: kovaui::TextCacheStats = kovaui::text_cache_stats()
+    let hits: u64 = after.hits - before.hits
+    let misses: u64 = after.misses - before.misses
+    let bypasses: u64 = after.bypasses - before.bypasses
+    let evictions: u64 = after.evictions - before.evictions
+    if enabled && (hits == 0 || bypasses != 0 || after.entries > 256) {
+        return false
+    }
+    if !enabled && (hits != 0 || misses != 0 || bypasses != u64(TEXT_FRAMES * LABELS)) {
+        return false
+    }
+    var mode: i32 = 0
+    if enabled {
+        mode = 1
+    }
+    try stdout::print(
+        "text,${run},${mode},${TEXT_FRAMES},${LABELS},${submission_us},${elapsed},${hits},${misses},${bypasses},${evictions},${after.entries}\n",
+        io,
+    )
+    return true
+}
+
+fn text_runs(io: std::Io) bool!std::IoError {
+    var labels = List<String>.new()
+    for i in 0..<LABELS {
+        labels->push("Label ${i}")
+    }
+    if !try text_profile(labels, false, 1, io) || !try text_profile(labels, true, 1, io) {
+        return false
+    }
+    if !try text_profile(labels, true, 2, io) || !try text_profile(labels, false, 2, io) {
+        return false
+    }
+    return true
+}
+
+fn main(io: std::Io) u8!std::IoError {
+    try stdout::print(
+        "spatial,scene,queries,linear_card_tests,indexed_card_tests,visible_total,linear_us,indexed_us\n",
+        io,
+    )
+    if !try spatial(10000, io) || !try spatial(100000, io) {
+        return 2
+    }
+    if !kovaui::open("KovaUI / DirectWrite profiling", 1280, 800) {
+        return 3
+    }
+    try stdout::print(
+        "text,pair,cache_enabled,frames,labels_per_frame,pre_enddraw_us,total_us,hits,misses,bypasses,evictions,entries\n",
+        io,
+    )
+    let result: bool!std::IoError = text_runs(io)
+    kovaui::close()
+    if result.error != null {
+        return result.error
+    }
+    if !result {
+        return 4
+    }
+    return 0
+}

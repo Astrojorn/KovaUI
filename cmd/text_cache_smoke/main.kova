@@ -1,0 +1,101 @@
+import kovaui
+
+fn exercise(first: u32) u8 {
+    if !kovaui::begin_frame(0x101419) {
+        return 3
+    }
+    let r = kovaui::Rect.new(10, 10, 160, 35)
+    let r2 = kovaui::Rect.new(100, 80, 160, 35)
+    r.label("Olá Ω 😀", 18, 0xffffff, false)
+    r2.label("Olá Ω 😀", 18, 0x00aa88, false)
+    kovaui::Rect.new(10, 10, 161, 35).label("Olá Ω 😀", 18, 0xffffff, false)
+    kovaui::Rect.new(10, 10, 160, 36).label("Olá Ω 😀", 18, 0xffffff, false)
+    r.label("Olá Ω 😀", 19, 0xffffff, false)
+    r.label("Olá Ω 😀", 18, 0xffffff, true)
+    r.label("Different", 18, 0xffffff, false)
+    if kovaui::text_cache_clear() || kovaui::text_cache_enable(false) {
+        return 4
+    }
+    if kovaui::end_frame() != 1 {
+        return 5
+    }
+    let initial: kovaui::TextCacheStats = kovaui::text_cache_stats()
+    if initial.hits != 1 || initial.misses != 6 || initial.entries != 6 {
+        return 6
+    }
+    let second: u32 = kovaui::window_open("KovaUI / text cache second", 340, 240)
+    if second == 0 || !kovaui::begin_frame(0x101419) {
+        return 7
+    }
+    r.label("Olá Ω 😀", 18, 0xffffff, false)
+    if kovaui::end_frame() != 1 || kovaui::text_cache_stats().hits != 2 {
+        return 8
+    }
+    if (
+        !kovaui::close_window(second)
+        || !kovaui::select_window(first)
+        || !kovaui::begin_frame(0x101419)
+    ) {
+        return 9
+    }
+    for i in 0..<768 {
+        r.label("Cache key ${i}", 18, 0xffffff, false)
+    }
+    var long = ""
+    for _ in 0..<257 {
+        long->append("x")
+    }
+    r.label(long, 18, 0xffffff, false)
+    if kovaui::end_frame() != 1 {
+        return 10
+    }
+    let churn: kovaui::TextCacheStats = kovaui::text_cache_stats()
+    if churn.entries > 256 || churn.evictions == 0 || churn.bypasses != 1 {
+        return 11
+    }
+    if !kovaui::text_cache_clear() || kovaui::text_cache_stats().entries != 0 {
+        return 12
+    }
+    if !kovaui::text_cache_enable(false) || !kovaui::begin_frame(0x101419) {
+        return 13
+    }
+    r.label("Disabled", 12, 0xffffff, false)
+    r.label("Disabled", 12, 0xffffff, false)
+    if kovaui::end_frame() != 1 {
+        return 14
+    }
+    let off: kovaui::TextCacheStats = kovaui::text_cache_stats()
+    if off.bypasses != 2 || off.hits != 0 || off.entries != 0 {
+        return 15
+    }
+    return 0
+}
+
+fn main() u8 {
+    let first: u32 = kovaui::window_open("KovaUI / text cache smoke", 340, 240)
+    if first == 0 {
+        return 2
+    }
+    let status: u8 = exercise(first)
+    kovaui::close()
+    if status != 0 {
+        return status
+    }
+    if !kovaui::open("KovaUI / text cache reopen", 320, 240) {
+        return 16
+    }
+    let initial: kovaui::TextCacheStats = kovaui::text_cache_stats()
+    if initial.entries != 0 || initial.hits != 0 || !kovaui::begin_frame(0x101419) {
+        kovaui::close()
+        return 17
+    }
+    let r = kovaui::Rect.new(10, 10, 160, 35)
+    r.label("Reopened", 18, 0xffffff, false)
+    r.label("Reopened", 18, 0xffffff, false)
+    let ok: bool = kovaui::end_frame() == 1 && kovaui::text_cache_stats().hits == 1
+    kovaui::close()
+    if !ok {
+        return 18
+    }
+    return 0
+}

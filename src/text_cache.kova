@@ -1,0 +1,35 @@
+import c
+
+pub struct TextCacheStats {
+    pub hits: u64,
+    pub misses: u64,
+    pub bypasses: u64,
+    pub evictions: u64,
+    pub entries: u64,
+}
+
+#c(thread_bound)
+pub fn text_cache_stats() TextCacheStats {
+    let info: c::KuiTextCacheStats = c::kui_text_cache_stats()
+    return TextCacheStats{
+        hits: info.hits,
+        misses: info.misses,
+        bypasses: info.bypasses,
+        evictions: info.evictions,
+        entries: info.entries,
+    }
+}
+
+#c(thread_bound)
+pub fn text_cache_enable(enabled: bool) bool {
+    var flag: i32 = 0
+    if enabled {
+        flag = 1
+    }
+    return c::kui_text_cache_enable(flag) == 1
+}
+
+#c(thread_bound)
+pub fn text_cache_clear() bool {
+    return c::kui_text_cache_clear() == 1
+}
