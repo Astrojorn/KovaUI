@@ -135,3 +135,178 @@ test "document encoding chunks are bounded and block search wraps" {
         stats.encoded_bytes == d.encode().len() && stats.max_chunk_bytes < stats.encoded_bytes,
     )
 }
+
+test "document global positions step over graphemes, empty blocks and separators" {
+    var d = RichDocument.new()
+    d->append_text("Ae\u{301}")
+    d->append_text("")
+    d->append_text("\u{1f600}Z")
+    let start = DocumentPosition{ block: 0, offset: 1 }
+    let end = DocumentPosition{ block: 2, offset: 4 }
+    testing::expect(!d.valid_position(DocumentPosition{ block: 0, offset: 2 }))
+    let p: ?DocumentPosition = d.step(start, true)
+    testing::expect(p != null)
+    if p != null {
+        testing::expect(p.block == 0 && p.offset == 4)
+        let separator: ?DocumentPosition = d.step(p, true)
+        if separator != null {
+            testing::expect(separator.block == 1 && separator.offset == 0)
+            let next: ?DocumentPosition = d.step(separator, true)
+            if next != null {
+                testing::expect(next.block == 2 && next.offset == 0)
+            }
+        }
+    }
+    let reversed = DocumentSelection{ anchor: end, caret: start }
+    testing::expect(d.selected_text(reversed) == "e\u{301}\n\n\u{1f600}")
+    testing::expect(d.step(DocumentPosition{ block: 2, offset: 0 }, false) != null)
+}
+
+test "document cross range replacement is atomic and preserves styles and history" {
+    var d = RichDocument.new()
+    var first = TextEdit.new_rich("abc")
+    first->select_all()
+    first->toggle_style(STYLE_BOLD)
+    d->append_editor(first)
+    d->append_text("middle")
+    var last = TextEdit.new_rich("xyz")
+    last->select_all()
+    last->toggle_style(STYLE_ITALIC)
+    d->append_editor(last)
+    d->append_text("tail")
+    d->clear_history()
+    let old: String = d.encode()
+    let range = DocumentSelection{
+        anchor: DocumentPosition{ block: 2, offset: 2 },
+        caret: DocumentPosition{ block: 0, offset: 1 },
+    }
+    let changed: ?DocumentPosition = d->replace_range(range, "Q", STYLE_UNDERLINE)
+    testing::expect(changed != null)
+    if changed != null {
+        testing::expect(changed.block == 0 && changed.offset == 2)
+    }
+    testing::expect(d.block_count() == 2 && d.block_text(0) == "aQz" && d.block_text(1) == "tail")
+    let editor: ?TextEdit = d.block_editor(0)
+    if editor != null {
+        testing::expect(
+            editor.style_at(0) == 1 && editor.style_at(1) == 4 && editor.style_at(2) == 2,
+        )
+    }
+    let after: String = d.encode()
+    testing::expect(d.history_count() == 1 && d->undo_block() == 0 && d.encode() == old)
+    testing::expect(d->redo_block() == 0 && d.encode() == after)
+    let restored: ?RichDocument = RichDocument.decode(after)
+    testing::expect(restored != null)
+    if restored != null {
+        testing::expect(restored.encode() == after)
+    }
+}
+
+test "document split and merge normalize joined grapheme styles and preserve neighbors" {
+    var d = RichDocument.new()
+    var first = TextEdit.new_rich("a")
+    first->select_all()
+    first->toggle_style(STYLE_BOLD)
+    d->append_editor(first)
+    d->append_text("\u{301}b")
+    d->append_text("tail")
+    d->clear_history()
+    let old: String = d.encode()
+    let range = DocumentSelection{
+        anchor: DocumentPosition{ block: 0, offset: 1 },
+        caret: DocumentPosition{ block: 1, offset: 0 },
+    }
+    let merged: ?DocumentPosition = d->replace_range(range, "", 0)
+    testing::expect(merged != null)
+    if merged != null {
+        testing::expect(merged.offset == 3 && d.block_text(0) == "a\u{301}b")
+        let e: ?TextEdit = d.block_editor(0)
+        if e != null {
+            testing::expect(e.style_at(0) == 1 && e.style_at(2) == 1 && e.style_at(3) == 0)
+        }
+        let selection = DocumentSelection{ anchor: merged, caret: merged }
+        let split: ?DocumentPosition = d->split_range(selection)
+        testing::expect(split != null)
+        if split != null {
+            testing::expect(split.block == 1 && split.offset == 0)
+        }
+    }
+    testing::expect(
+        d.block_count() == 3
+        && d.block_text(0) == "a\u{301}"
+        && d.block_text(1) == "b"
+        && d.block_text(2) == "tail",
+    )
+    testing::expect(d->undo_block() == 0 && d->undo_block() == 0 && d.encode() == old)
+}
+
+test "document range rejects overflow and stale offsets without history mutation" {
+    var d = RichDocument.new()
+    let large: String = repeat_style(MAX_EDIT_BYTES, 0)
+    d->append_text(large)
+    d->append_text("x")
+    let before: String = d.encode()
+    let entries: usize = d.history_count()
+    let boundary = DocumentSelection{
+        anchor: DocumentPosition{ block: 0, offset: MAX_EDIT_BYTES },
+        caret: DocumentPosition{ block: 1, offset: 0 },
+    }
+    testing::expect(d->replace_range(boundary, "", 0) == null)
+    let bad = DocumentSelection{
+        anchor: DocumentPosition{ block: 0, offset: MAX_EDIT_BYTES + 1 },
+        caret: DocumentPosition{ block: 1, offset: 0 },
+    }
+    testing::expect(d->split_range(bad) == null)
+    testing::expect(d.encode() == before && d.history_count() == entries)
+}
+
+test "document range rejects history-over-budget deletion instead of losing undo" {
+    var d = RichDocument.new()
+    let sample: String = repeat_style(MAX_EDIT_BYTES, 0)
+    for _ in 0..<65 {
+        d->append_text(sample)
+    }
+    d->clear_history()
+    let old: String = d.encode()
+    let all = DocumentSelection{
+        anchor: DocumentPosition{ block: 0, offset: 0 },
+        caret: DocumentPosition{ block: 64, offset: MAX_EDIT_BYTES },
+    }
+    testing::expect(d->replace_range(all, "", 0) == null && d.encode() == old && !d.can_undo())
+}
+
+test "document split conserves full capacity and rejects block-count overflow" {
+    var d = RichDocument.new()
+    let sample: String = repeat_style(MAX_EDIT_BYTES, 0)
+    for _ in 0..<256 {
+        d->append_text(sample)
+    }
+    d->clear_history()
+    let old: String = d.encode()
+    let point = DocumentPosition{ block: 128, offset: 2048 }
+    let range = DocumentSelection{ anchor: point, caret: point }
+    let result: ?DocumentPosition = d->split_range(range)
+    testing::expect(
+        result != null
+        && d.byte_count() == MAX_DOCUMENT_BYTES
+        && d.block_count() == 257
+        && d.block_bytes(128) == 2048
+        && d.block_bytes(129) == 2048,
+    )
+    testing::expect(d.history_count() == 1 && d.history_bytes() == 16384)
+    testing::expect(d->undo_block() == 128 && d.encode() == old)
+    testing::expect(
+        d->redo_block() == 128 && d.block_count() == 257 && d.byte_count() == MAX_DOCUMENT_BYTES,
+    )
+    var empty = RichDocument.new()
+    for _ in 0..<MAX_DOCUMENT_BLOCKS {
+        empty->append_text("")
+    }
+    empty->clear_history()
+    let zero = DocumentPosition{ block: 0, offset: 0 }
+    testing::expect(
+        empty->split_range(DocumentSelection{ anchor: zero, caret: zero }) == null
+        && empty.block_count() == MAX_DOCUMENT_BLOCKS
+        && !empty.can_undo(),
+    )
+}

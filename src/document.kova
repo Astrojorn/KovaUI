@@ -20,6 +20,8 @@ struct DocChange {
     index: usize,
     before: DocumentBlock,
     after: DocumentBlock,
+    old_blocks: List<DocumentBlock>,
+    new_blocks: List<DocumentBlock>,
 }
 
 pub struct RichDocument {
@@ -86,7 +88,16 @@ fn (b: DocumentBlock).copy_block() DocumentBlock {
 }
 
 fn (c: DocChange).cost() usize {
-    return c.before.text.len() + c.before.styles.len() + c.after.text.len() + c.after.styles.len()
+    var cost: usize = (
+        c.before.text.len() + c.before.styles.len() + c.after.text.len() + c.after.styles.len()
+    )
+    for b in c.old_blocks {
+        cost += b.text.len() + b.styles.len()
+    }
+    for b in c.new_blocks {
+        cost += b.text.len() + b.styles.len()
+    }
+    return cost
 }
 
 fn (d: mut RichDocument)->record(change: own DocChange) {
@@ -124,6 +135,8 @@ fn (d: mut RichDocument)->remember_append(block: own DocumentBlock) bool {
             index: index,
             before: DocumentBlock.empty(),
             after: d.blocks[index].copy_block(),
+            old_blocks: List<DocumentBlock>.new(),
+            new_blocks: List<DocumentBlock>.new(),
         },
     )
     return true
@@ -194,7 +207,14 @@ pub fn (d: mut RichDocument)->replace_editor(index: usize, editor: TextEdit) boo
     d.blocks[index].styles = editor.styles.clone()
     d.bytes = d.bytes - old + n
     d->record(
-        DocChange{ kind: 1, index: index, before: own before, after: d.blocks[index].copy_block() },
+        DocChange{
+            kind: 1,
+            index: index,
+            before: own before,
+            after: d.blocks[index].copy_block(),
+            old_blocks: List<DocumentBlock>.new(),
+            new_blocks: List<DocumentBlock>.new(),
+        },
     )
     return true
 }
@@ -206,12 +226,25 @@ pub fn (d: mut RichDocument)->remove_last() bool {
     }
     d.bytes -= b.text.len()
     d->record(
-        DocChange{ kind: 3, index: d.blocks.len(), before: own b, after: DocumentBlock.empty() },
+        DocChange{
+            kind: 3,
+            index: d.blocks.len(),
+            before: own b,
+            after: DocumentBlock.empty(),
+            old_blocks: List<DocumentBlock>.new(),
+            new_blocks: List<DocumentBlock>.new(),
+        },
     )
     return true
 }
 
 fn (d: mut RichDocument)->apply(change: DocChange, forward: bool) bool {
+    if change.kind == 4 {
+        if forward {
+            return d->splice(change.index, change.old_blocks.len(), change.new_blocks)
+        }
+        return d->splice(change.index, change.new_blocks.len(), change.old_blocks)
+    }
     if change.kind == 1 {
         if change.index >= d.blocks.len() {
             return false
@@ -497,4 +530,226 @@ pub fn (d: RichDocument).matches_editor(index: usize, editor: TextEdit) bool {
         && d.blocks[index].text == editor.text
         && d.blocks[index].styles == editor.styles
     )
+}
+
+pub struct DocumentPosition {
+    pub block: usize,
+    pub offset: usize,
+}
+
+pub fn (p: DocumentPosition).before(other: DocumentPosition) bool {
+    return p.block < other.block || (p.block == other.block && p.offset < other.offset)
+}
+
+pub struct DocumentSelection {
+    pub anchor: DocumentPosition,
+    pub caret: DocumentPosition,
+}
+
+pub fn (s: DocumentSelection).start() DocumentPosition {
+    if s.caret.before(s.anchor) {
+        return s.caret
+    }
+    return s.anchor
+}
+
+pub fn (s: DocumentSelection).end() DocumentPosition {
+    if s.caret.before(s.anchor) {
+        return s.anchor
+    }
+    return s.caret
+}
+
+pub fn (d: RichDocument).valid_position(p: DocumentPosition) bool {
+    if p.block >= d.blocks.len() {
+        return false
+    }
+    let text: String = d.blocks[p.block].text
+    return p.offset <= text.len() && floor_boundary(text, p.offset) == p.offset
+}
+
+// A structural block boundary is one logical separator (LF in plain extraction).
+pub fn (d: RichDocument).step(p: DocumentPosition, right: bool) ?DocumentPosition {
+    if !d.valid_position(p) {
+        return null
+    }
+    let text: String = d.blocks[p.block].text
+    if right {
+        if p.offset < text.len() {
+            return DocumentPosition{ block: p.block, offset: next_boundary(text, p.offset) }
+        }
+        if p.block + 1 < d.blocks.len() {
+            return DocumentPosition{ block: p.block + 1, offset: 0 }
+        }
+    } else {
+        if p.offset > 0 {
+            return DocumentPosition{ block: p.block, offset: previous_boundary(text, p.offset) }
+        }
+        if p.block > 0 {
+            return DocumentPosition{ block: p.block - 1, offset: d.block_bytes(p.block - 1) }
+        }
+    }
+    return p
+}
+
+pub fn (d: RichDocument).selected_text(sel: DocumentSelection) ?String {
+    let a: DocumentPosition = sel.start()
+    let b: DocumentPosition = sel.end()
+    if !d.valid_position(a) || !d.valid_position(b) {
+        return null
+    }
+    var out = ""
+    for i in a.block..<(b.block + 1) {
+        let text: String = d.blocks[i].text
+        var start: usize = 0
+        var end: usize = text.len()
+        if i == a.block {
+            start = a.offset
+        }
+        if i == b.block {
+            end = b.offset
+        }
+        if i != a.block {
+            out->append("\n")
+        }
+        out->append(text[start..<end])
+    }
+    return out
+}
+
+// Structural edit is one bounded history entry. Invalid/over-budget operations leave bytes, styles,
+// blocks and history unchanged.
+pub fn (d: mut RichDocument)->replace_range(
+    sel: DocumentSelection,
+    text: String,
+    flags: u8,
+) ?DocumentPosition {
+    return d->edit_range(sel, text, flags, false)
+}
+
+pub fn (d: mut RichDocument)->split_range(sel: DocumentSelection) ?DocumentPosition {
+    return d->edit_range(sel, "", 0, true)
+}
+
+fn (d: mut RichDocument)->edit_range(
+    sel: DocumentSelection,
+    text: String,
+    flags: u8,
+    split: bool,
+) ?DocumentPosition {
+    let a: DocumentPosition = sel.start()
+    let b: DocumentPosition = sel.end()
+    if (
+        !d.valid_position(a)
+        || !d.valid_position(b)
+        || text.len() > MAX_EDIT_BYTES
+        || !utf8::is_valid(text.bytes())
+        || clean_text(text, true) != text
+        || flags > 7
+    ) {
+        return null
+    }
+    let first: DocumentBlock = d.blocks[a.block]
+    let last: DocumentBlock = d.blocks[b.block]
+    var prefix: String = first.text[0..<a.offset].clone()
+    var style: String = first.styles[0..<a.offset].clone()
+    prefix->append(text)
+    style->append(repeat_style(text.len(), flags))
+    let suffix: String = last.text[b.offset..<last.text.len()].clone()
+    let suffix_style: String = last.styles[b.offset..<last.styles.len()].clone()
+    var result = DocumentPosition{ block: a.block, offset: prefix.len() }
+    var after = List<DocumentBlock>.new()
+    if split {
+        after->push(DocumentBlock{ text: prefix.clone(), styles: normalized_styles(prefix, style) })
+        after->push(
+            DocumentBlock{ text: suffix.clone(), styles: normalized_styles(suffix, suffix_style) },
+        )
+        result = DocumentPosition{ block: a.block + 1, offset: 0 }
+    } else {
+        if prefix.len() + suffix.len() > MAX_EDIT_BYTES {
+            return null
+        }
+        prefix->append(suffix)
+        style->append(suffix_style)
+        result.offset = ceil_boundary(prefix, result.offset)
+        after->push(DocumentBlock{ text: prefix.clone(), styles: normalized_styles(prefix, style) })
+    }
+    let count: usize = b.block - a.block + 1
+    var before = List<DocumentBlock>.new()
+    var cost: usize = 0
+    for i in a.block..<(b.block + 1) {
+        cost += 2 * d.blocks[i].text.len()
+        if cost > MAX_DOCUMENT_HISTORY_BYTES {
+            return null
+        }
+        before->push(d.blocks[i].copy_block())
+    }
+    for entry in after {
+        cost += 2 * entry.text.len()
+    }
+    if cost > MAX_DOCUMENT_HISTORY_BYTES {
+        return null
+    }
+    if (
+        count == 1
+        && after.len() == 1
+        && before[0].text == after[0].text
+        && before[0].styles == after[0].styles
+    ) {
+        return result
+    }
+    if !d->splice(a.block, count, after) {
+        return null
+    }
+    d->record(
+        DocChange{
+            kind: 4,
+            index: a.block,
+            before: DocumentBlock.empty(),
+            after: DocumentBlock.empty(),
+            old_blocks: own before,
+            new_blocks: own after,
+        },
+    )
+    return result
+}
+
+fn (d: mut RichDocument)->splice(index: usize, remove: usize, insert: List<DocumentBlock>) bool {
+    if (
+        index > d.blocks.len()
+        || remove > d.blocks.len() - index
+        || d.blocks.len() - remove + insert.len() > MAX_DOCUMENT_BLOCKS
+    ) {
+        return false
+    }
+    var bytes: usize = d.bytes
+    for i in index..<(index + remove) {
+        bytes -= d.blocks[i].text.len()
+    }
+    for b in insert {
+        if b.text.len() > MAX_EDIT_BYTES || b.text.len() > MAX_DOCUMENT_BYTES - bytes {
+            return false
+        }
+        bytes += b.text.len()
+    }
+    if remove == insert.len() {
+        for i in 0..<remove {
+            d.blocks[index + i] = insert[i].copy_block()
+        }
+    } else {
+        var next = List<DocumentBlock>.new()
+        next->reserve(d.blocks.len() - remove + insert.len())
+        for i in 0..<index {
+            next->push(d.blocks[i].copy_block())
+        }
+        for b in insert {
+            next->push(b.copy_block())
+        }
+        for i in (index + remove)..<d.blocks.len() {
+            next->push(d.blocks[i].copy_block())
+        }
+        d.blocks = own next
+    }
+    d.bytes = bytes
+    return true
 }

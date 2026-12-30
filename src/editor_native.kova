@@ -435,3 +435,26 @@ pub fn (e: mut TextEdit)->automation_event(id: u32, input: Event, bounds: Rect, 
     }
     return true
 }
+
+#c(thread_bound)
+pub fn (d: RichDocument).copy_range(sel: DocumentSelection) bool {
+    let text: ?String = d.selected_text(sel)
+    if text == null || text.len() == 0 || text.len() > MAX_EDIT_BYTES {
+        return false
+    }
+    return c::kui_clipboard_write(text.bytes(), text.len()) == 1
+}
+
+#c(thread_bound)
+pub fn read_document_clipboard() ?String {
+    var bytes = [4096]u8.filled(0)
+    let n: i32 = c::kui_clipboard_read(mut bytes, bytes.len())
+    if n <= 0 || n > 4096 {
+        return null
+    }
+    let text: String = String.over(bytes[..<usize(n)]).clone()
+    if !utf8::is_valid(text.bytes()) {
+        return null
+    }
+    return clean_text(text, true)
+}

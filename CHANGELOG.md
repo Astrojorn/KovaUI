@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.16.0 - Global segmented editing
+
+- Grapheme-safe document positions and forward/reverse selection with logical block boundaries.
+- Transactional cross-block replacement, deletion, split/merge, style preservation and bounded document history.
+- Real native boundary navigation, accessible selection extension controls and virtual sidebar markers; active-block layout/UIA remains bounded.
+- Atomic range-limit rejection, Unicode/style and full-capacity tests; same KUIDOC1 format.
+
 ## 0.15.0 - Local document history and virtual navigation
 
 - Individually reversible block edits, append/removal and bounded in-memory document history.

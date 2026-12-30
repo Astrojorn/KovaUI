@@ -74,3 +74,7 @@ RichDocument is a separate block document API with deterministic encode/decode a
 ## Version 0.15.0
 
 RichDocument exposes block-size/query methods, bounded document-level undo/redo and payload accounting, and streamed atomic saving with identical KUIDOC1 bytes. `block_bytes(index)`, `find_block(query,start)`, `undo_block()`, `redo_block()`, `can_undo()`, `can_redo()`, `history_count()`, `history_bytes()`, `clear_history()`, `encoding_stats()`. See [DOCUMENT.md](DOCUMENT.md).
+
+## Version 0.16.0
+
+`DocumentPosition { block, offset }`, `DocumentSelection { anchor, caret }`, `before(other)`, `start()`, `end()`. RichDocument: `valid_position(p)`, `step(p,right)`, `selected_text(sel)`, `replace_range(sel,text,flags)`, `split_range(sel)`; ranges are grapheme-aligned and structural transactions are atomically reversible within existing document/history bounds. Native `copy_range(sel)`, `read_document_clipboard()` explicitly use the existing bounded plain-text codec. See [DOCUMENT.md](DOCUMENT.md).

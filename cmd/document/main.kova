@@ -1,6 +1,7 @@
 import kovaui
 import std
 import std::fs
+import std::utf8
 
 struct App {
     doc: kovaui::RichDocument,
@@ -16,6 +17,9 @@ struct App {
     load_armed: bool,
     save_armed: String,
     message: String,
+    cross: bool,
+    anchor: kovaui::DocumentPosition,
+    refocus: bool,
 }
 
 fn App.new(path: String) App {
@@ -36,6 +40,9 @@ fn App.new(path: String) App {
         load_armed: false,
         save_armed: "",
         message: "ready",
+        cross: false,
+        anchor: kovaui::DocumentPosition{ block: 0, offset: 0 },
+        refocus: false,
     }
 }
 
@@ -51,6 +58,7 @@ fn (a: mut App)->commit() bool {
 }
 
 fn (a: mut App)->switch_to(index: usize) bool {
+    a->clear_cross()
     if index == a.index {
         return true
     }
@@ -80,6 +88,7 @@ fn (a: mut App)->ensure_nav() {
 }
 
 fn (a: mut App)->history(redo: bool) {
+    a->clear_cross()
     if !a->commit() || a.epoch >= 500000 {
         a.message = "document-limit"
         return
@@ -217,6 +226,7 @@ fn (a: mut App)->load_internal(path: String, io: std::Io) !std::IoError {
         return
     }
     loaded->clear_history()
+    a.cross = false
     a.doc = own loaded
     a.editor = own editor
     a.index = 0
@@ -263,7 +273,7 @@ fn compose(
             ]),
         )
     )
-    ui->label(rows[0], "KovaUI 0.15 / Virtual rich document")
+    ui->label(rows[0], "KovaUI 0.16 / Segmented rich document")
     ui->label(
         rows[1],
         "Block ${a.index+1}/${a.doc.block_count()}  |  ${a.message}  |  Save/Load: .kuidoc path below",
@@ -289,12 +299,22 @@ fn compose(
     ui->button(12, nav[6], "Redo doc", a.doc.can_redo() && a.doc.matches_editor(a.index, a.editor))
     let formats: List<kovaui::Rect> = rows[3].row(
         8,
-        [3]kovaui::Slot([kovaui::Slot.flex(1), kovaui::Slot.flex(1), kovaui::Slot.flex(1)]),
+        [6]kovaui::Slot([
+            kovaui::Slot.flex(1),
+            kovaui::Slot.flex(1),
+            kovaui::Slot.flex(1),
+            kovaui::Slot.flex(1),
+            kovaui::Slot.flex(1),
+            kovaui::Slot.flex(1),
+        ]),
     )
     let flags: u8 = a.editor.format_flags()
-    ui->toggle(8, formats[0], "Bold", (flags & kovaui::STYLE_BOLD) != 0, true)
-    ui->toggle(9, formats[1], "Italic", (flags & kovaui::STYLE_ITALIC) != 0, true)
-    ui->toggle(10, formats[2], "Underline", (flags & kovaui::STYLE_UNDERLINE) != 0, true)
+    ui->toggle(8, formats[0], "Bold", (flags & kovaui::STYLE_BOLD) != 0, !a.cross)
+    ui->toggle(9, formats[1], "Italic", (flags & kovaui::STYLE_ITALIC) != 0, !a.cross)
+    ui->toggle(10, formats[2], "Underline", (flags & kovaui::STYLE_UNDERLINE) != 0, !a.cross)
+    ui->button(15, formats[3], "Extend left", true)
+    ui->button(16, formats[4], "Extend right", true)
+    ui->button(17, formats[5], "Split block", true)
     let split: List<kovaui::Rect> = panes(rows[4])
     let side: kovaui::Rect = split[0]
     ui->panel(side)
@@ -317,6 +337,13 @@ fn compose(
             var title = "Block ${index+1} / ${a.doc.block_bytes(index)} B"
             if index == a.index {
                 title = "> Block ${index+1} / ${a.editor.value().len()} B"
+            }
+            if (
+                a.cross
+                && index >= a.selection().start().block
+                && index <= a.selection().end().block
+            ) {
+                title = "* ${title}"
             }
             ui->button(
                 1000 + 4096 * a.epoch + u32(i),
@@ -348,7 +375,7 @@ fn (a: App).report() {
     )
     let total: usize = a.doc.byte_count() - a.doc.block_bytes(a.index) + a.editor.value().len()
     kovaui::set_title(
-        "KovaUI / Document - block ${a.index+1}/${a.doc.block_count()}, total ${total}, active ${a.editor.value().len()}, caret ${a.editor.caret()}, format ${a.editor.format_flags()}, id ${a.id()}, visible ${visible.first}:${visible.end}, history ${a.doc.history_count()}/${a.doc.history_bytes()}, ${a.message}",
+        "KovaUI / Document - block ${a.index+1}/${a.doc.block_count()}, total ${total}, active ${a.editor.value().len()}, caret ${a.editor.caret()}, format ${a.editor.format_flags()}, id ${a.id()}, visible ${visible.first}:${visible.end}, history ${a.doc.history_count()}/${a.doc.history_bytes()}, select ${a.selection().start().block+1}:${a.selection().start().offset}-${a.selection().end().block+1}:${a.selection().end().offset}, ${a.message}",
     )
 }
 
@@ -404,7 +431,7 @@ fn main(args: []String, io: std::Io) u8!std::IoError {
             let bottom: List<kovaui::Rect> = bottom_fields(rows[5])
             pathfield = bottom[0]
             searchfield = bottom[1]
-            if first {
+            if first || a.refocus {
                 ui->event(
                     kovaui::Event{
                         kind: kovaui::EVENT_ACCESS_FOCUS,
@@ -418,6 +445,7 @@ fn main(args: []String, io: std::Io) u8!std::IoError {
                 )
                 kovaui::ime_focus(true)
                 first = false
+                a.refocus = false
             }
             if !kovaui::begin_frame(theme.background) {
                 status = 3
@@ -441,6 +469,7 @@ fn main(args: []String, io: std::Io) u8!std::IoError {
         }
         if ev.kind == kovaui::EVENT_ACCESS_TEXT {
             if a.editor->automation_event(a.id(), ev, field, theme) {
+                a.cross = false
                 kovaui::invalidate()
             }
             continue
@@ -506,6 +535,7 @@ fn main(args: []String, io: std::Io) u8!std::IoError {
                 a.search->cancel_pointer()
             }
             if action.id == a.id() && input.kind == kovaui::EVENT_CLICK {
+                a->clear_cross()
                 a.editor->event(ev, field, theme)
             }
             if action.id == 7 && input.kind == kovaui::EVENT_CLICK {
@@ -544,15 +574,21 @@ fn main(args: []String, io: std::Io) u8!std::IoError {
             if action.id == 6 {
                 a->load(io)
             }
-            if action.id == 8 {
+            if action.id == 15 || action.id == 16 {
+                a->walk(action.id == 16, true)
+            }
+            if action.id == 17 {
+                a->edit_selection(a.selection(), "", true)
+            }
+            if action.id == 8 && !a.cross {
                 a.editor->toggle_style(kovaui::STYLE_BOLD)
                 a->note()
             }
-            if action.id == 9 {
+            if action.id == 9 && !a.cross {
                 a.editor->toggle_style(kovaui::STYLE_ITALIC)
                 a->note()
             }
-            if action.id == 10 {
+            if action.id == 10 && !a.cross {
                 a.editor->toggle_style(kovaui::STYLE_UNDERLINE)
                 a->note()
             }
@@ -560,7 +596,9 @@ fn main(args: []String, io: std::Io) u8!std::IoError {
                 kovaui::invalidate()
             }
         } else if before == a.id() {
-            if a.editor->event(ev, field, theme) {
+            if a->range_input(ev) {
+                kovaui::invalidate()
+            } else if a.editor->event(ev, field, theme) {
                 a->note()
                 kovaui::invalidate()
             }
@@ -582,4 +620,258 @@ fn main(args: []String, io: std::Io) u8!std::IoError {
     kovaui::ime_focus(false)
     kovaui::close()
     return status
+}
+
+fn (a: App).position() kovaui::DocumentPosition {
+    return kovaui::DocumentPosition{ block: a.index, offset: a.editor.caret() }
+}
+
+fn (a: App).selection() kovaui::DocumentSelection {
+    let caret: kovaui::DocumentPosition = a.position()
+    var anchor: kovaui::DocumentPosition = caret
+    if a.cross {
+        anchor = a.anchor
+    } else {
+        if a.editor.caret() == a.editor.selection_start() {
+            anchor.offset = a.editor.selection_end()
+        } else {
+            anchor.offset = a.editor.selection_start()
+        }
+    }
+    return kovaui::DocumentSelection{ anchor: anchor, caret: caret }
+}
+
+fn (a: mut App)->clear_cross() {
+    if a.cross {
+        a.editor->set_caret(a.editor.caret(), false)
+        a.cross = false
+    }
+}
+
+// Only the active block receives a native layout; projected selection and sidebar markers represent
+// the global anchor without exposing other text.
+fn (a: mut App)->project(anchor: kovaui::DocumentPosition, caret: kovaui::DocumentPosition) bool {
+    if !a->commit() || !a.doc.valid_position(anchor) || !a.doc.valid_position(caret) {
+        return false
+    }
+    if caret.block != a.index {
+        let next: ?kovaui::TextEdit = a.doc.block_editor(caret.block)
+        if next == null {
+            return false
+        }
+        a.editor = own next
+        a.index = caret.block
+        a->ensure_nav()
+    }
+    a.anchor = anchor
+    a.cross = anchor.block != caret.block
+    var local: usize = anchor.offset
+    if anchor.block < caret.block {
+        local = 0
+    } else if anchor.block > caret.block {
+        local = a.editor.value().len()
+    }
+    a.editor->set_caret(local, false)
+    a.editor->set_caret(caret.offset, true)
+    a.refocus = true
+    a.message = "cursor"
+    if a.cross {
+        a.message = "cross-selection"
+    }
+    return true
+}
+
+fn (a: mut App)->walk(right: bool, extend: bool) bool {
+    if !a->commit() {
+        a.message = "document-limit"
+        return true
+    }
+    let sel: kovaui::DocumentSelection = a.selection()
+    var next: kovaui::DocumentPosition = sel.caret
+    if !extend && (sel.start().before(sel.end())) {
+        next = sel.start()
+        if right {
+            next = sel.end()
+        }
+    } else {
+        let p: ?kovaui::DocumentPosition = a.doc.step(sel.caret, right)
+        if p == null {
+            return false
+        }
+        next = p
+    }
+    var anchor: kovaui::DocumentPosition = next
+    if extend {
+        anchor = sel.anchor
+    }
+    return a->project(anchor, next)
+}
+
+fn (a: mut App)->edit_selection(sel: kovaui::DocumentSelection, text: String, split: bool) bool {
+    if a.epoch >= 500000 || !a->commit() || a.editor.has_composition() {
+        a.message = "document-limit"
+        return true
+    }
+    var result: ?kovaui::DocumentPosition = null
+    if split {
+        result = a.doc->split_range(sel)
+    } else {
+        result = a.doc->replace_range(sel, text, a.editor.format_flags())
+    }
+    if result == null {
+        a.message = "range-limit"
+        return true
+    }
+    let p: kovaui::DocumentPosition = result
+    let next: ?kovaui::TextEdit = a.doc.block_editor(p.block)
+    if next == null {
+        return false
+    }
+    a.editor = own next
+    a.index = p.block
+    a.editor->set_caret(p.offset, false)
+    a.cross = false
+    a.epoch += 1
+    a.refocus = true
+    a.dirty = true
+    a.load_armed = false
+    a.save_armed->clear()
+    a->ensure_nav()
+    a.message = "range-edited"
+    if split {
+        a.message = "split-block"
+    }
+    return true
+}
+
+fn (a: mut App)->range_input(ev: kovaui::Event) bool {
+    if a.editor.has_composition() {
+        return false
+    }
+    let ctrl: bool = (ev.mods & kovaui::MOD_CTRL) != 0
+    let shift: bool = (ev.mods & kovaui::MOD_SHIFT) != 0
+    let sel: kovaui::DocumentSelection = a.selection()
+    if ev.kind == kovaui::EVENT_KEY {
+        if ctrl && (ev.value == 90 || ev.value == 89) {
+            let redo: bool = ev.value == 89 || shift
+            if a.cross || (redo && !a.editor.can_redo()) || (!redo && !a.editor.can_undo()) {
+                a->clear_cross()
+                a->history(redo)
+                a.refocus = true
+                return true
+            }
+        }
+
+        if ctrl && ev.value == kovaui::KEY_ENTER {
+            return a->edit_selection(sel, "", true)
+        }
+        if ctrl && (ev.value == 65 || ev.value == 36 || ev.value == 35) {
+            if !a->commit() {
+                a.message = "document-limit"
+                return true
+            }
+            let first = kovaui::DocumentPosition{ block: 0, offset: 0 }
+            let last = kovaui::DocumentPosition{
+                block: a.doc.block_count() - 1,
+                offset: a.doc.block_bytes(a.doc.block_count() - 1),
+            }
+            var target: kovaui::DocumentPosition = first
+            if ev.value == 35 || ev.value == 65 {
+                target = last
+            }
+            var anchor: kovaui::DocumentPosition = target
+            if ev.value == 65 {
+                anchor = first
+            } else if shift {
+                anchor = sel.anchor
+            }
+            return a->project(anchor, target)
+        }
+        if !ctrl && (ev.value == 37 || ev.value == 39) {
+            if (
+                a.cross
+                || (
+                    ev.value == 37
+                    && a.index > 0
+                    && a.editor.caret() == 0
+                    && (shift || a.editor.selection_start() == a.editor.selection_end())
+                )
+                || (
+                    ev.value == 39
+                    && a.index + 1 < a.doc.block_count()
+                    && a.editor.caret() == a.editor.value().len()
+                    && (shift || a.editor.selection_start() == a.editor.selection_end())
+                )
+            ) {
+                return a->walk(ev.value == 39, shift)
+            }
+        }
+        if ev.value == 8 || ev.value == 46 {
+            if a.cross {
+                return a->edit_selection(sel, "", false)
+            }
+            if (
+                !ctrl
+                && a.editor.selection_start() == a.editor.selection_end()
+                && (
+                    (ev.value == 8 && a.index > 0 && a.editor.caret() == 0)
+                    || (
+                        ev.value == 46
+                        && a.index + 1 < a.doc.block_count()
+                        && a.editor.caret() == a.editor.value().len()
+                    )
+                )
+            ) {
+                if !a->commit() {
+                    a.message = "document-limit"
+                    return true
+                }
+                let other: ?kovaui::DocumentPosition = a.doc.step(sel.caret, ev.value == 46)
+                if other != null {
+                    return a->edit_selection(
+                        kovaui::DocumentSelection{ anchor: sel.caret, caret: other },
+                        "",
+                        false,
+                    )
+                }
+            }
+        }
+        if a.cross {
+            if ctrl && ev.value == 67 {
+                if !a.doc.copy_range(sel) {
+                    a.message = "clipboard-limit"
+                } else {
+                    a.message = "copied-range"
+                }
+                return true
+            }
+            if ctrl && ev.value == 86 {
+                let text: ?String = kovaui::read_document_clipboard()
+                if text == null {
+                    a.message = "clipboard-limit"
+                    return true
+                }
+                return a->edit_selection(sel, text, false)
+            }
+            if !ctrl && ev.value == kovaui::KEY_ENTER {
+                return a->edit_selection(sel, "\n", false)
+            }
+            // Do not accidentally edit only the projected slice of a global selection.
+            a.message = "cross-selection"
+            return true
+        }
+    }
+    if a.cross && ev.kind == kovaui::EVENT_TEXT {
+        if ev.value < 32 || ev.value > 0x10ffff || (ev.value >= 0xd800 && ev.value <= 0xdfff) {
+            return true
+        }
+        var text = ""
+        utf8::push(mut text, u32(ev.value))
+        return a->edit_selection(sel, text, false)
+    }
+    if a.cross && (ev.kind == kovaui::EVENT_IME_UPDATE || ev.kind == kovaui::EVENT_IME_COMMIT) {
+        a.message = "collapse-selection-for-ime"
+        return true
+    }
+    return false
 }
