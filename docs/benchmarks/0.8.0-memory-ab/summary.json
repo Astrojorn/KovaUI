@@ -1,0 +1,37 @@
+{
+  "utc": "2026-12-30T21:27:16.2713071Z",
+  "exeSha256": "388D5DE90766A141C695EA770ADB7F34FB3F3542F1AC1D415F398DA9A420C495",
+  "pairs": 2,
+  "idleSeconds": 5,
+  "inputEvents": 30,
+  "scenarios": {
+    "off/initial_idle": {
+      "samples": 10,
+      "privateCommitMeanMiB": 65.8082,
+      "privateCommitMinMiB": 65.7109,
+      "privateCommitMaxMiB": 65.9297,
+      "workingSetMeanMiB": 43.8699
+    },
+    "off/after_input_idle": {
+      "samples": 10,
+      "privateCommitMeanMiB": 65.8847,
+      "privateCommitMinMiB": 65.8398,
+      "privateCommitMaxMiB": 65.9297,
+      "workingSetMeanMiB": 43.9746
+    },
+    "on/initial_idle": {
+      "samples": 10,
+      "privateCommitMeanMiB": 66.4461,
+      "privateCommitMinMiB": 66.3281,
+      "privateCommitMaxMiB": 66.6016,
+      "workingSetMeanMiB": 43.8723
+    },
+    "on/after_input_idle": {
+      "samples": 10,
+      "privateCommitMeanMiB": 66.4969,
+      "privateCommitMinMiB": 66.3906,
+      "privateCommitMaxMiB": 66.6055,
+      "workingSetMeanMiB": 43.9473
+    }
+  }
+}

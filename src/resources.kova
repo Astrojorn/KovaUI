@@ -1,0 +1,57 @@
+import c
+
+pub struct ResourceStats {
+    pub windows: u64,
+    pub targets: u64,
+    pub bitmaps: u64,
+    pub images: u64,
+    pub fonts: u64,
+    pub layouts: u64,
+    pub image_cpu_bytes: u64,
+    pub image_gpu_bytes: u64,
+    pub target_creations: u64,
+    pub target_losses: u64,
+    pub explicit_resets: u64,
+    pub minimized_releases: u64,
+    pub resize_calls: u64,
+    pub resize_skips: u64,
+    pub resize_failures: u64,
+    pub trim_calls: u64,
+}
+
+#c(thread_bound)
+pub fn resource_stats() ResourceStats {
+    let s: c::KuiResourceStats = c::kui_resource_stats()
+    return ResourceStats{
+        windows: s.windows,
+        targets: s.targets,
+        bitmaps: s.bitmaps,
+        images: s.images,
+        fonts: s.fonts,
+        layouts: s.layouts,
+        image_cpu_bytes: s.image_cpu_bytes,
+        image_gpu_bytes: s.image_gpu_bytes,
+        target_creations: s.target_creations,
+        target_losses: s.target_losses,
+        explicit_resets: s.explicit_resets,
+        minimized_releases: s.minimized_releases,
+        resize_calls: s.resize_calls,
+        resize_skips: s.resize_skips,
+        resize_failures: s.resize_failures,
+        trim_calls: s.trim_calls,
+    }
+}
+
+// Release cached layouts/formats and per-target image bitmap copies. Preserve CPU image
+// handles/pixels, native windows, active selection and targets.
+#c(thread_bound)
+pub fn trim_resources() bool {
+    return c::kui_trim_resources() == 1
+}
+
+// Rebuild a live window's hardware target on its next frame. Its CPU images, Kova application state
+// and other windows remain intact.
+#c(thread_bound)
+pub fn reset_window_graphics(id: u32) bool {
+    return c::kui_reset_window_graphics(id) == 1
+}

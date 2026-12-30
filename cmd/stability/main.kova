@@ -1,0 +1,167 @@
+import kovaui
+import std
+import std::time
+import std::stdout
+
+const DURATION: std::Duration = 120s
+
+fn draw_window(id: u32, shared: u32, other: u32, cycle: usize) bool {
+    if !kovaui::select_window(id) || !kovaui::begin_frame(0x101419) {
+        return false
+    }
+    let r = kovaui::Rect.new(22, 18, 320, 220)
+    r.fill(8, 0x263946)
+    r.inset(12).label("KovaUI resource lifecycle soak", 18, 0xffffff, true)
+    kovaui::Rect.new(34, 58, 200, 100).image_fit(shared)
+    if other != 0 {
+        if !kovaui::Rect.new(248, 58, 76, 76).image_fit(other) {
+            return false
+        }
+    }
+    kovaui::Rect.new(32, 180, 280, 32).label("Cycle ${cycle}", 15, 0x83e7c6, false)
+    return kovaui::end_frame() == 1
+}
+
+fn report(stage: String, elapsed_ms: i64, cycle: usize, io: std::Io) !std::IoError {
+    let s: kovaui::ResourceStats = kovaui::resource_stats()
+    try stdout::print(
+        "${stage},${elapsed_ms},${cycle},${s.windows},${s.targets},${s.bitmaps},${s.images},${s.fonts},${s.layouts},${s.image_cpu_bytes},${s.image_gpu_bytes},${s.target_creations},${s.target_losses},${s.explicit_resets},${s.trim_calls}\n",
+        io,
+    )
+}
+
+fn run(primary: u32, io: std::Io) u8!std::IoError {
+    let rgba: [16384]u8 = [16384]u8.filled(192)
+    let temporary: [65536]u8 = [65536]u8.filled(224)
+    let shared: u32 = kovaui::image_rgba(64, 64, rgba)
+    if shared == 0 {
+        return 3
+    }
+    var second: u32 = kovaui::window_open("KUISTABILITY|secondary", 420, 320)
+    if second == 0 {
+        return 4
+    }
+    if !kovaui::select_window(primary) {
+        return 5
+    }
+    let started: std::Instant = time::monotonic(io)
+    var last_report: std::Instant = started
+    var cycle: usize = 0
+    kovaui::invalidate()
+    for {
+        let routed: kovaui::WindowEvent = kovaui::next_window_event()
+        let e: kovaui::Event = routed.event
+        if (
+            e.kind == kovaui::EVENT_CLOSE
+            || (e.kind == kovaui::EVENT_WINDOW_CLOSED && routed.window == primary)
+            || (e.kind == kovaui::EVENT_KEY && e.value == 27)
+        ) {
+            return 6
+        }
+        if e.kind != kovaui::EVENT_DRAW || routed.window != primary {
+            continue
+        }
+        let elapsed: std::Duration = time::monotonic(io) - started
+        if elapsed >= DURATION {
+            try report("done", elapsed / 1ms, cycle, io)
+            kovaui::image_release(shared)
+            return 0
+        }
+        cycle += 1
+        if cycle % 30 == 0 {
+            let previous: u32 = second
+            if !kovaui::close_window(second) || kovaui::select_window(previous) {
+                return 7
+            }
+            let after: kovaui::ResourceStats = kovaui::resource_stats()
+            if after.windows != 1 || after.targets != 1 || after.images != 1 {
+                return 8
+            }
+            second = kovaui::window_open("KUISTABILITY|secondary", 420, 320)
+            if second == 0 || second == previous {
+                return 9
+            }
+        }
+        if cycle % 8 == 0 {
+            if !kovaui::reset_window_graphics(second) || kovaui::resource_stats().targets != 1 {
+                return 10
+            }
+        }
+        if cycle % 10 == 0 {
+            if !kovaui::trim_resources() {
+                return 11
+            }
+            let trimmed: kovaui::ResourceStats = kovaui::resource_stats()
+            if (
+                trimmed.bitmaps != 0
+                || trimmed.image_gpu_bytes != 0
+                || trimmed.layouts != 0
+                || trimmed.fonts != 0
+                || trimmed.images != 1
+            ) {
+                return 12
+            }
+        }
+        var transient: u32 = 0
+        if cycle % 5 == 0 {
+            transient = kovaui::image_rgba(128, 128, temporary)
+            if transient == 0 {
+                return 13
+            }
+        }
+        if (
+            !draw_window(primary, shared, 0, cycle)
+            || !draw_window(second, shared, transient, cycle)
+        ) {
+            return 14
+        }
+        if transient != 0 {
+            kovaui::image_release(transient)
+            if kovaui::image_info(transient).width != 0 {
+                return 15
+            }
+        }
+        let s: kovaui::ResourceStats = kovaui::resource_stats()
+        if (
+            s.windows != 2
+            || s.targets != 2
+            || s.images != 1
+            || s.bitmaps != 2
+            || s.image_cpu_bytes != 16384
+            || s.image_gpu_bytes != 32768
+            || s.layouts > 256
+            || s.fonts > 16
+        ) {
+            return 16
+        }
+        if !kovaui::select_window(primary) {
+            return 17
+        }
+        let now: std::Instant = time::monotonic(io)
+        if now - last_report >= 1s {
+            try report("sample", (now - started) / 1ms, cycle, io)
+            last_report = now
+            kovaui::set_title("KUISTABILITY|running|${cycle}")
+        }
+        try time::sleep(100ms, io)
+        kovaui::invalidate()
+    }
+}
+
+fn main(io: std::Io) u8!std::IoError {
+    try stdout::print(
+        "stage,elapsed_ms,cycle,windows,targets,bitmaps,images,fonts,layouts,image_cpu_bytes,image_gpu_bytes,target_creations,target_losses,explicit_resets,trim_calls\n",
+        io,
+    )
+    let primary: u32 = kovaui::window_open("KUISTABILITY|primary", 420, 320)
+    if primary == 0 {
+        return 2
+    }
+    let result: u8!std::IoError = run(primary, io)
+    kovaui::close()
+    try report("closed", 0, 0, io)
+    if result.error != null {
+        return result.error
+    }
+    return result
+}

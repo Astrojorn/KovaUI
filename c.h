@@ -5,6 +5,13 @@
 typedef struct KuiEvent { int32_t kind; float x,y,width,height; int32_t value; uint32_t mods; uint32_t window; } KuiEvent;
 uint32_t kui_window_open(const char *title,int32_t width,int32_t height);
 uint32_t kui_window_current(void);
+typedef struct KuiResourceStats {
+    uint64_t windows,targets,bitmaps,images,fonts,layouts,image_cpu_bytes,image_gpu_bytes;
+    uint64_t target_creations,target_losses,explicit_resets,minimized_releases,resize_calls,resize_skips,resize_failures,trim_calls;
+} KuiResourceStats;
+KuiResourceStats kui_resource_stats(void);
+int32_t kui_trim_resources(void);
+int32_t kui_reset_window_graphics(uint32_t id);
 int32_t kui_window_select(uint32_t id);
 int32_t kui_window_close(uint32_t id);
 int32_t kui_menu_add(const char *group,const char *name,uint32_t command);

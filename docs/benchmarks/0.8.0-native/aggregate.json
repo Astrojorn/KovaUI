@@ -1,0 +1,2073 @@
+{
+  "files": 6,
+  "stages": {
+    "before_open": {
+      "off": {
+        "privateCommitMiB": {
+          "n": 3,
+          "mean": 1.4375,
+          "median": 1.4414,
+          "min": 1.418,
+          "max": 1.4531
+        },
+        "workingSetMiB": {
+          "n": 3,
+          "mean": 7.8177,
+          "median": 7.582,
+          "min": 7.5586,
+          "max": 8.3125
+        },
+        "privateVirtualCommittedMiB": {
+          "n": 3,
+          "mean": 0.3867,
+          "median": 0.3945,
+          "min": 0.3711,
+          "max": 0.3945
+        },
+        "mappedCommittedMiB": {
+          "n": 3,
+          "mean": 4.4336,
+          "median": 4.4336,
+          "min": 4.4336,
+          "max": 4.4336
+        },
+        "imageCommittedMiB": {
+          "n": 3,
+          "mean": 34.7969,
+          "median": 34.5859,
+          "min": 34.5859,
+          "max": 35.2188
+        },
+        "handles": {
+          "n": 3,
+          "mean": 133.0,
+          "median": 131.0,
+          "min": 131.0,
+          "max": 137.0
+        },
+        "gdi": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "labelEntries": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "ownedImageCpuMiB": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "ownedBitmapBackingMiB": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "targets": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "bitmaps": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "resizeSkips": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        }
+      },
+      "on": {
+        "privateCommitMiB": {
+          "n": 3,
+          "mean": 1.4128,
+          "median": 1.4141,
+          "min": 1.4102,
+          "max": 1.4141
+        },
+        "workingSetMiB": {
+          "n": 3,
+          "mean": 7.5612,
+          "median": 7.5586,
+          "min": 7.5586,
+          "max": 7.5664
+        },
+        "privateVirtualCommittedMiB": {
+          "n": 3,
+          "mean": 0.3737,
+          "median": 0.3711,
+          "min": 0.3711,
+          "max": 0.3789
+        },
+        "mappedCommittedMiB": {
+          "n": 3,
+          "mean": 4.4336,
+          "median": 4.4336,
+          "min": 4.4336,
+          "max": 4.4336
+        },
+        "imageCommittedMiB": {
+          "n": 3,
+          "mean": 34.5859,
+          "median": 34.5859,
+          "min": 34.5859,
+          "max": 34.5859
+        },
+        "handles": {
+          "n": 3,
+          "mean": 131.0,
+          "median": 131.0,
+          "min": 131.0,
+          "max": 131.0
+        },
+        "gdi": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "labelEntries": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "ownedImageCpuMiB": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "ownedBitmapBackingMiB": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "targets": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "bitmaps": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "resizeSkips": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        }
+      }
+    },
+    "opened": {
+      "off": {
+        "privateCommitMiB": {
+          "n": 3,
+          "mean": 28.1979,
+          "median": 28.2383,
+          "min": 28.1016,
+          "max": 28.2539
+        },
+        "workingSetMiB": {
+          "n": 3,
+          "mean": 36.332,
+          "median": 36.1914,
+          "min": 36.1172,
+          "max": 36.6875
+        },
+        "privateVirtualCommittedMiB": {
+          "n": 3,
+          "mean": 23.3281,
+          "median": 23.375,
+          "min": 23.2305,
+          "max": 23.3789
+        },
+        "mappedCommittedMiB": {
+          "n": 3,
+          "mean": 10.9297,
+          "median": 10.9297,
+          "min": 10.9297,
+          "max": 10.9297
+        },
+        "imageCommittedMiB": {
+          "n": 3,
+          "mean": 125.6992,
+          "median": 125.6992,
+          "min": 125.6992,
+          "max": 125.6992
+        },
+        "handles": {
+          "n": 3,
+          "mean": 820.0,
+          "median": 819.0,
+          "min": 819.0,
+          "max": 822.0
+        },
+        "gdi": {
+          "n": 3,
+          "mean": 9.0,
+          "median": 9.0,
+          "min": 9.0,
+          "max": 9.0
+        },
+        "labelEntries": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "ownedImageCpuMiB": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "ownedBitmapBackingMiB": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "targets": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "bitmaps": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "resizeSkips": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0
+        }
+      },
+      "on": {
+        "privateCommitMiB": {
+          "n": 3,
+          "mean": 28.1914,
+          "median": 28.1953,
+          "min": 28.125,
+          "max": 28.2539
+        },
+        "workingSetMiB": {
+          "n": 3,
+          "mean": 36.0573,
+          "median": 36.043,
+          "min": 36.0391,
+          "max": 36.0898
+        },
+        "privateVirtualCommittedMiB": {
+          "n": 3,
+          "mean": 23.3229,
+          "median": 23.3242,
+          "min": 23.2539,
+          "max": 23.3906
+        },
+        "mappedCommittedMiB": {
+          "n": 3,
+          "mean": 10.9297,
+          "median": 10.9297,
+          "min": 10.9297,
+          "max": 10.9297
+        },
+        "imageCommittedMiB": {
+          "n": 3,
+          "mean": 125.6992,
+          "median": 125.6992,
+          "min": 125.6992,
+          "max": 125.6992
+        },
+        "handles": {
+          "n": 3,
+          "mean": 819.0,
+          "median": 819.0,
+          "min": 819.0,
+          "max": 819.0
+        },
+        "gdi": {
+          "n": 3,
+          "mean": 9.0,
+          "median": 9.0,
+          "min": 9.0,
+          "max": 9.0
+        },
+        "labelEntries": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "ownedImageCpuMiB": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "ownedBitmapBackingMiB": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "targets": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "bitmaps": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "resizeSkips": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0
+        }
+      }
+    },
+    "first_draw": {
+      "off": {
+        "privateCommitMiB": {
+          "n": 3,
+          "mean": 33.4727,
+          "median": 33.4492,
+          "min": 33.4141,
+          "max": 33.5547
+        },
+        "workingSetMiB": {
+          "n": 3,
+          "mean": 40.9414,
+          "median": 40.7773,
+          "min": 40.7578,
+          "max": 41.2891
+        },
+        "privateVirtualCommittedMiB": {
+          "n": 3,
+          "mean": 28.5365,
+          "median": 28.5234,
+          "min": 28.4766,
+          "max": 28.6094
+        },
+        "mappedCommittedMiB": {
+          "n": 3,
+          "mean": 36.418,
+          "median": 36.418,
+          "min": 36.418,
+          "max": 36.418
+        },
+        "imageCommittedMiB": {
+          "n": 3,
+          "mean": 126.6992,
+          "median": 126.6992,
+          "min": 126.6992,
+          "max": 126.6992
+        },
+        "handles": {
+          "n": 3,
+          "mean": 1082.0,
+          "median": 1081.0,
+          "min": 1081.0,
+          "max": 1084.0
+        },
+        "gdi": {
+          "n": 3,
+          "mean": 9.0,
+          "median": 9.0,
+          "min": 9.0,
+          "max": 9.0
+        },
+        "labelEntries": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "ownedImageCpuMiB": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "ownedBitmapBackingMiB": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "targets": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "bitmaps": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "resizeSkips": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0
+        }
+      },
+      "on": {
+        "privateCommitMiB": {
+          "n": 3,
+          "mean": 33.9857,
+          "median": 33.9492,
+          "min": 33.8516,
+          "max": 34.1562
+        },
+        "workingSetMiB": {
+          "n": 3,
+          "mean": 41.0169,
+          "median": 41.0625,
+          "min": 40.918,
+          "max": 41.0703
+        },
+        "privateVirtualCommittedMiB": {
+          "n": 3,
+          "mean": 29.0521,
+          "median": 29.0156,
+          "min": 28.9141,
+          "max": 29.2266
+        },
+        "mappedCommittedMiB": {
+          "n": 3,
+          "mean": 36.418,
+          "median": 36.418,
+          "min": 36.418,
+          "max": 36.418
+        },
+        "imageCommittedMiB": {
+          "n": 3,
+          "mean": 126.6992,
+          "median": 126.6992,
+          "min": 126.6992,
+          "max": 126.6992
+        },
+        "handles": {
+          "n": 3,
+          "mean": 1081.0,
+          "median": 1081.0,
+          "min": 1081.0,
+          "max": 1081.0
+        },
+        "gdi": {
+          "n": 3,
+          "mean": 9.0,
+          "median": 9.0,
+          "min": 9.0,
+          "max": 9.0
+        },
+        "labelEntries": {
+          "n": 3,
+          "mean": 24.0,
+          "median": 24.0,
+          "min": 24.0,
+          "max": 24.0
+        },
+        "ownedImageCpuMiB": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "ownedBitmapBackingMiB": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "targets": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "bitmaps": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "resizeSkips": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0
+        }
+      }
+    },
+    "idle_2s": {
+      "off": {
+        "privateCommitMiB": {
+          "n": 3,
+          "mean": 33.4818,
+          "median": 33.4492,
+          "min": 33.4141,
+          "max": 33.582
+        },
+        "workingSetMiB": {
+          "n": 3,
+          "mean": 40.9544,
+          "median": 40.7891,
+          "min": 40.7812,
+          "max": 41.293
+        },
+        "privateVirtualCommittedMiB": {
+          "n": 3,
+          "mean": 28.5456,
+          "median": 28.5234,
+          "min": 28.4766,
+          "max": 28.6367
+        },
+        "mappedCommittedMiB": {
+          "n": 3,
+          "mean": 36.418,
+          "median": 36.418,
+          "min": 36.418,
+          "max": 36.418
+        },
+        "imageCommittedMiB": {
+          "n": 3,
+          "mean": 126.6992,
+          "median": 126.6992,
+          "min": 126.6992,
+          "max": 126.6992
+        },
+        "handles": {
+          "n": 3,
+          "mean": 1082.0,
+          "median": 1081.0,
+          "min": 1081.0,
+          "max": 1084.0
+        },
+        "gdi": {
+          "n": 3,
+          "mean": 9.0,
+          "median": 9.0,
+          "min": 9.0,
+          "max": 9.0
+        },
+        "labelEntries": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "ownedImageCpuMiB": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "ownedBitmapBackingMiB": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "targets": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "bitmaps": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "resizeSkips": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0
+        }
+      },
+      "on": {
+        "privateCommitMiB": {
+          "n": 3,
+          "mean": 33.9857,
+          "median": 33.9492,
+          "min": 33.8516,
+          "max": 34.1562
+        },
+        "workingSetMiB": {
+          "n": 3,
+          "mean": 41.0208,
+          "median": 41.0664,
+          "min": 40.9219,
+          "max": 41.0742
+        },
+        "privateVirtualCommittedMiB": {
+          "n": 3,
+          "mean": 29.0521,
+          "median": 29.0156,
+          "min": 28.9141,
+          "max": 29.2266
+        },
+        "mappedCommittedMiB": {
+          "n": 3,
+          "mean": 36.418,
+          "median": 36.418,
+          "min": 36.418,
+          "max": 36.418
+        },
+        "imageCommittedMiB": {
+          "n": 3,
+          "mean": 126.6992,
+          "median": 126.6992,
+          "min": 126.6992,
+          "max": 126.6992
+        },
+        "handles": {
+          "n": 3,
+          "mean": 1081.0,
+          "median": 1081.0,
+          "min": 1081.0,
+          "max": 1081.0
+        },
+        "gdi": {
+          "n": 3,
+          "mean": 9.0,
+          "median": 9.0,
+          "min": 9.0,
+          "max": 9.0
+        },
+        "labelEntries": {
+          "n": 3,
+          "mean": 24.0,
+          "median": 24.0,
+          "min": 24.0,
+          "max": 24.0
+        },
+        "ownedImageCpuMiB": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "ownedBitmapBackingMiB": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "targets": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "bitmaps": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "resizeSkips": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0
+        }
+      }
+    },
+    "redraw_30": {
+      "off": {
+        "privateCommitMiB": {
+          "n": 3,
+          "mean": 35.4935,
+          "median": 35.4609,
+          "min": 35.4258,
+          "max": 35.5938
+        },
+        "workingSetMiB": {
+          "n": 3,
+          "mean": 40.9805,
+          "median": 40.8203,
+          "min": 40.8125,
+          "max": 41.3086
+        },
+        "privateVirtualCommittedMiB": {
+          "n": 3,
+          "mean": 30.5573,
+          "median": 30.5352,
+          "min": 30.4883,
+          "max": 30.6484
+        },
+        "mappedCommittedMiB": {
+          "n": 3,
+          "mean": 36.418,
+          "median": 36.418,
+          "min": 36.418,
+          "max": 36.418
+        },
+        "imageCommittedMiB": {
+          "n": 3,
+          "mean": 126.6992,
+          "median": 126.6992,
+          "min": 126.6992,
+          "max": 126.6992
+        },
+        "handles": {
+          "n": 3,
+          "mean": 1082.0,
+          "median": 1081.0,
+          "min": 1081.0,
+          "max": 1084.0
+        },
+        "gdi": {
+          "n": 3,
+          "mean": 9.0,
+          "median": 9.0,
+          "min": 9.0,
+          "max": 9.0
+        },
+        "labelEntries": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "ownedImageCpuMiB": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "ownedBitmapBackingMiB": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "targets": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "bitmaps": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "resizeSkips": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0
+        }
+      },
+      "on": {
+        "privateCommitMiB": {
+          "n": 3,
+          "mean": 35.9974,
+          "median": 35.9609,
+          "min": 35.8633,
+          "max": 36.168
+        },
+        "workingSetMiB": {
+          "n": 3,
+          "mean": 41.0469,
+          "median": 41.082,
+          "min": 40.9531,
+          "max": 41.1055
+        },
+        "privateVirtualCommittedMiB": {
+          "n": 3,
+          "mean": 31.0638,
+          "median": 31.0273,
+          "min": 30.9258,
+          "max": 31.2383
+        },
+        "mappedCommittedMiB": {
+          "n": 3,
+          "mean": 36.418,
+          "median": 36.418,
+          "min": 36.418,
+          "max": 36.418
+        },
+        "imageCommittedMiB": {
+          "n": 3,
+          "mean": 126.6992,
+          "median": 126.6992,
+          "min": 126.6992,
+          "max": 126.6992
+        },
+        "handles": {
+          "n": 3,
+          "mean": 1081.0,
+          "median": 1081.0,
+          "min": 1081.0,
+          "max": 1081.0
+        },
+        "gdi": {
+          "n": 3,
+          "mean": 9.0,
+          "median": 9.0,
+          "min": 9.0,
+          "max": 9.0
+        },
+        "labelEntries": {
+          "n": 3,
+          "mean": 24.0,
+          "median": 24.0,
+          "min": 24.0,
+          "max": 24.0
+        },
+        "ownedImageCpuMiB": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "ownedBitmapBackingMiB": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "targets": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "bitmaps": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "resizeSkips": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0
+        }
+      }
+    },
+    "cache_clear": {
+      "off": {
+        "privateCommitMiB": {
+          "n": 3,
+          "mean": 35.4935,
+          "median": 35.4609,
+          "min": 35.4258,
+          "max": 35.5938
+        },
+        "workingSetMiB": {
+          "n": 3,
+          "mean": 40.9805,
+          "median": 40.8203,
+          "min": 40.8125,
+          "max": 41.3086
+        },
+        "privateVirtualCommittedMiB": {
+          "n": 3,
+          "mean": 30.5573,
+          "median": 30.5352,
+          "min": 30.4883,
+          "max": 30.6484
+        },
+        "mappedCommittedMiB": {
+          "n": 3,
+          "mean": 36.418,
+          "median": 36.418,
+          "min": 36.418,
+          "max": 36.418
+        },
+        "imageCommittedMiB": {
+          "n": 3,
+          "mean": 126.6992,
+          "median": 126.6992,
+          "min": 126.6992,
+          "max": 126.6992
+        },
+        "handles": {
+          "n": 3,
+          "mean": 1082.0,
+          "median": 1081.0,
+          "min": 1081.0,
+          "max": 1084.0
+        },
+        "gdi": {
+          "n": 3,
+          "mean": 9.0,
+          "median": 9.0,
+          "min": 9.0,
+          "max": 9.0
+        },
+        "labelEntries": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "ownedImageCpuMiB": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "ownedBitmapBackingMiB": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "targets": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "bitmaps": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "resizeSkips": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0
+        }
+      },
+      "on": {
+        "privateCommitMiB": {
+          "n": 3,
+          "mean": 35.7083,
+          "median": 35.8008,
+          "min": 35.4297,
+          "max": 35.8945
+        },
+        "workingSetMiB": {
+          "n": 3,
+          "mean": 40.8737,
+          "median": 40.9336,
+          "min": 40.7344,
+          "max": 40.9531
+        },
+        "privateVirtualCommittedMiB": {
+          "n": 3,
+          "mean": 30.7747,
+          "median": 30.8672,
+          "min": 30.4922,
+          "max": 30.9648
+        },
+        "mappedCommittedMiB": {
+          "n": 3,
+          "mean": 36.418,
+          "median": 36.418,
+          "min": 36.418,
+          "max": 36.418
+        },
+        "imageCommittedMiB": {
+          "n": 3,
+          "mean": 126.6992,
+          "median": 126.6992,
+          "min": 126.6992,
+          "max": 126.6992
+        },
+        "handles": {
+          "n": 3,
+          "mean": 1081.0,
+          "median": 1081.0,
+          "min": 1081.0,
+          "max": 1081.0
+        },
+        "gdi": {
+          "n": 3,
+          "mean": 9.0,
+          "median": 9.0,
+          "min": 9.0,
+          "max": 9.0
+        },
+        "labelEntries": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "ownedImageCpuMiB": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "ownedBitmapBackingMiB": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "targets": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "bitmaps": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "resizeSkips": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0
+        }
+      }
+    },
+    "image_drawn": {
+      "off": {
+        "privateCommitMiB": {
+          "n": 3,
+          "mean": 49.1589,
+          "median": 47.8242,
+          "min": 47.5312,
+          "max": 52.1211
+        },
+        "workingSetMiB": {
+          "n": 3,
+          "mean": 52.582,
+          "median": 49.1289,
+          "min": 49.0742,
+          "max": 59.543
+        },
+        "privateVirtualCommittedMiB": {
+          "n": 3,
+          "mean": 44.2096,
+          "median": 42.8672,
+          "min": 42.582,
+          "max": 47.1797
+        },
+        "mappedCommittedMiB": {
+          "n": 3,
+          "mean": 36.418,
+          "median": 36.418,
+          "min": 36.418,
+          "max": 36.418
+        },
+        "imageCommittedMiB": {
+          "n": 3,
+          "mean": 126.6992,
+          "median": 126.6992,
+          "min": 126.6992,
+          "max": 126.6992
+        },
+        "handles": {
+          "n": 3,
+          "mean": 1082.0,
+          "median": 1081.0,
+          "min": 1081.0,
+          "max": 1084.0
+        },
+        "gdi": {
+          "n": 3,
+          "mean": 9.0,
+          "median": 9.0,
+          "min": 9.0,
+          "max": 9.0
+        },
+        "labelEntries": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "ownedImageCpuMiB": {
+          "n": 3,
+          "mean": 4.0,
+          "median": 4.0,
+          "min": 4.0,
+          "max": 4.0
+        },
+        "ownedBitmapBackingMiB": {
+          "n": 3,
+          "mean": 4.0,
+          "median": 4.0,
+          "min": 4.0,
+          "max": 4.0
+        },
+        "targets": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "bitmaps": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "resizeSkips": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0
+        }
+      },
+      "on": {
+        "privateCommitMiB": {
+          "n": 3,
+          "mean": 48.1016,
+          "median": 48.1914,
+          "min": 47.8555,
+          "max": 48.2578
+        },
+        "workingSetMiB": {
+          "n": 3,
+          "mean": 49.2018,
+          "median": 49.2461,
+          "min": 49.1016,
+          "max": 49.2578
+        },
+        "privateVirtualCommittedMiB": {
+          "n": 3,
+          "mean": 43.1562,
+          "median": 43.2461,
+          "min": 42.9062,
+          "max": 43.3164
+        },
+        "mappedCommittedMiB": {
+          "n": 3,
+          "mean": 36.418,
+          "median": 36.418,
+          "min": 36.418,
+          "max": 36.418
+        },
+        "imageCommittedMiB": {
+          "n": 3,
+          "mean": 126.6992,
+          "median": 126.6992,
+          "min": 126.6992,
+          "max": 126.6992
+        },
+        "handles": {
+          "n": 3,
+          "mean": 1081.0,
+          "median": 1081.0,
+          "min": 1081.0,
+          "max": 1081.0
+        },
+        "gdi": {
+          "n": 3,
+          "mean": 9.0,
+          "median": 9.0,
+          "min": 9.0,
+          "max": 9.0
+        },
+        "labelEntries": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "ownedImageCpuMiB": {
+          "n": 3,
+          "mean": 4.0,
+          "median": 4.0,
+          "min": 4.0,
+          "max": 4.0
+        },
+        "ownedBitmapBackingMiB": {
+          "n": 3,
+          "mean": 4.0,
+          "median": 4.0,
+          "min": 4.0,
+          "max": 4.0
+        },
+        "targets": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "bitmaps": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "resizeSkips": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0
+        }
+      }
+    },
+    "trimmed": {
+      "off": {
+        "privateCommitMiB": {
+          "n": 3,
+          "mean": 49.1589,
+          "median": 47.8242,
+          "min": 47.5312,
+          "max": 52.1211
+        },
+        "workingSetMiB": {
+          "n": 3,
+          "mean": 52.5898,
+          "median": 49.1367,
+          "min": 49.082,
+          "max": 59.5508
+        },
+        "privateVirtualCommittedMiB": {
+          "n": 3,
+          "mean": 44.2096,
+          "median": 42.8672,
+          "min": 42.582,
+          "max": 47.1797
+        },
+        "mappedCommittedMiB": {
+          "n": 3,
+          "mean": 36.418,
+          "median": 36.418,
+          "min": 36.418,
+          "max": 36.418
+        },
+        "imageCommittedMiB": {
+          "n": 3,
+          "mean": 126.6992,
+          "median": 126.6992,
+          "min": 126.6992,
+          "max": 126.6992
+        },
+        "handles": {
+          "n": 3,
+          "mean": 1082.0,
+          "median": 1081.0,
+          "min": 1081.0,
+          "max": 1084.0
+        },
+        "gdi": {
+          "n": 3,
+          "mean": 9.0,
+          "median": 9.0,
+          "min": 9.0,
+          "max": 9.0
+        },
+        "labelEntries": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "ownedImageCpuMiB": {
+          "n": 3,
+          "mean": 4.0,
+          "median": 4.0,
+          "min": 4.0,
+          "max": 4.0
+        },
+        "ownedBitmapBackingMiB": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "targets": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "bitmaps": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "resizeSkips": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0
+        }
+      },
+      "on": {
+        "privateCommitMiB": {
+          "n": 3,
+          "mean": 48.1016,
+          "median": 48.1914,
+          "min": 47.8555,
+          "max": 48.2578
+        },
+        "workingSetMiB": {
+          "n": 3,
+          "mean": 49.2096,
+          "median": 49.2539,
+          "min": 49.1094,
+          "max": 49.2656
+        },
+        "privateVirtualCommittedMiB": {
+          "n": 3,
+          "mean": 43.1562,
+          "median": 43.2461,
+          "min": 42.9062,
+          "max": 43.3164
+        },
+        "mappedCommittedMiB": {
+          "n": 3,
+          "mean": 36.418,
+          "median": 36.418,
+          "min": 36.418,
+          "max": 36.418
+        },
+        "imageCommittedMiB": {
+          "n": 3,
+          "mean": 126.6992,
+          "median": 126.6992,
+          "min": 126.6992,
+          "max": 126.6992
+        },
+        "handles": {
+          "n": 3,
+          "mean": 1081.0,
+          "median": 1081.0,
+          "min": 1081.0,
+          "max": 1081.0
+        },
+        "gdi": {
+          "n": 3,
+          "mean": 9.0,
+          "median": 9.0,
+          "min": 9.0,
+          "max": 9.0
+        },
+        "labelEntries": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "ownedImageCpuMiB": {
+          "n": 3,
+          "mean": 4.0,
+          "median": 4.0,
+          "min": 4.0,
+          "max": 4.0
+        },
+        "ownedBitmapBackingMiB": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "targets": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "bitmaps": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "resizeSkips": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0
+        }
+      }
+    },
+    "minimized": {
+      "off": {
+        "privateCommitMiB": {
+          "n": 3,
+          "mean": 55.8255,
+          "median": 55.8242,
+          "min": 55.5312,
+          "max": 56.1211
+        },
+        "workingSetMiB": {
+          "n": 3,
+          "mean": 55.3516,
+          "median": 53.2344,
+          "min": 53.1758,
+          "max": 59.6445
+        },
+        "privateVirtualCommittedMiB": {
+          "n": 3,
+          "mean": 50.8763,
+          "median": 50.8672,
+          "min": 50.582,
+          "max": 51.1797
+        },
+        "mappedCommittedMiB": {
+          "n": 3,
+          "mean": 36.418,
+          "median": 36.418,
+          "min": 36.418,
+          "max": 36.418
+        },
+        "imageCommittedMiB": {
+          "n": 3,
+          "mean": 126.6992,
+          "median": 126.6992,
+          "min": 126.6992,
+          "max": 126.6992
+        },
+        "handles": {
+          "n": 3,
+          "mean": 1082.0,
+          "median": 1081.0,
+          "min": 1081.0,
+          "max": 1084.0
+        },
+        "gdi": {
+          "n": 3,
+          "mean": 9.0,
+          "median": 9.0,
+          "min": 9.0,
+          "max": 9.0
+        },
+        "labelEntries": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "ownedImageCpuMiB": {
+          "n": 3,
+          "mean": 4.0,
+          "median": 4.0,
+          "min": 4.0,
+          "max": 4.0
+        },
+        "ownedBitmapBackingMiB": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "targets": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "bitmaps": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "resizeSkips": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0
+        }
+      },
+      "on": {
+        "privateCommitMiB": {
+          "n": 3,
+          "mean": 56.1016,
+          "median": 56.1914,
+          "min": 55.8555,
+          "max": 56.2578
+        },
+        "workingSetMiB": {
+          "n": 3,
+          "mean": 53.3047,
+          "median": 53.3516,
+          "min": 53.2031,
+          "max": 53.3594
+        },
+        "privateVirtualCommittedMiB": {
+          "n": 3,
+          "mean": 51.1562,
+          "median": 51.2461,
+          "min": 50.9062,
+          "max": 51.3164
+        },
+        "mappedCommittedMiB": {
+          "n": 3,
+          "mean": 36.418,
+          "median": 36.418,
+          "min": 36.418,
+          "max": 36.418
+        },
+        "imageCommittedMiB": {
+          "n": 3,
+          "mean": 126.6992,
+          "median": 126.6992,
+          "min": 126.6992,
+          "max": 126.6992
+        },
+        "handles": {
+          "n": 3,
+          "mean": 1081.0,
+          "median": 1081.0,
+          "min": 1081.0,
+          "max": 1081.0
+        },
+        "gdi": {
+          "n": 3,
+          "mean": 9.0,
+          "median": 9.0,
+          "min": 9.0,
+          "max": 9.0
+        },
+        "labelEntries": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "ownedImageCpuMiB": {
+          "n": 3,
+          "mean": 4.0,
+          "median": 4.0,
+          "min": 4.0,
+          "max": 4.0
+        },
+        "ownedBitmapBackingMiB": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "targets": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "bitmaps": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "resizeSkips": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0
+        }
+      }
+    },
+    "restored": {
+      "off": {
+        "privateCommitMiB": {
+          "n": 3,
+          "mean": 61.2318,
+          "median": 59.7891,
+          "min": 59.7188,
+          "max": 64.1875
+        },
+        "workingSetMiB": {
+          "n": 3,
+          "mean": 56.668,
+          "median": 53.1953,
+          "min": 53.1445,
+          "max": 63.6641
+        },
+        "privateVirtualCommittedMiB": {
+          "n": 3,
+          "mean": 56.2812,
+          "median": 54.832,
+          "min": 54.7695,
+          "max": 59.2422
+        },
+        "mappedCommittedMiB": {
+          "n": 3,
+          "mean": 36.418,
+          "median": 36.418,
+          "min": 36.418,
+          "max": 36.418
+        },
+        "imageCommittedMiB": {
+          "n": 3,
+          "mean": 126.6992,
+          "median": 126.6992,
+          "min": 126.6992,
+          "max": 126.6992
+        },
+        "handles": {
+          "n": 3,
+          "mean": 1082.0,
+          "median": 1081.0,
+          "min": 1081.0,
+          "max": 1084.0
+        },
+        "gdi": {
+          "n": 3,
+          "mean": 9.0,
+          "median": 9.0,
+          "min": 9.0,
+          "max": 9.0
+        },
+        "labelEntries": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "ownedImageCpuMiB": {
+          "n": 3,
+          "mean": 4.0,
+          "median": 4.0,
+          "min": 4.0,
+          "max": 4.0
+        },
+        "ownedBitmapBackingMiB": {
+          "n": 3,
+          "mean": 4.0,
+          "median": 4.0,
+          "min": 4.0,
+          "max": 4.0
+        },
+        "targets": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "bitmaps": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "resizeSkips": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0
+        }
+      },
+      "on": {
+        "privateCommitMiB": {
+          "n": 3,
+          "mean": 60.1641,
+          "median": 60.2539,
+          "min": 59.8555,
+          "max": 60.3828
+        },
+        "workingSetMiB": {
+          "n": 3,
+          "mean": 53.3242,
+          "median": 53.3711,
+          "min": 53.2227,
+          "max": 53.3789
+        },
+        "privateVirtualCommittedMiB": {
+          "n": 3,
+          "mean": 55.2188,
+          "median": 55.3086,
+          "min": 54.9062,
+          "max": 55.4414
+        },
+        "mappedCommittedMiB": {
+          "n": 3,
+          "mean": 36.418,
+          "median": 36.418,
+          "min": 36.418,
+          "max": 36.418
+        },
+        "imageCommittedMiB": {
+          "n": 3,
+          "mean": 126.6992,
+          "median": 126.6992,
+          "min": 126.6992,
+          "max": 126.6992
+        },
+        "handles": {
+          "n": 3,
+          "mean": 1081.0,
+          "median": 1081.0,
+          "min": 1081.0,
+          "max": 1081.0
+        },
+        "gdi": {
+          "n": 3,
+          "mean": 9.0,
+          "median": 9.0,
+          "min": 9.0,
+          "max": 9.0
+        },
+        "labelEntries": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "ownedImageCpuMiB": {
+          "n": 3,
+          "mean": 4.0,
+          "median": 4.0,
+          "min": 4.0,
+          "max": 4.0
+        },
+        "ownedBitmapBackingMiB": {
+          "n": 3,
+          "mean": 4.0,
+          "median": 4.0,
+          "min": 4.0,
+          "max": 4.0
+        },
+        "targets": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "bitmaps": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "resizeSkips": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0
+        }
+      }
+    },
+    "closed": {
+      "off": {
+        "privateCommitMiB": {
+          "n": 3,
+          "mean": 42.5898,
+          "median": 42.5078,
+          "min": 42.4961,
+          "max": 42.7656
+        },
+        "workingSetMiB": {
+          "n": 3,
+          "mean": 32.7161,
+          "median": 32.6094,
+          "min": 32.5312,
+          "max": 33.0078
+        },
+        "privateVirtualCommittedMiB": {
+          "n": 3,
+          "mean": 40.3932,
+          "median": 40.3086,
+          "min": 40.3047,
+          "max": 40.5664
+        },
+        "mappedCommittedMiB": {
+          "n": 3,
+          "mean": 36.3828,
+          "median": 36.3828,
+          "min": 36.3828,
+          "max": 36.3828
+        },
+        "imageCommittedMiB": {
+          "n": 3,
+          "mean": 55.1406,
+          "median": 55.1406,
+          "min": 55.1406,
+          "max": 55.1406
+        },
+        "handles": {
+          "n": 3,
+          "mean": 224.0,
+          "median": 223.0,
+          "min": 223.0,
+          "max": 226.0
+        },
+        "gdi": {
+          "n": 3,
+          "mean": 9.0,
+          "median": 9.0,
+          "min": 9.0,
+          "max": 9.0
+        },
+        "labelEntries": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "ownedImageCpuMiB": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "ownedBitmapBackingMiB": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "targets": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "bitmaps": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "resizeSkips": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        }
+      },
+      "on": {
+        "privateCommitMiB": {
+          "n": 3,
+          "mean": 42.7734,
+          "median": 42.7812,
+          "min": 42.5742,
+          "max": 42.9648
+        },
+        "workingSetMiB": {
+          "n": 3,
+          "mean": 32.6276,
+          "median": 32.6328,
+          "min": 32.5664,
+          "max": 32.6836
+        },
+        "privateVirtualCommittedMiB": {
+          "n": 3,
+          "mean": 40.5859,
+          "median": 40.5938,
+          "min": 40.3828,
+          "max": 40.7812
+        },
+        "mappedCommittedMiB": {
+          "n": 3,
+          "mean": 36.3828,
+          "median": 36.3828,
+          "min": 36.3828,
+          "max": 36.3828
+        },
+        "imageCommittedMiB": {
+          "n": 3,
+          "mean": 55.1406,
+          "median": 55.1406,
+          "min": 55.1406,
+          "max": 55.1406
+        },
+        "handles": {
+          "n": 3,
+          "mean": 223.0,
+          "median": 223.0,
+          "min": 223.0,
+          "max": 223.0
+        },
+        "gdi": {
+          "n": 3,
+          "mean": 9.0,
+          "median": 9.0,
+          "min": 9.0,
+          "max": 9.0
+        },
+        "labelEntries": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "ownedImageCpuMiB": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "ownedBitmapBackingMiB": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "targets": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "bitmaps": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "resizeSkips": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        }
+      }
+    }
+  }
+}

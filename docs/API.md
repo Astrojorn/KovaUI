@@ -42,3 +42,7 @@ Legacy Event remains unchanged; next_window_event() routes events with window ID
 ## Version 0.7.0
 
 Canvas.query_stats(view) reports broad-phase candidates and exact visibility. text_cache_stats(), text_cache_enable(bool) and text_cache_clear() expose bounded native label-layout diagnostics/control. See [optimization](OPTIMIZATION.md).
+
+## Version 0.8.0
+
+resource_stats(), trim_resources() and reset_window_graphics(id) expose owned resource counts and explicit lifecycle controls outside active frames. Minimized windows release their target automatically. See [resource lifetime](RESOURCES.md).

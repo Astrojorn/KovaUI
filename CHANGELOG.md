@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.0 - Resource lifetime, memory diagnostics and stability
+
+- Visible window size tracking with redundant resize suppression, automatic hardware target release on minimization and lazy restoration.
+- Explicit window graphics reset, cache trim and session resource snapshots, preserving CPU image IDs, other windows and application state.
+- Deferred resize/DPI reset during drawing and guarded EndDraw lifetime; test-only simulated recreate result plus hardware re-creation and real minimize/restore QA.
+- Native and application-level paired memory diagnostics and bounded two-minute multi-window resource soak with process telemetry.
+
 ## 0.7.0 - Spatial and text optimization
 
 - Two-level insertion-order bounding hierarchy with incremental refit on drag and resize; exact visibility and selection order preserved.

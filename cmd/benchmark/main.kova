@@ -252,9 +252,16 @@ fn run(started: std::Instant, io: std::Io) u8!std::IoError {
     return status
 }
 
-fn main(io: std::Io) u8!std::IoError {
+fn main(args: []String, io: std::Io) u8!std::IoError {
+    if args.len() > 2 || (args.len() == 2 && args[1] != "--no-text-cache") {
+        return 2
+    }
     let started: std::Instant = time::monotonic(io)
     if !kovaui::open("KUIBENCH|starting", 1280, 800) {
+        return 2
+    }
+    if args.len() == 2 && !kovaui::text_cache_enable(false) {
+        kovaui::close()
         return 2
     }
     let result: u8!std::IoError = run(started, io)

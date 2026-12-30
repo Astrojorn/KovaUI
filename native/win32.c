@@ -27,7 +27,11 @@ typedef struct WindowState {
     ID2D1HwndRenderTarget *rt;
     ID2D1SolidColorBrush *pen;
     ID2D1Bitmap *bitmaps[16];
-    int is_drawing, nframes, nclips, render_failed;
+    int is_drawing, nframes, nclips, render_failed, ending, recreate_pending;
+    UINT32 pixel_width,pixel_height;
+#ifdef KUI_TEST_FAULTS
+    int inject_recreate;
+#endif
     float scale;
     WCHAR surrogate;
     int ime_active;
@@ -40,6 +44,7 @@ typedef struct WindowState {
 static WindowState windows[WINDOW_LIMIT], *current;
 static uint32_t next_window_id;
 static unsigned live_windows;
+static KuiResourceStats resource_counts;
 static DWORD owner;
 static int stopping;
 static int com_init;
@@ -130,21 +135,55 @@ static void release_image(ImageSlot *s){
     if(s->pixels)HeapFree(GetProcessHeap(),0,s->pixels);
     image_bytes-=s->bytes;*s=(ImageSlot){0};
 }
-static void release_image_bitmaps(void){for(int i=0;i<IMAGE_SLOTS;i++)if(current->bitmaps[i]){ID2D1Bitmap_Release(current->bitmaps[i]);current->bitmaps[i]=NULL;}}
+static void release_image_bitmaps_for(WindowState *w){for(int i=0;i<IMAGE_SLOTS;i++)if(w->bitmaps[i]){ID2D1Bitmap_Release(w->bitmaps[i]);w->bitmaps[i]=NULL;}}
 static void release_images(void){for(int i=0;i<IMAGE_SLOTS;i++)if(images[i].id)release_image(&images[i]);}
 
-static void release_target(void){
-    release_image_bitmaps();
-    if(brush){ID2D1SolidColorBrush_Release(brush);brush=NULL;}
-    if(target){ID2D1HwndRenderTarget_Release(target);target=NULL;}
+static void release_target_for(WindowState *w){
+    release_image_bitmaps_for(w);
+    if(w->pen){ID2D1SolidColorBrush_Release(w->pen);w->pen=NULL;}
+    if(w->rt){ID2D1HwndRenderTarget_Release(w->rt);w->rt=NULL;}
+    w->pixel_width=w->pixel_height=0;w->recreate_pending=0;
+}
+static void release_target(void){release_target_for(current);}
+static void release_fonts(void){
+    for(unsigned i=0;i<16;i++)if(fonts[i].format){IDWriteTextFormat_Release(fonts[i].format);fonts[i].format=NULL;}
+    font_next=0;
 }
 static void release_all(void){
-    clear_label_layouts();
-    release_images();
-    for(unsigned i=0;i<16;i++) if(fonts[i].format){IDWriteTextFormat_Release(fonts[i].format);fonts[i].format=NULL;}
+    clear_label_layouts();release_images();release_fonts();
     if(writer){IDWriteFactory_Release(writer);writer=NULL;}
     if(factory){ID2D1Factory_Release(factory);factory=NULL;}
     if(com_init){CoUninitialize();com_init=0;}
+}
+static int no_active_draw(void){
+    if(!owner||owner!=GetCurrentThreadId())return 0;
+    for(unsigned i=0;i<WINDOW_LIMIT;i++)if(windows[i].is_drawing||windows[i].ending)return 0;
+    return 1;
+}
+KuiResourceStats kui_resource_stats(void){
+    if(!owner||owner!=GetCurrentThreadId())return (KuiResourceStats){0};
+    KuiResourceStats r=resource_counts;
+    r.windows=live_windows;r.layouts=label_stats.entries;r.image_cpu_bytes=image_bytes;
+    for(unsigned i=0;i<16;i++)if(fonts[i].format)r.fonts++;
+    for(unsigned i=0;i<IMAGE_SLOTS;i++)if(images[i].id)r.images++;
+    for(unsigned j=0;j<WINDOW_LIMIT;j++)if(windows[j].hwnd){
+        if(windows[j].rt)r.targets++;
+        for(unsigned i=0;i<IMAGE_SLOTS;i++)if(windows[j].bitmaps[i]){r.bitmaps++;r.image_gpu_bytes+=images[i].bytes;}
+    }
+    return r;
+}
+int32_t kui_trim_resources(void){
+    if(!no_active_draw())return 0;
+    for(unsigned i=0;i<WINDOW_LIMIT;i++)release_image_bitmaps_for(&windows[i]);
+    clear_label_layouts();release_fonts();resource_counts.trim_calls++;
+    return 1;
+}
+int32_t kui_reset_window_graphics(uint32_t id){
+    if(!no_active_draw())return 0;
+    WindowState *w=find_window(id);if(!w||w->render_failed)return 0;
+    release_target_for(w);resource_counts.explicit_resets++;
+    if(IsWindowVisible(w->hwnd)&&!IsIconic(w->hwnd))InvalidateRect(w->hwnd,NULL,FALSE);
+    return 1;
 }
 static D2D1_COLOR_F color(uint32_t rgb){
     return (D2D1_COLOR_F){((rgb>>16)&255)/255.f,((rgb>>8)&255)/255.f,(rgb&255)/255.f,1.f};
@@ -164,13 +203,28 @@ static LRESULT proc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
             signal_event(msg==KUI_ACCESS_FOCUS?ACCESS_FOCUS:ACCESS_ACTION,0,0,(int)wp);
         }return 0;
     case WM_PAINT: {PAINTSTRUCT ps;BeginPaint(h,&ps);EndPaint(h,&ps); if(IsWindowVisible(h)&&!IsIconic(h))signal_event(DRAW,0,0,0);return 0;}
-    case WM_SIZE: if(wp!=SIZE_MINIMIZED){
-        if(target&&!drawing){D2D1_SIZE_U s={(UINT32)LOWORD(lp),(UINT32)HIWORD(lp)};
-            if(s.width && s.height && FAILED(ID2D1HwndRenderTarget_Resize(target,&s))) release_target();}
-        InvalidateRect(h,NULL,FALSE);
-    }return 0;
+    case WM_SIZE:
+        if(wp==SIZE_MINIMIZED){
+            if(target){if(drawing||current->ending)current->recreate_pending=1;
+                else{release_target();resource_counts.minimized_releases++;}}
+            return 0;
+        }
+        if(target){
+            RECT r={0};GetClientRect(h,&r);
+            D2D1_SIZE_U size={(UINT32)(r.right-r.left),(UINT32)(r.bottom-r.top)};
+            if(size.width&&size.height){
+                if(size.width==current->pixel_width&&size.height==current->pixel_height)resource_counts.resize_skips++;
+                else if(drawing||current->ending)current->recreate_pending=1;
+                else{
+                    resource_counts.resize_calls++;
+                    if(FAILED(ID2D1HwndRenderTarget_Resize(target,&size))){resource_counts.resize_failures++;release_target();}
+                    else{current->pixel_width=size.width;current->pixel_height=size.height;}
+                }
+            }
+        }
+        InvalidateRect(h,NULL,FALSE);return 0;
     case WM_DPICHANGED: dpi=(float)HIWORD(wp);if(dpi<=0)dpi=96;
-        if(target) ID2D1HwndRenderTarget_SetDpi(target,dpi,dpi);
+        if(target){if(drawing||current->ending)current->recreate_pending=1;else ID2D1HwndRenderTarget_SetDpi(target,dpi,dpi);}
         {RECT *r=(RECT*)lp;SetWindowPos(h,NULL,r->left,r->top,r->right-r->left,r->bottom-r->top,SWP_NOZORDER|SWP_NOACTIVATE);}return 0;
     case WM_KILLFOCUS: high_surrogate=0;return DefWindowProcW(h,msg,wp,lp);
     case WM_LBUTTONDOWN: case WM_MBUTTONDOWN: case WM_RBUTTONDOWN: {
@@ -231,7 +285,7 @@ static LRESULT proc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         break;
     case WM_DESTROY:
         pointer_button=0;
-        if(drawing){while(clips>0){ID2D1HwndRenderTarget_PopAxisAlignedClip(target);clips--;}ID2D1HwndRenderTarget_EndDraw(target,NULL,NULL);drawing=0;}
+        if(drawing&&!current->ending){while(clips>0){ID2D1HwndRenderTarget_PopAxisAlignedClip(target);clips--;}ID2D1HwndRenderTarget_EndDraw(target,NULL,NULL);drawing=0;}
         if(current->accessible){AccessibleState *a=current->accessible;current->accessible=NULL;access_destroy(a);UiaReturnRawElementProvider(h,0,0,NULL);}
         release_target();
         if(current->menu){SetMenu(h,NULL);DestroyMenu(current->menu);current->menu=NULL;}
@@ -269,10 +323,12 @@ static int ensure_target(void){
     if(FAILED(hr))return 0;
     D2D1_COLOR_F white=color(0xffffff);
     if(FAILED(ID2D1HwndRenderTarget_CreateSolidColorBrush(target,&white,NULL,&brush))){release_target();return 0;}
+    current->pixel_width=(UINT32)r.right;current->pixel_height=(UINT32)r.bottom;
+    resource_counts.target_creations++;
     return 1;
 }
 static int start_session(void){
-    owner=GetCurrentThreadId();font_next=0;label_cache_enabled=1;event_head=event_count=0;event_overflow=0;stopping=0;
+    owner=GetCurrentThreadId();font_next=0;label_cache_enabled=1;resource_counts=(KuiResourceStats){0};event_head=event_count=0;event_overflow=0;stopping=0;
     HRESULT co=CoInitializeEx(NULL,COINIT_APARTMENTTHREADED);com_init=SUCCEEDED(co);
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     if(FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED,&IID_ID2D1Factory,NULL,(void**)&factory)))goto fail;
@@ -326,7 +382,7 @@ KuiEvent kui_next(void){
         while(event_count){
             KuiEvent e=events[event_head];event_head=(event_head+1)%EVENT_LIMIT;event_count--;
             if(e.kind==WINDOW_CLOSED||e.kind==0)return e;
-            WindowState *w=find_window(e.window);if(!w)continue;
+            WindowState *w=find_window(e.window);if(!w||(e.kind==DRAW&&(IsIconic(w->hwnd)||!IsWindowVisible(w->hwnd))))continue;
             current=w;if(failed)return (KuiEvent){0};return e;
         }
         if(!live_windows)return (KuiEvent){0};
@@ -370,13 +426,39 @@ int32_t kui_begin(uint32_t rgb){
     D2D1_COLOR_F bg=color(rgb);ID2D1HwndRenderTarget_BeginDraw(target);
     ID2D1HwndRenderTarget_Clear(target,&bg);drawing=1;clips=0;return 1;
 }
+#ifdef KUI_TEST_FAULTS
+int32_t kui_test_recreate_on_end(void){
+    if(!valid()||drawing)return 0;
+    current->inject_recreate=1;return 1;
+}
+#endif
 int32_t kui_end(void){
-    if(!valid()||!drawing)return -1;
+    if(!valid()||!drawing||current->ending)return -1;
+    WindowState *w=current;
     while(clips>0){ID2D1HwndRenderTarget_PopAxisAlignedClip(target);clips--;}
-    drawing=0;HRESULT hr=ID2D1HwndRenderTarget_EndDraw(target,NULL,NULL);
-    if(hr==D2DERR_RECREATE_TARGET){release_target();kui_invalidate();return 0;}
-    if(FAILED(hr)){failed=1;return -1;}
-    if(frames<INT32_MAX)frames++;return 1;
+    // EndDraw may call COM/window machinery. Pin the target against reentrant
+    // destruction and do not end the same drawing transaction twice.
+    ID2D1HwndRenderTarget *pinned=w->rt;
+    ID2D1HwndRenderTarget_AddRef(pinned);
+    w->ending=1;HRESULT hr=ID2D1HwndRenderTarget_EndDraw(pinned,NULL,NULL);
+    w->ending=0;w->is_drawing=0;ID2D1HwndRenderTarget_Release(pinned);
+    if(!w->hwnd)return 0;
+#ifdef KUI_TEST_FAULTS
+    if(w->inject_recreate){w->inject_recreate=0;if(SUCCEEDED(hr))hr=D2DERR_RECREATE_TARGET;}
+#endif
+    if(hr==D2DERR_RECREATE_TARGET){
+        resource_counts.target_losses++;release_target_for(w);
+        if(IsWindowVisible(w->hwnd)&&!IsIconic(w->hwnd))InvalidateRect(w->hwnd,NULL,FALSE);
+        return 0;
+    }
+    if(FAILED(hr)){w->render_failed=1;release_target_for(w);return -1;}
+    if(w->recreate_pending){
+        if(IsIconic(w->hwnd))resource_counts.minimized_releases++;
+        release_target_for(w);
+        if(IsWindowVisible(w->hwnd)&&!IsIconic(w->hwnd))InvalidateRect(w->hwnd,NULL,FALSE);
+        return 0;
+    }
+    if(w->nframes<INT32_MAX)w->nframes++;return 1;
 }
 static int geometry(float x,float y,float w,float h){return isfinite(x)&&isfinite(y)&&isfinite(w)&&isfinite(h)&&w>0&&h>0&&isfinite(x+w)&&isfinite(y+h);}
 static D2D1_RECT_F rect(float x,float y,float w,float h){return (D2D1_RECT_F){x,y,x+w,y+h};}
