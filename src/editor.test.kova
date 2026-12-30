@@ -146,3 +146,59 @@ test "navigation keeps committed text unchanged during IME preedit" {
     testing::expect(!e->event(back, Rect.new(0, 0, 100, 40), Theme.dark()))
     testing::expect(e.value() == "abc" && e.has_composition())
 }
+
+test "multiline normalizes line endings and preserves single-line behavior" {
+    var e = TextEdit.new_multiline("a\r\nb\rc\n\tX")
+    testing::expect(e.is_multiline() && e.value() == "a\nb\nc\n X")
+    testing::expect(e->insert("\n") && e.value() == "a\nb\nc\n X\n")
+    testing::expect(e->undo() && e.value() == "a\nb\nc\n X")
+    testing::expect(e->redo() && e.value() == "a\nb\nc\n X\n")
+    testing::expect(TextEdit.new("a\r\nb").value() == "a  b")
+}
+
+test "multiline vertical movement remembers grapheme column across short and empty lines" {
+    var e = TextEdit.new_multiline("Ae\u{301}C\nx\n\n1234")
+    e->set_caret(4, false)
+    testing::expect(e->move_vertical(true, false) && e.caret() == 7)
+    testing::expect(e->move_vertical(true, false) && e.caret() == 8)
+    testing::expect(e->move_vertical(true, false) && e.caret() == 11)
+    testing::expect(e->move_vertical(false, true) && e.selected_text() == "\n12")
+    testing::expect(e->move_vertical(false, true) && e.caret() == 7)
+    testing::expect(e->move_vertical(false, true) && e.caret() == 4)
+}
+
+test "multiline home end and newline join preserve history" {
+    var e = TextEdit.new_multiline("abc\n\u{1f600}\nxyz")
+    e->set_caret(8, false)
+    e->move_home(false, false)
+    testing::expect(e.caret() == 4)
+    testing::expect(e->backspace() && e.value() == "abc\u{1f600}\nxyz")
+    testing::expect(e->undo() && e.caret() == 4)
+    e->move_end(false, true)
+    testing::expect(e.selected_text() == "\u{1f600}")
+    e->move_end(true, false)
+    testing::expect(e.caret() == e.value().len())
+    e->move_home(true, false)
+    testing::expect(e.caret() == 0)
+}
+
+test "multiline enter event is an edit and bounded text rejects overflow" {
+    var e = TextEdit.new_multiline("")
+    let r = Rect.new(0, 0, 100, 100)
+    testing::expect(
+        e->event(
+            Event{ kind: EVENT_KEY, x: 0, y: 0, width: 0, height: 0, value: KEY_ENTER, .. },
+            r,
+            Theme.dark(),
+        ),
+    )
+    testing::expect(e.value() == "\n")
+    var big = ""
+    for _ in 0..<4096 {
+        big->append("a")
+    }
+    testing::expect(!e->insert(big))
+    e->select_all()
+    testing::expect(e->insert(big))
+    testing::expect(!e->insert("\n") && e.value().len() == MAX_EDIT_BYTES)
+}

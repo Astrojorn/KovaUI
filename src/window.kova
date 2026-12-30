@@ -60,6 +60,9 @@ fn (ui: Ui).publish_accessibility() {
                 enabled,
                 checked,
             )
+            if w.expose_value {
+                c::kui_access_value(w.id, w.value.bytes(), w.value.len())
+            }
         }
     }
     c::kui_access_commit()

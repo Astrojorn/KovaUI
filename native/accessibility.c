@@ -21,6 +21,8 @@ typedef struct Node {
     int kind,enabled,checked;
     float x,y,w,h;
     WCHAR name[256];
+    WCHAR *value;
+    int has_value;
 } Node;
 typedef struct Snapshot { unsigned count; uint32_t focused; Node nodes[A11Y_MAX]; } Snapshot;
 struct AccessibleState {
@@ -37,6 +39,7 @@ typedef struct Provider {
     IRawElementProviderFragmentRoot root;
     IInvokeProvider invoke;
     IToggleProvider toggle;
+    IValueProvider value;
     volatile LONG refs;
     AccessibleState *state;
     uint32_t id;
@@ -46,6 +49,7 @@ static IRawElementProviderFragmentVtbl fragment_v;
 static IRawElementProviderFragmentRootVtbl root_v;
 static IInvokeProviderVtbl invoke_v;
 static IToggleProviderVtbl toggle_v;
+static IValueProviderVtbl value_v;
 static void state_ref(AccessibleState *s){InterlockedIncrement(&s->refs);}
 static void state_unref(AccessibleState *s){if(!InterlockedDecrement(&s->refs))HeapFree(GetProcessHeap(),0,s);}
 AccessibleState *access_new(HWND hwnd,uint32_t window_id){
@@ -53,12 +57,16 @@ AccessibleState *access_new(HWND hwnd,uint32_t window_id){
     if(!s)return NULL;
     s->refs=1;InitializeSRWLock(&s->lock);s->hwnd=hwnd;s->thread=GetCurrentThreadId();s->window_id=window_id;return s;
 }
-void access_destroy(AccessibleState *s){if(!s)return;AcquireSRWLockExclusive(&s->lock);s->hwnd=NULL;s->published.count=0;ReleaseSRWLockExclusive(&s->lock);state_unref(s);}
+static void clear_values(Snapshot *snap){
+    for(unsigned i=0;i<snap->count;i++){WCHAR *v=snap->nodes[i].value;if(v){HeapFree(GetProcessHeap(),0,v);snap->nodes[i].value=NULL;}}
+    snap->count=0;
+}
+void access_destroy(AccessibleState *s){if(!s)return;AcquireSRWLockExclusive(&s->lock);s->hwnd=NULL;clear_values(&s->published);clear_values(&s->staging);ReleaseSRWLockExclusive(&s->lock);state_unref(s);}
 static Node *node(Snapshot *snap,uint32_t id){
     for(unsigned i=0;i<snap->count;i++)if(snap->nodes[i].id==id)return &snap->nodes[i];
     return NULL;
 }
-void access_begin(AccessibleState *s,uint32_t focused){if(s){s->staging.count=0;s->staging.focused=focused;}}
+void access_begin(AccessibleState *s,uint32_t focused){if(s){clear_values(&s->staging);s->staging.focused=focused;}}
 int access_add(AccessibleState *s,uint32_t id,int kind,const uint8_t *text,size_t len,float x,float y,float w,float h,int enabled,int checked){
     if(!s||!id||id>INT32_MAX||s->staging.count>=A11Y_MAX||node(&s->staging,id)||kind<2||kind>8||!isfinite(x)||!isfinite(y)||!isfinite(w)||!isfinite(h)||w<=0||h<=0||len>4096)return 0;
     Node n={.id=id,.kind=kind,.enabled=!!enabled,.checked=!!checked,.x=x,.y=y,.w=w,.h=h};
@@ -70,11 +78,21 @@ int access_add(AccessibleState *s,uint32_t id,int kind,const uint8_t *text,size_
     else return 0;
     s->staging.nodes[s->staging.count++]=n;return 1;
 }
+int access_value(AccessibleState *s,uint32_t id,const uint8_t *text,size_t len){
+    if(!s||len>4096||(len&&(!text||memchr(text,0,len))))return 0;
+    Node *n=node(&s->staging,id);if(!n||n->kind!=8||n->value)return 0;
+    int chars=len?MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,(const char*)text,(int)len,NULL,0):0;
+    if(len&&!chars)return 0;
+    WCHAR *v=HeapAlloc(GetProcessHeap(),HEAP_ZERO_MEMORY,((size_t)chars+1)*sizeof(WCHAR));
+    if(!v)return 0;
+    if(chars&&MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,(const char*)text,(int)len,v,chars)!=chars){HeapFree(GetProcessHeap(),0,v);return 0;}
+    n->value=v;n->has_value=1;return 1;
+}
 static Provider *provider(AccessibleState *s,uint32_t id){
     Provider *p=HeapAlloc(GetProcessHeap(),HEAP_ZERO_MEMORY,sizeof *p);
     if(!p)return NULL;
     p->simple.lpVtbl=&simple_v;p->fragment.lpVtbl=&fragment_v;p->root.lpVtbl=&root_v;
-    p->invoke.lpVtbl=&invoke_v;p->toggle.lpVtbl=&toggle_v;
+    p->invoke.lpVtbl=&invoke_v;p->toggle.lpVtbl=&toggle_v;p->value.lpVtbl=&value_v;
     p->refs=1;p->state=s;p->id=id;state_ref(s);return p;
 }
 static ULONG retain(Provider *p){return InterlockedIncrement(&p->refs);}
@@ -85,7 +103,7 @@ static int copy_node(Provider *p,Node *out,HWND *hwnd){
     AcquireSRWLockShared(&s->lock);
     if(s->hwnd){
         Node *n=node(&s->published,p->id);
-        if(!p->id||n){if(out&&n)*out=*n;if(hwnd)*hwnd=s->hwnd;ok=1;}
+        if(!p->id||n){if(out&&n){*out=*n;out->value=NULL;}if(hwnd)*hwnd=s->hwnd;ok=1;}
     }
     ReleaseSRWLockShared(&s->lock);return ok;
 }
@@ -97,6 +115,7 @@ static HRESULT qi(Provider *p,REFIID iid,void **out){
     else if(p->id){
         Node n={0};
         if(copy_node(p,&n,NULL)){
+            if(n.kind==8&&n.has_value&&IsEqualIID(iid,&IID_IValueProvider))*out=&p->value;
             if(n.kind==2&&IsEqualIID(iid,&IID_IInvokeProvider))*out=&p->invoke;
             if((n.kind==3||n.kind==4)&&IsEqualIID(iid,&IID_IToggleProvider))*out=&p->toggle;
         }
@@ -113,10 +132,12 @@ LIFETIME(f,IRawElementProviderFragment,fragment)
 LIFETIME(r,IRawElementProviderFragmentRoot,root)
 LIFETIME(i,IInvokeProvider,invoke)
 LIFETIME(t,IToggleProvider,toggle)
+LIFETIME(v,IValueProvider,value)
 static HRESULT STDMETHODCALLTYPE options(IRawElementProviderSimple *i,enum ProviderOptions *out){(void)i;*out=ProviderOptions_ServerSideProvider;return S_OK;}
 static HRESULT STDMETHODCALLTYPE pattern(IRawElementProviderSimple *i,PATTERNID id,IUnknown **out){
     Provider *p=OBJ(i,simple);*out=NULL;Node n={0};
     if(!copy_node(p,&n,NULL))return UIA_E_ELEMENTNOTAVAILABLE;
+    if(p->id&&n.kind==8&&n.has_value&&id==UIA_ValuePatternId){*out=(IUnknown*)&p->value;retain(p);}
     if(p->id&&n.kind==2&&id==UIA_InvokePatternId){*out=(IUnknown*)&p->invoke;retain(p);}
     if(p->id&&(n.kind==3||n.kind==4)&&id==UIA_TogglePatternId){*out=(IUnknown*)&p->toggle;retain(p);}
     return S_OK;
@@ -131,10 +152,19 @@ static int keyboard_focus(Provider *p,HWND h){
     ReleaseSRWLockShared(&p->state->lock);
     return focused&&GetGUIThreadInfo(p->state->thread,&g)&&g.hwndFocus==h;
 }
+static HRESULT read_value(Provider *p,BSTR *out){
+    *out=NULL;AccessibleState *s=p->state;HRESULT hr=UIA_E_ELEMENTNOTAVAILABLE;
+    AcquireSRWLockShared(&s->lock);
+    Node *n=node(&s->published,p->id);
+    if(s->hwnd&&n&&n->kind==8&&n->value){*out=SysAllocString(n->value);hr=*out?S_OK:E_OUTOFMEMORY;}
+    ReleaseSRWLockShared(&s->lock);return hr;
+}
 static HRESULT STDMETHODCALLTYPE property(IRawElementProviderSimple *i,PROPERTYID id,VARIANT *out){
     Provider *p=OBJ(i,simple);Node n={0};HWND h=NULL;VariantInit(out);
     if(!copy_node(p,&n,&h))return UIA_E_ELEMENTNOTAVAILABLE;
     switch(id){
+    case UIA_ValueValuePropertyId: if(p->id&&n.kind==8&&n.has_value){BSTR value=NULL;HRESULT hr=read_value(p,&value);if(SUCCEEDED(hr)){out->vt=VT_BSTR;out->bstrVal=value;}return hr;}break;
+    case UIA_ValueIsReadOnlyPropertyId: if(p->id&&n.kind==8&&n.has_value)set_bool(out,1);break;
     case UIA_NamePropertyId: if(p->id)return set_string(out,n.name);break;
     case UIA_AutomationIdPropertyId: if(p->id){WCHAR buf[32];swprintf(buf,32,L"kui-%u",p->id);return set_string(out,buf);}break;
     case UIA_FrameworkIdPropertyId: return set_string(out,L"KovaUI");
@@ -238,6 +268,16 @@ static HRESULT STDMETHODCALLTYPE toggle_action(IToggleProvider *i){return post_a
 static HRESULT STDMETHODCALLTYPE toggle_state(IToggleProvider *i,enum ToggleState *out){
     Node n={0};if(!copy_node(OBJ(i,toggle),&n,NULL))return UIA_E_ELEMENTNOTAVAILABLE;*out=n.checked?ToggleState_On:ToggleState_Off;return S_OK;
 }
+static HRESULT STDMETHODCALLTYPE value_set(IValueProvider *i,LPCWSTR value){
+    (void)value;Node n={0};if(!copy_node(OBJ(i,value),&n,NULL)||n.kind!=8||!n.has_value)return UIA_E_ELEMENTNOTAVAILABLE;
+    return n.enabled?UIA_E_NOTSUPPORTED:UIA_E_ELEMENTNOTENABLED;
+}
+static HRESULT STDMETHODCALLTYPE value_get(IValueProvider *i,BSTR *out){return read_value(OBJ(i,value),out);}
+static HRESULT STDMETHODCALLTYPE value_readonly(IValueProvider *i,BOOL *out){
+    Node n={0};if(!copy_node(OBJ(i,value),&n,NULL)||n.kind!=8||!n.has_value)return UIA_E_ELEMENTNOTAVAILABLE;
+    *out=TRUE;return S_OK;
+}
+static IValueProviderVtbl value_v={v_qi,v_add,v_release,value_set,value_get,value_readonly};
 static IRawElementProviderSimpleVtbl simple_v={s_qi,s_add,s_release,options,pattern,property,host};
 static IRawElementProviderFragmentVtbl fragment_v={f_qi,f_add,f_release,navigate,runtime_id,bounds,embedded,set_focus,get_root};
 static IRawElementProviderFragmentRootVtbl root_v={r_qi,r_add,r_release,from_point,get_focus};
@@ -258,8 +298,11 @@ void access_commit(AccessibleState *s){
             if((n->kind==3||n->kind==4)&&prev->checked!=n->checked)changes[count++]=(struct Change){n->id,UIA_ToggleToggleStatePropertyId,prev->checked,n->checked};
         }
     }
+    clear_values(&s->published);
     s->published.count=s->staging.count;s->published.focused=s->staging.focused;
     memcpy(s->published.nodes,s->staging.nodes,s->staging.count*sizeof(Node));
+    // Transfer ownership of staged values; the next begin must not free them.
+    s->staging.count=0;
     uint32_t now=s->published.focused;int changed=old!=now&&node(&s->published,now)!=NULL;
     ReleaseSRWLockExclusive(&s->lock);
     if(listening){

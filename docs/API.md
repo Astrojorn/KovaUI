@@ -50,3 +50,7 @@ resource_stats(), trim_resources() and reset_window_graphics(id) expose owned re
 ## Version 0.9.0
 
 Canvas.reserve_cards(additional) reserves up to a million total cards for known batches. schedule_frame(delay_ms), cancel_scheduled_frame() and frame_scheduled() provide optional per-window one-shot invalidation. See [profiling and scheduling](PROFILING.md).
+
+## Version 0.10.0
+
+`TextEdit.new_multiline(text)`, `is_multiline()`, `move_home(document,extend)`, `move_end(document,extend)`, `move_vertical(down,extend)`, and `vertical_scroll()` extend the existing editor model without changing single-line construction. `Ui.field_value(id,bounds,name,value,enabled)` opts a named field into read-only UIA value access. See [editor](EDITOR.md) and [Windows accessibility](WINDOWS.md).

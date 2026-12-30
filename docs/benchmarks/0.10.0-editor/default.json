@@ -1,0 +1,20 @@
+{
+    "launchWindowMs":  247,
+    "dpi":  144,
+    "idleSeconds":  5.002,
+    "cpuTotalPercent":  0,
+    "workingSetMiB":  45.277,
+    "privateCommitMiB":  66.859,
+    "verticalScrollDip":  368,
+    "unicode":  "pass",
+    "lineNavigation":  "pass",
+    "graphemeDelete":  "pass",
+    "uiaUndoFocus":  "pass",
+    "valueReadOnly":  "pass",
+    "nonOptIn":  "pass",
+    "wheelClick":  "pass",
+    "resize":  "pass",
+    "valueRevocation":  "pass",
+    "close":  "pass",
+    "staleProvider":  "pass"
+}

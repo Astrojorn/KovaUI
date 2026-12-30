@@ -50,13 +50,18 @@ pub fn (e: mut TextEdit)->paste() bool {
 }
 
 #c(thread_bound)
-fn (e: mut TextEdit)->click_at(bounds: Rect, t: Theme, x: f32, extend: bool) {
+fn (e: mut TextEdit)->click_at(bounds: Rect, t: Theme, x: f32, y: f32, extend: bool) {
     let inner: Rect = bounds.inset(t.padding)
-    let offset: usize = c::kui_edit_hit(
+    var at_y: f32 = t.text_size / 2
+    if e.multiline {
+        at_y = y - inner.y + e.scroll_y
+    }
+    let offset: usize = c::kui_edit_hit_at(
         e.text.bytes(),
         e.text.len(),
         t.text_size,
         x - inner.x + e.scroll,
+        at_y,
     )
     e->set_caret(offset, extend)
 }
@@ -70,7 +75,12 @@ pub fn (e: mut TextEdit)->event(input: Event, bounds: Rect, theme: Theme) bool {
             ime_focus(true)
             e->cancel_composition()
         }
-        e->click_at(bounds, theme, input.x, extend)
+        e->click_at(bounds, theme, input.x, input.y, extend)
+        return true
+    }
+    if input.kind == EVENT_SCROLL && e.multiline && bounds.contains(input.x, input.y) {
+        e.follow_caret = false
+        e.scroll_y = nonneg(e.scroll_y - f32(input.value) / 120 * theme.text_size * 3.9)
         return true
     }
     if input.kind == EVENT_TEXT {
@@ -121,6 +131,12 @@ pub fn (e: mut TextEdit)->event(input: Event, bounds: Rect, theme: Theme) bool {
             return e->redo()
         }
     }
+    if e.multiline && input.value == KEY_ENTER && !ctrl {
+        return e->insert("\n")
+    }
+    if e.multiline && (input.value == 38 || input.value == 40) {
+        return e->move_vertical(input.value == 40, extend)
+    }
     if input.value == 37 {
         e->move_left(extend)
         return true
@@ -130,11 +146,11 @@ pub fn (e: mut TextEdit)->event(input: Event, bounds: Rect, theme: Theme) bool {
         return true
     }
     if input.value == 36 {
-        e->set_caret(0, extend)
+        e->move_home(ctrl, extend)
         return true
     }
     if input.value == 35 {
-        e->set_caret(e.text.len(), extend)
+        e->move_end(ctrl, extend)
         return true
     }
     if input.value == 8 {
@@ -173,12 +189,35 @@ pub fn (e: mut TextEdit)->draw(bounds: Rect, t: Theme, focused: bool) {
         right = left + e.preedit.len()
         caret = right
     }
-    let x: f32 = c::kui_edit_caret(display.bytes(), display.len(), caret, t.text_size)
-    if x < e.scroll {
-        e.scroll = nonneg(x)
+    let metrics: c::KuiEditMetrics = c::kui_edit_metrics(
+        display.bytes(),
+        display.len(),
+        caret,
+        t.text_size,
+    )
+    let x: f32 = metrics.x
+    if e.follow_caret {
+        if x < e.scroll {
+            e.scroll = nonneg(x)
+        }
+        if x - e.scroll > inner.w - 3 {
+            e.scroll = nonneg(x - inner.w + 3)
+        }
+        if e.multiline {
+            if metrics.y < e.scroll_y {
+                e.scroll_y = nonneg(metrics.y)
+            }
+            if metrics.y + metrics.height - e.scroll_y > inner.h {
+                e.scroll_y = nonneg(metrics.y + metrics.height - inner.h)
+            }
+        }
     }
-    if x - e.scroll > inner.w - 3 {
-        e.scroll = nonneg(x - inner.w + 3)
+    let max_y: f32 = nonneg(metrics.content_height - inner.h)
+    if e.scroll_y > max_y {
+        e.scroll_y = max_y
+    }
+    if !e.multiline {
+        e.scroll_y = 0
     }
     if display.len() == 0 {
         e.scroll = 0
@@ -186,13 +225,17 @@ pub fn (e: mut TextEdit)->draw(bounds: Rect, t: Theme, focused: bool) {
     var f: i32 = 0
     if focused {
         f = 1
-        c::kui_ime_position(inner.x + x - e.scroll, inner.y, t.text_size * 1.3)
+        c::kui_ime_position(
+            inner.x + x - e.scroll,
+            inner.y + nonneg(metrics.y - e.scroll_y),
+            metrics.height,
+        )
     }
     var selection: u32 = t.border
     if focused {
         selection = t.control
     }
-    c::kui_edit_render(
+    c::kui_edit_render_at(
         display.bytes(),
         display.len(),
         left,
@@ -203,6 +246,7 @@ pub fn (e: mut TextEdit)->draw(bounds: Rect, t: Theme, focused: bool) {
         inner.w,
         inner.h,
         e.scroll,
+        e.scroll_y,
         t.text_size,
         t.text,
         selection,

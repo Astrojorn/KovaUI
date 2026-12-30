@@ -1,0 +1,149 @@
+import kovaui
+
+fn compose(
+    ui: mut kovaui::Ui,
+    area: kovaui::Rect,
+    editor: kovaui::TextEdit,
+    expose: bool,
+) List<kovaui::Rect> {
+    ui->clear()
+    let rows: List<kovaui::Rect> = (
+        area
+        .inset(24)
+        .column(
+            8,
+            [6]kovaui::Slot([
+                kovaui::Slot.fixed(32),
+                kovaui::Slot.fixed(28),
+                kovaui::Slot.flex(1),
+                kovaui::Slot.fixed(36),
+                kovaui::Slot.fixed(40),
+                kovaui::Slot.fixed(24),
+            ]),
+        )
+    )
+    ui->label(rows[0], "KovaUI 0.10 / Native multiline editor")
+    ui->label(
+        rows[1],
+        "Enter: newline / Up and Down: line navigation / Ctrl+Home and End: document",
+    )
+    if expose {
+        ui->field_value(1, rows[2], "Document", editor.value(), true)
+    } else {
+        ui->field_named(1, rows[2], "Document", true)
+    }
+    let controls: List<kovaui::Rect> = rows[3].row(
+        8,
+        [4]kovaui::Slot([
+            kovaui::Slot.flex(1),
+            kovaui::Slot.flex(1),
+            kovaui::Slot.flex(1),
+            kovaui::Slot.flex(1),
+        ]),
+    )
+    ui->button(2, controls[0], "Undo", true)
+    ui->button(3, controls[1], "Redo", true)
+    ui->button(4, controls[2], "Toggle value sharing", true)
+    ui->button(5, controls[3], "Clear", true)
+    ui->field_named(6, rows[4], "Private sample (not shared)", true)
+    ui->label(rows[5], "Wheel scrolls document. Tab changes focus. Esc closes.")
+    ui->finish_layout()
+    return rows
+}
+
+fn report(ui: kovaui::Ui, e: kovaui::TextEdit) {
+    kovaui::set_title(
+        "KovaUI / Multiline - bytes ${e.value().len()}, caret ${e.caret()}, select ${e.selection_start()}:${e.selection_end()}, scroll ${i32(e.vertical_scroll())}, focus ${ui.focus_id()}",
+    )
+}
+
+fn main() u8 {
+    if !kovaui::open("KovaUI / Multiline", 1000, 720) {
+        return 2
+    }
+    var ui = kovaui::Ui.new()
+    var e = kovaui::TextEdit.new_multiline("")
+    var hidden = kovaui::TextEdit.new("Unshared sample")
+    var expose = true
+    var first = true
+    let theme = kovaui::Theme.dark()
+    var field = kovaui::Rect.new(0, 0, 0, 0)
+    var secret: kovaui::Rect = field
+    var status: u8 = 0
+    for {
+        let ev: kovaui::Event = kovaui::next_event()
+        if ev.kind == kovaui::EVENT_CLOSE || (ev.kind == kovaui::EVENT_KEY && ev.value == 27) {
+            break
+        }
+        if ev.kind == kovaui::EVENT_DRAW {
+            let area = kovaui::Rect.new(0, 0, ev.width, ev.height)
+            let rows: List<kovaui::Rect> = compose(mut ui, area, e, expose)
+            field = rows[2]
+            secret = rows[4]
+            if first {
+                ui->focus_next(false)
+                kovaui::ime_focus(true)
+                first = false
+            }
+            if !kovaui::begin_frame(theme.background) {
+                status = 3
+                break
+            }
+            ui.draw(theme)
+            e->draw(field, theme, ui.focus_id() == 1)
+            hidden->draw(secret, theme, ui.focus_id() == 6)
+            if kovaui::end_frame() < 0 {
+                status = 4
+                break
+            }
+            report(ui, e)
+            continue
+        }
+        var redraw = false
+        let before: u32 = ui.focus_id()
+        if (
+            ev.kind == kovaui::EVENT_CLICK
+            || ev.kind == kovaui::EVENT_ACCESS_FOCUS
+            || ev.kind == kovaui::EVENT_ACCESS_ACTION
+            || (ev.kind == kovaui::EVENT_KEY && ev.value == kovaui::KEY_TAB)
+            || (before != 1 && before != 6)
+        ) {
+            let action: kovaui::Action = ui->event(ev)
+            if before != ui.focus_id() {
+                kovaui::ime_focus(ui.focus_id() == 1 || ui.focus_id() == 6)
+                e->cancel_composition()
+                hidden->cancel_composition()
+            }
+            if action.id == 1 && ev.kind == kovaui::EVENT_CLICK {
+                e->event(ev, field, theme)
+            }
+            if action.id == 6 && ev.kind == kovaui::EVENT_CLICK {
+                hidden->event(ev, secret, theme)
+            }
+            if action.id == 2 {
+                e->undo()
+            }
+            if action.id == 3 {
+                e->redo()
+            }
+            if action.id == 4 {
+                expose = !expose
+            }
+            if action.id == 5 {
+                e->select_all()
+                e->backspace()
+            }
+            redraw = action.redraw
+        } else if before == 1 {
+            redraw = e->event(ev, field, theme)
+        } else {
+            redraw = hidden->event(ev, secret, theme)
+        }
+        if redraw {
+            kovaui::invalidate()
+        }
+    }
+    kovaui::ime_focus(false)
+    kovaui::close()
+    return status
+}

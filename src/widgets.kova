@@ -68,6 +68,8 @@ struct Widget {
     enabled: bool,
     checked: bool,
     fraction: f32,
+    value: String,
+    expose_value: bool,
 }
 
 pub struct Action {
@@ -138,6 +140,8 @@ fn (ui: mut Ui)->add(
             enabled: enabled,
             checked: checked,
             fraction: fraction,
+            value: "",
+            expose_value: false,
         },
     )
     return true
@@ -173,6 +177,33 @@ pub fn (ui: mut Ui)->field(id: u32, bounds: Rect, enabled: bool) bool {
 
 pub fn (ui: mut Ui)->field_named(id: u32, bounds: Rect, name: own String, enabled: bool) bool {
     return ui->add(KIND_FIELD, id, bounds, own name, enabled, false, 0)
+}
+
+// Opt-in for non-sensitive committed text. No automation write support yet.
+pub fn (ui: mut Ui)->field_value(
+    id: u32,
+    bounds: Rect,
+    name: own String,
+    value: own String,
+    enabled: bool,
+) bool {
+    if id == 0 || ui.has_id(id) || value.len() > MAX_EDIT_BYTES {
+        return false
+    }
+    ui.items->push(
+        Widget{
+            kind: KIND_FIELD,
+            id: id,
+            bounds: bounds,
+            text: own name,
+            enabled: enabled,
+            checked: false,
+            fraction: 0,
+            value: own value,
+            expose_value: true,
+        },
+    )
+    return true
 }
 
 pub fn (ui: mut Ui)->label(bounds: Rect, text: own String) {

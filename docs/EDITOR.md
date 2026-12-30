@@ -1,6 +1,6 @@
 # Native text editing — KovaUI 0.3.0
 
-The experimental single-line editor is composed of a Kova-owned `TextEdit` model and the same DirectWrite/Direct2D native adapter used by the rest of the toolkit. The model does not depend on a window, and its UTF-8 selection/history operations are unit-testable. No WebView is used.
+The original single-line editor is composed of a Kova-owned `TextEdit` model and the same DirectWrite/Direct2D native adapter used by the rest of the toolkit. The model does not depend on a window, and its UTF-8 selection/history operations are unit-testable. No WebView is used.
 
 ## Model
 
@@ -19,4 +19,12 @@ Windows events: `EVENT_TEXT` supplies a Unicode scalar (WM_CHAR UTF-16 surrogate
 
 ## Limitations
 
-One line, one window; no multiline/rich editor, visual bidi caret navigation, word-segment shortcuts, mouse drag selection, blinking caret, TSF-specific compatibility, password field, search or accessibility semantics. IME preview is highlighted rather than showing each composition clause. The library represents grapheme boundaries and uses native shaping, but full multilingual input validation, clipboard interoperability and accessibility are still future work. The native rendering code is not independently security-audited. See [validation](VALIDATION-0.3.0.md).
+Historical v0.3 limitations: one line, one window, no multiline/rich editor, visual bidi caret navigation, word-segment shortcuts, mouse drag selection, blinking caret, TSF-specific compatibility, password field, search or accessibility semantics. IME preview is highlighted rather than showing each composition clause. The library represents grapheme boundaries and uses native shaping, but full multilingual input validation, clipboard interoperability and accessibility are still future work. The native rendering code is not independently security-audited. See [validation](VALIDATION-0.3.0.md).
+
+## Multiline mode (0.10.0)
+
+Use `TextEdit.new_multiline(text)` instead of `TextEdit.new(text)`; the legacy single-line behavior is preserved. It keeps LF line breaks, normalizes CRLF/CR and Unicode line/paragraph separators to LF, and replaces tabs with spaces. The 4096-byte text limit and bounded undo/redo history remain unchanged. Enter inserts a newline; Backspace/Delete can join lines; Up/Down preserve the logical grapheme column through short and empty lines; Home/End target the current hard line, Ctrl+Home/End the document. Shift extends selection. Horizontal and vertical caret visibility use native DirectWrite layout metrics; the wheel scrolls vertically without moving the caret, and a later edit/movement resumes caret-follow. `vertical_scroll()` reports the offset in DIPs after drawing. `is_multiline()` reports mode.
+
+Register `ui->field_value(id, rect, name, editor.value(), enabled)` at each layout pass **only for text explicitly intended for accessibility clients**. It publishes committed text as an opt-in read-only Windows UIA ValuePattern; input remains editable by keyboard. Ordinary `field` and `field_named` never publish text. Never opt in secrets. Revocation or closure drops the provider value; a client that already obtained text cannot be forced to forget it. See [WINDOWS.md](WINDOWS.md).
+
+The demo is `dist/v0.10.0/multiline.exe`. It demonstrates a shared document and an unshared sample. Hard-line navigation, no auto-wrap, no visual-column navigation, no full TextPattern, no automated UIA SetValue and no live clipboard/IME interoperability claim. See [validation](VALIDATION-0.10.0.md).

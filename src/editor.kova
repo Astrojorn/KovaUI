@@ -18,10 +18,22 @@ pub struct TextEdit {
     redo_stack: List<EditSnapshot>,
     preedit: String,
     scroll: f32,
+    multiline: bool,
+    scroll_y: f32,
+    follow_caret: bool,
+    vertical_column: usize,
 }
 
 pub fn TextEdit.new(text: String) TextEdit {
-    let clean: String = clean_line(text)
+    return TextEdit.make(text, false)
+}
+
+pub fn TextEdit.new_multiline(text: String) TextEdit {
+    return TextEdit.make(text, true)
+}
+
+fn TextEdit.make(text: String, multiline: bool) TextEdit {
+    let clean: String = clean_text(text, multiline)
     let n: usize = clean.len()
     return TextEdit{
         text: own clean,
@@ -31,6 +43,10 @@ pub fn TextEdit.new(text: String) TextEdit {
         redo_stack: List<EditSnapshot>.new(),
         preedit: "",
         scroll: 0,
+        multiline: multiline,
+        scroll_y: 0,
+        follow_caret: true,
+        vertical_column: MAX_EDIT_BYTES + 1,
     }
 }
 
@@ -76,7 +92,7 @@ pub fn (e: TextEdit).can_redo() bool {
     return e.redo_stack.len() > 0
 }
 
-fn clean_line(text: String) String {
+fn clean_text(text: String, multiline: bool) String {
     if !utf8::is_valid(text.bytes()) {
         return ""
     }
@@ -84,7 +100,15 @@ fn clean_line(text: String) String {
     for cluster in unicode::graphemes(text) {
         var part = ""
         for cp in utf8::code_points(cluster.bytes()) {
-            if cp == 10 || cp == 13 || cp == 9 {
+            if cp == 10 || cp == 13 || (multiline && (cp == 0x2028 || cp == 0x2029)) {
+                if multiline {
+                    if part.len() == 0 {
+                        part->append("\n")
+                    }
+                } else {
+                    part->append(" ")
+                }
+            } else if cp == 9 {
                 part->append(" ")
             } else {
                 if cp >= 32 && cp != 127 && !(cp >= 128 && cp <= 159) {
@@ -152,6 +176,8 @@ fn next_boundary(text: String, offset: usize) usize {
 
 pub fn (e: mut TextEdit)->set_caret(offset: usize, extend: bool) {
     e.cursor = floor_boundary(e.text, offset)
+    e.follow_caret = true
+    e.vertical_column = MAX_EDIT_BYTES + 1
     if !extend {
         e.anchor = e.cursor
     }
@@ -161,6 +187,8 @@ pub fn (e: mut TextEdit)->set_caret(offset: usize, extend: bool) {
 pub fn (e: mut TextEdit)->select_all() {
     e.anchor = 0
     e.cursor = e.text.len()
+    e.follow_caret = true
+    e.vertical_column = MAX_EDIT_BYTES + 1
     e.preedit->clear()
 }
 
@@ -201,6 +229,8 @@ fn (e: mut TextEdit)->restore(snap: own EditSnapshot) {
     e.text = own snap.text
     e.cursor = snap.cursor
     e.anchor = snap.anchor
+    e.follow_caret = true
+    e.vertical_column = MAX_EDIT_BYTES + 1
     e.preedit->clear()
 }
 
@@ -241,6 +271,8 @@ fn (e: mut TextEdit)->replace(start: usize, end: usize, insert: String) bool {
     fresh->append(e.text[..<start])
     fresh->append(insert)
     fresh->append(e.text[end..])
+    e.follow_caret = true
+    e.vertical_column = MAX_EDIT_BYTES + 1
     if fresh == e.text {
         e.cursor = ceil_boundary(fresh, start + insert.len())
         e.anchor = e.cursor
@@ -259,7 +291,7 @@ pub fn (e: mut TextEdit)->insert(text: String) bool {
     if text.len() == 0 || text.len() > MAX_EDIT_BYTES || !utf8::is_valid(text.bytes()) {
         return false
     }
-    let clean: String = clean_line(text)
+    let clean: String = clean_text(text, e.multiline)
     if clean.len() == 0 {
         return false
     }
@@ -281,12 +313,13 @@ pub fn (e: mut TextEdit)->delete_forward() bool {
 }
 
 pub fn (e: mut TextEdit)->set_composition(text: String) {
-    let clean: String = clean_line(text)
+    let clean: String = clean_text(text, e.multiline)
     if clean.len() > MAX_EDIT_BYTES - (e.text.len() - (e.selection_end() - e.selection_start())) {
         e.preedit->clear()
         return
     }
     e.preedit = own clean
+    e.follow_caret = true
 }
 
 pub fn (e: mut TextEdit)->cancel_composition() {
@@ -296,4 +329,90 @@ pub fn (e: mut TextEdit)->cancel_composition() {
 pub fn (e: mut TextEdit)->commit_composition(text: String) bool {
     e.preedit->clear()
     return e->insert(text)
+}
+
+pub fn (e: TextEdit).is_multiline() bool {
+    return e.multiline
+}
+
+fn line_begin(text: String, pos: usize) usize {
+    var n: usize = pos
+    for n > 0 {
+        if text.bytes()[n - 1] == 10 {
+            break
+        }
+        n -= 1
+    }
+    return n
+}
+
+fn line_end(text: String, pos: usize) usize {
+    var n: usize = pos
+    for n < text.len() {
+        if text.bytes()[n] == 10 {
+            break
+        }
+        n += 1
+    }
+    return n
+}
+
+pub fn (e: mut TextEdit)->move_home(document: bool, extend: bool) {
+    var at: usize = 0
+    if e.multiline && !document {
+        at = line_begin(e.text, e.cursor)
+    }
+    e->set_caret(at, extend)
+}
+
+pub fn (e: mut TextEdit)->move_end(document: bool, extend: bool) {
+    var at: usize = e.text.len()
+    if e.multiline && !document {
+        at = line_end(e.text, e.cursor)
+    }
+    e->set_caret(at, extend)
+}
+
+pub fn (e: mut TextEdit)->move_vertical(down: bool, extend: bool) bool {
+    if !e.multiline {
+        return false
+    }
+    let start: usize = line_begin(e.text, e.cursor)
+    let end: usize = line_end(e.text, e.cursor)
+    var target: usize = 0
+    if down {
+        if end == e.text.len() {
+            return false
+        }
+        target = end + 1
+    } else {
+        if start == 0 {
+            return false
+        }
+        target = line_begin(e.text, start - 1)
+    }
+    var col: usize = e.vertical_column
+    if col > MAX_EDIT_BYTES {
+        col = 0
+        for _ in unicode::graphemes(e.text[start..<e.cursor]) {
+            col += 1
+        }
+    }
+    let last: usize = line_end(e.text, target)
+    var i: usize = 0
+    let base: usize = target
+    for cluster in unicode::graphemes(e.text[base..<last]) {
+        if i >= col {
+            break
+        }
+        target += cluster.len()
+        i += 1
+    }
+    e->set_caret(target, extend)
+    e.vertical_column = col
+    return true
+}
+
+pub fn (e: TextEdit).vertical_scroll() f32 {
+    return e.scroll_y
 }

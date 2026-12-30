@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.0 - Native multiline editor and opt-in accessible value
+
+- Explicit multiline mode with normalized LF, grapheme-column navigation, vertical wheel/caret scrolling and native DirectWrite two-dimensional hit testing.
+- Opt-in read-only UI Automation value for named text fields; normal fields remain unshared. Independent GUI/UIA regression and demo.
+- Retains previous rendering, frame scheduling, API and limits. No auto-wrap, TextPattern or real IME/clipboard verification.
+
 ## 0.9.0 - Allocation tracing and optional frame pacing
 
 - Process-scoped virtual-memory metadata profiling across matched historical releases; allocation-group deltas without content or address logging.

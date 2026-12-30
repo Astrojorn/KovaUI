@@ -451,6 +451,7 @@ void kui_access_begin(uint32_t focused){
 int32_t kui_access_add(uint32_t id,int32_t kind,const uint8_t *text,size_t len,float x,float y,float w,float h,int32_t enabled,int32_t checked){
     return valid()?access_add(current->accessible,id,kind,text,len,x,y,w,h,enabled,checked):0;
 }
+int32_t kui_access_value(uint32_t id,const uint8_t *text,size_t len){return valid()?access_value(current->accessible,id,text,len):0;}
 void kui_access_commit(void){if(valid())access_commit(current->accessible);}
 int32_t kui_begin(uint32_t rgb){
     if(!valid()||drawing||failed||IsIconic(win))return 0;
@@ -668,7 +669,7 @@ static int edit_layout(EditLayout *ed,const uint8_t *text,size_t len,float size)
     if(ed->n<0)return 0;
     IDWriteTextFormat *f=format(size,0);
     if(!f)return 0;
-    return SUCCEEDED(IDWriteFactory_CreateTextLayout(writer,ed->wide,(UINT32)ed->n,f,100000.f,256.f,&ed->layout));
+    return SUCCEEDED(IDWriteFactory_CreateTextLayout(writer,ed->wide,(UINT32)ed->n,f,100000.f,1000000.f,&ed->layout));
 }
 static UINT32 prefix_units(const uint8_t *text,size_t len,size_t pos){
     if(pos>len)pos=len;
@@ -696,21 +697,35 @@ float kui_edit_caret(const uint8_t *text,size_t len,size_t pos,float size){
     float x=caret_layout(&ed,prefix_units(text,len,pos),NULL,NULL);
     IDWriteTextLayout_Release(ed.layout);return x;
 }
-size_t kui_edit_hit(const uint8_t *text,size_t len,float size,float x){
-    EditLayout ed={0};if(!isfinite(x)||!edit_layout(&ed,text,len,size))return 0;
+KuiEditMetrics kui_edit_metrics(const uint8_t *text,size_t len,size_t pos,float size){
+    KuiEditMetrics m={0};EditLayout ed={0};
+    if(!edit_layout(&ed,text,len,size))return m;
+    m.height=size*1.3f;
+    m.x=caret_layout(&ed,prefix_units(text,len,pos),&m.y,&m.height);
+    DWRITE_TEXT_METRICS tm={0};
+    if(SUCCEEDED(IDWriteTextLayout_GetMetrics(ed.layout,&tm)))m.content_height=tm.height;
+    if(m.height<=0)m.height=size*1.3f;
+    if(m.content_height<m.y+m.height)m.content_height=m.y+m.height;
+    IDWriteTextLayout_Release(ed.layout);return m;
+}
+size_t kui_edit_hit_at(const uint8_t *text,size_t len,float size,float x,float y){
+    EditLayout ed={0};if(!isfinite(x)||!isfinite(y)||!edit_layout(&ed,text,len,size))return 0;
     WINBOOL trailing=FALSE,inside=FALSE;DWRITE_HIT_TEST_METRICS hm={0};UINT32 p=0;
-    if(SUCCEEDED(IDWriteTextLayout_HitTestPoint(ed.layout,x,size/2,&trailing,&inside,&hm)))p=hm.textPosition+(trailing?hm.length:0);
+    if(SUCCEEDED(IDWriteTextLayout_HitTestPoint(ed.layout,x,y,&trailing,&inside,&hm)))p=hm.textPosition+(trailing?hm.length:0);
     if(p>(UINT32)ed.n)p=(UINT32)ed.n;
     int b=p>0?WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,ed.wide,(int)p,NULL,0,NULL,NULL):0;
     IDWriteTextLayout_Release(ed.layout);
     return b>0?(size_t)b:0;
 }
-void kui_edit_render(const uint8_t *text,size_t len,size_t left,size_t right,size_t caret,float x,float y,float w,float h,float scroll,float size,uint32_t fg,uint32_t sel,uint32_t cursor,int32_t focused){
-    if(!valid()||!drawing||!geometry(x,y,w,h)||!isfinite(scroll)||scroll<0)return;
+size_t kui_edit_hit(const uint8_t *text,size_t len,float size,float x){
+    return kui_edit_hit_at(text,len,size,x,size/2);
+}
+void kui_edit_render_at(const uint8_t *text,size_t len,size_t left,size_t right,size_t caret,float x,float y,float w,float h,float scroll,float scroll_y,float size,uint32_t fg,uint32_t sel,uint32_t cursor,int32_t focused){
+    if(!valid()||!drawing||!geometry(x,y,w,h)||!isfinite(scroll)||scroll<0||!isfinite(scroll_y)||scroll_y<0)return;
     EditLayout ed={0};if(!edit_layout(&ed,text,len,size))return;
     D2D1_RECT_F cliprect=rect(x,y,w,h);
     ID2D1HwndRenderTarget_PushAxisAlignedClip(target,&cliprect,D2D1_ANTIALIAS_MODE_ALIASED);
-    D2D1_POINT_2F origin={x-scroll,y};
+    D2D1_POINT_2F origin={x-scroll,y-scroll_y};
     UINT32 a=prefix_units(text,len,left),b=prefix_units(text,len,right);
     if(b>a){
         UINT32 needed=0;
@@ -721,7 +736,7 @@ void kui_edit_render(const uint8_t *text,size_t len,size_t left,size_t right,siz
                 UINT32 used=0;
                 if(SUCCEEDED(IDWriteTextLayout_HitTestTextRange(ed.layout,a,b-a,origin.x,origin.y,m,needed,&used))){
                     tint(sel);
-                    for(UINT32 i=0;i<used&&i<needed;i++){D2D1_RECT_F r=rect(m[i].left,m[i].top,m[i].width,m[i].height);ID2D1HwndRenderTarget_FillRectangle(target,&r,(ID2D1Brush*)brush);}
+                    for(UINT32 i=0;i<used&&i<needed;i++){D2D1_RECT_F r=rect(m[i].left,m[i].top,fmaxf(2.f,m[i].width),m[i].height);ID2D1HwndRenderTarget_FillRectangle(target,&r,(ID2D1Brush*)brush);}
                 }
                 HeapFree(GetProcessHeap(),0,m);
             }
@@ -740,6 +755,9 @@ void kui_edit_render(const uint8_t *text,size_t len,size_t left,size_t right,siz
     IDWriteTextLayout_Release(ed.layout);
 }
 
+void kui_edit_render(const uint8_t *text,size_t len,size_t left,size_t right,size_t caret,float x,float y,float w,float h,float scroll,float size,uint32_t fg,uint32_t sel,uint32_t cursor,int32_t focused){
+    kui_edit_render_at(text,len,left,right,caret,x,y,w,h,scroll,0,size,fg,sel,cursor,focused);
+}
 // Image resources are window-owner-thread confined. CPU pixels are retained so
 // Direct2D bitmaps can be rebuilt after a device/target loss.
 uint32_t kui_image_rgba(uint32_t w,uint32_t h,const uint8_t *src,size_t len){

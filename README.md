@@ -2,11 +2,11 @@
 
 A small experimental native desktop UI toolkit for the [Kova language](https://github.com/kovalang-org/kova). Kova owns geometry, event handling and application state; a platform adapter draws directly through Windows Direct2D and DirectWrite. No Chromium, WebView, Electron or browser runtime.
 
-**v0.9.0 - technical preview.** Windows 11 x64, Kova 0.3.3. This is a foundation, not a complete GPUI or Blood UI replacement.
+**v0.10.0 - technical preview.** Windows 11 x64, Kova 0.3.3. This is a foundation, not a complete GPUI or Blood UI replacement.
 
 ## Try the examples
 
-Build locally to try v0.9 scene reservation and frame scheduling, v0.8 resource controls and stability QA, the v0.7 spatial hierarchy and text-layout cache, run the v0.6 native performance benchmark and try the v0.5 multiple-window and accessible UI demo, v0.4 canvas, v0.3 native editor, v0.2 component gallery or v0.1 virtual-list gallery. The canvas has 10,000 cards, zoom anchored at the cursor, pan, selection, drag/resize and native bitmap drawing. The 10,000-item list draws only visible rows (plus at most one overscan row). The idle event loop waits for Windows messages instead of drawing every display refresh.
+Build locally to try v0.10 native multiline editing and opt-in accessible text values, v0.9 scene reservation and frame scheduling, v0.8 resource controls and stability QA, the v0.7 spatial hierarchy and text-layout cache, run the v0.6 native performance benchmark and try the v0.5 multiple-window and accessible UI demo, v0.4 canvas, v0.3 native editor, v0.2 component gallery or v0.1 virtual-list gallery. The canvas has 10,000 cards, zoom anchored at the cursor, pan, selection, drag/resize and native bitmap drawing. The 10,000-item list draws only visible rows (plus at most one overscan row). The idle event loop waits for Windows messages instead of drawing every display refresh.
 
 - Scroll the list with the wheel; click a row to select it.
 - Up/Down, Home/End select rows; Esc closes the window.
@@ -19,18 +19,19 @@ With Kova and LLVM-MinGW binaries in PATH:
 
 ```powershell
 .\build.ps1
-.\dist\v0.9.0\windows.exe
+.\dist\v0.10.0\windows.exe
 .\test.ps1
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\qa\windows-interaction.ps1 -Exe .\dist\v0.9.0\windows.exe
-pwsh -NoProfile -File .\qa\benchmark.ps1 -Exe .\dist\v0.9.0\benchmark.exe
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\qa\multiline-interaction.ps1 -Exe .\dist\v0.10.0\multiline.exe
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\qa\windows-interaction.ps1 -Exe .\dist\v0.10.0\windows.exe
+pwsh -NoProfile -File .\qa\benchmark.ps1 -Exe .\dist\v0.10.0\benchmark.exe
 pwsh -NoProfile -File .\qa\stability.ps1
 ```
 
-For the opt-in low-commit profile, run `pwsh -NoProfile -File .\qa\launch-low-memory.ps1 -Exe .\dist\v0.9.0\canvas.exe`.
+For the opt-in low-commit profile, run `pwsh -NoProfile -File .\qa\launch-low-memory.ps1 -Exe .\dist\v0.10.0\canvas.exe`.
 
 Alternatively set `KOVA_EXE` and `KOVA_CLANG_BIN` to existing tool locations. No toolchain is bundled and no installation or elevated runtime is needed.
 
-The build generates `stability.exe` (bounded multi-window soak), `profile.exe` (isolated canvas/text profiling), `text_cache_smoke.exe` (cache lifecycle test), `benchmark.exe` (deterministic performance test), `windows.exe` (two-window and UIA demo), `window_smoke.exe` (window lifecycle test), `dist/v0.9.0/canvas.exe` (canvas gallery), `editor.exe` (text editor), `widgets.exe` (component gallery), `gallery.exe` (virtual list gallery), `image_smoke.exe` (image test) and `smoke.exe` (GPU test) in the versioned build directory. Kova programs can import the package as `kovaui`. For development in a second local package, add `kovaui = { path = "../KovaUI" }` under `[deps]` using the actual relative path.
+The build generates `stability.exe` (bounded multi-window soak), `profile.exe` (isolated canvas/text profiling), `text_cache_smoke.exe` (cache lifecycle test), `benchmark.exe` (deterministic performance test), `windows.exe` (two-window and UIA demo), `window_smoke.exe` (window lifecycle test), `dist/v0.10.0/canvas.exe` (canvas gallery), `multiline.exe` (multiline and accessible value demo), `editor.exe` (single-line editor), `widgets.exe` (component gallery), `gallery.exe` (virtual list gallery), `image_smoke.exe` (image test) and `smoke.exe` (GPU test) in the versioned build directory. Kova programs can import the package as `kovaui`. For development in a second local package, add `kovaui = { path = "../KovaUI" }` under `[deps]` using the actual relative path.
 
 ## Architecture
 
@@ -38,7 +39,7 @@ The build generates `stability.exe` (bounded multi-window soak), `profile.exe` (
 - src/layout.kova: weighted rows and columns with fixed/flexible slots.
 - src/widgets.kova: reusable components, customizable themes and stable keyboard focus.
 - `cmd/widgets`: interactive demo of the component API.
-- `src/editor.kova`: grapheme-aware single-line text model, selection and bounded undo/redo.
+- `src/editor.kova`: grapheme-aware single/multiline text model, selection and bounded undo/redo.
 - `src/editor_native.kova`: native editor event/drawing integration, clipboard and experimental IME.
 - `cmd/editor`: native text field demo.
 - `src/canvas.kova`: camera, card scene, pointer-driven selection/pan/drag/resize and culling math.
@@ -49,7 +50,7 @@ The build generates `stability.exe` (bounded multi-window soak), `profile.exe` (
 - `cmd/smoke`: hardware target creation, rendering, shutdown and reopen test.
 - `qa/interaction.ps1`: isolated automated GUI interaction and idle resource sample.
 
-See [allocation profiling and frame scheduling](docs/PROFILING.md), [resource lifetime and stability](docs/RESOURCES.md), [optimization and profiling](docs/OPTIMIZATION.md), [benchmark methodology and runner](docs/BENCHMARK.md), [windows, menus and accessibility](docs/WINDOWS.md), [drawing API](docs/API.md), [components and layout](docs/COMPONENTS.md), [native editor](docs/EDITOR.md), [canvas and images](docs/CANVAS.md), and [v0.9.0 validation](docs/VALIDATION-0.9.0.md).
+See [allocation profiling and frame scheduling](docs/PROFILING.md), [resource lifetime and stability](docs/RESOURCES.md), [optimization and profiling](docs/OPTIMIZATION.md), [benchmark methodology and runner](docs/BENCHMARK.md), [windows, menus and accessibility](docs/WINDOWS.md), [drawing API](docs/API.md), [components and layout](docs/COMPONENTS.md), [native editor](docs/EDITOR.md), [canvas and images](docs/CANVAS.md), and [v0.10.0 validation](docs/VALIDATION-0.10.0.md).
 
 ## Example
 
@@ -85,9 +86,9 @@ fn main() u8 {
 
 ## Current scope and roadmap
 
-The preview is single-window, message-driven, with immediate construction of Kova widgets. It supports the original drawing primitives and virtual lists plus automatic weighted rows/columns, label, panel, button, checkbox, toggle, divider, progress indicator, customizable themes, stable focus, keyboard activation and action routing. A single-line Unicode editor, grapheme-safe caret/selection, bounded undo/redo, explicit clipboard operations and experimental IMM32 integration are now implemented. Live clipboard and IME validation remain outstanding. The v0.4 canvas supports a bounded camera with cursor-anchored zoom, native pointer capture, card selection/drag/resize, viewport culling, RGBA/WIC image decoding and cached GPU bitmaps. No multiline/rich text editor, accessible component tree, general layout tree, multi-selection, persistent canvas format, external drag/drop, multiple windows or non-Windows backend is implemented. Native platform FFI is not memory-safe by itself. As the Kova compiler and API are still evolving, do not rely on stable ABI or production readiness.
+The preview supports up to eight native windows and is message-driven, with immediate construction of Kova widgets. It supports the original drawing primitives and virtual lists plus automatic weighted rows/columns, label, panel, button, checkbox, toggle, divider, progress indicator, customizable themes, stable focus, keyboard activation and action routing. A single-line or explicit multiline Unicode editor, grapheme-safe caret/selection, bounded undo/redo, explicit clipboard operations and experimental IMM32 integration are now implemented. Live clipboard and IME validation remain outstanding. The v0.4 canvas supports a bounded camera with cursor-anchored zoom, native pointer capture, card selection/drag/resize, viewport culling, RGBA/WIC image decoding and cached GPU bitmaps. Basic UI Automation supports interactive controls and opt-in read-only access to committed text values. Automatic line wrapping, rich text editing, UIA TextPattern, a general layout tree, multi-selection, persistent canvas format, external drag/drop and non-Windows backends are not implemented. Native platform FFI is not memory-safe by itself. As the Kova compiler and API are still evolving, do not rely on stable ABI or production readiness.
 
-Next: validate live IME/clipboard, accessibility via Windows UI Automation, multi-window support, menus and wider performance profiling. Windows hardware acceleration is required; the preview does not silently switch to software rendering.
+Next: automatic wrapping and richer editor/selection behavior, UIA TextPattern, live IME/clipboard validation and broader performance profiling. Windows hardware acceleration is required; the preview does not silently switch to software rendering.
 
 ## License
 
