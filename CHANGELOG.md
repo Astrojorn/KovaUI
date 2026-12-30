@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.22.0 - Document-wide exact search model
+
+- Linear KMP over logical UTF-8 bytes, including structural and internal LF, with per-block grapheme boundary bitmap.
+- Forward/backward search, optional single wrap, exact directed ranges, bounded transient memory; old block search API remains.
+- 87/87 model tests; full 1 MiB search and boundary cases. Intermediate development checkpoint.
+
 ## 0.21.0 - Bounded compressed structural history
 
 - Large rich fragment transactions fall back to lossless byte packets within the existing 512 KiB payload limit.

@@ -1,0 +1,99 @@
+import std::testing
+
+test "global exact search crosses structural separators and preserves grapheme endpoints" {
+    var d = RichDocument.new()
+    d->append_text("aa\ne\u{301}")
+    d->append_text("")
+    d->append_text("aa")
+    let p = DocumentPosition{ block: 0, offset: 0 }
+    let hit: ?DocumentSearchResult = d.find_range("e\u{301}\n\naa", p, true, false)
+    testing::expect(hit != null)
+    if hit != null {
+        testing::expect(
+            hit.selection.start().block == 0
+            && hit.selection.start().offset == 3
+            && hit.selection.end().block == 2
+            && hit.selection.end().offset == 2,
+        )
+    }
+    testing::expect(d.find_range("e", p, true, true) == null)
+    testing::expect(d.find_range("\u{301}", p, true, true) == null)
+    testing::expect(d.find_range("AA", p, true, true) == null)
+    testing::expect(d.find_range("", p, true, true) == null)
+    testing::expect(d.find_range("aa", DocumentPosition{ block: 8, offset: 0 }, true, true) == null)
+}
+
+test "global search forward backward wrap overlapping and empty endpoints" {
+    var d = RichDocument.new()
+    d->append_text("aaaa")
+    d->append_text("")
+    d->append_text("aa")
+    let p = DocumentPosition{ block: 0, offset: 1 }
+    let forward: ?DocumentSearchResult = d.find_range("aa", p, true, false)
+    if forward != null {
+        testing::expect(
+            forward.selection.start().offset == 1
+            && forward.selection.end().offset == 3
+            && !forward.wrapped,
+        )
+    } else {
+        testing::expect(false)
+    }
+    let back: ?DocumentSearchResult = d.find_range("aa", p, false, true)
+    if back != null {
+        testing::expect(
+            back.wrapped && back.selection.anchor.block == 2 && back.selection.caret.offset == 0,
+        )
+    } else {
+        testing::expect(false)
+    }
+    testing::expect(d.find_range("aa", p, false, false) == null)
+    let lines: ?DocumentSearchResult = d.find_range("\n\n", p, true, false)
+    if lines != null {
+        testing::expect(
+            lines.selection.start().block == 0
+            && lines.selection.start().offset == 4
+            && lines.selection.end().block == 2
+            && lines.selection.end().offset == 0,
+        )
+    } else {
+        testing::expect(false)
+    }
+    let eof = DocumentPosition{ block: 2, offset: 2 }
+    let wrap: ?DocumentSearchResult = d.find_range("aa", eof, true, true)
+    if wrap != null {
+        testing::expect(
+            wrap.wrapped && wrap.selection.start().block == 0 && wrap.selection.start().offset == 0,
+        )
+    } else {
+        testing::expect(false)
+    }
+}
+
+test "global search scans full bounded document without altering history" {
+    var d = RichDocument.new()
+    let text: String = repeat_style(4096, 0)
+    for _ in 0..<255 {
+        d->append_text(text)
+    }
+    var last: String = repeat_style(4095, 0)
+    last->append("X")
+    d->append_text(last)
+    d->clear_history()
+    let hit: ?DocumentSearchResult = d.find_range(
+        "0X",
+        DocumentPosition{ block: 0, offset: 0 },
+        true,
+        false,
+    )
+    if hit != null {
+        testing::expect(
+            hit.selection.start().block == 255
+            && hit.selection.start().offset == 4094
+            && hit.selection.end().offset == 4096,
+        )
+    } else {
+        testing::expect(false)
+    }
+    testing::expect(!d.can_undo() && d.byte_count() == MAX_DOCUMENT_BYTES)
+}

@@ -1,0 +1,171 @@
+import std::utf8
+import std::unicode
+
+// Search indexes a bounded logical byte stream; structural separators are LF, but block positions
+// remain distinct. Boundary bitmap is per original block.
+struct SearchIndex {
+    text: String,
+    starts: List<usize>,
+    boundaries: List<u8>,
+}
+
+fn (d: RichDocument).search_index() SearchIndex {
+    var text = ""
+    var starts = List<usize>.new()
+    let n: usize = d.byte_count() + d.block_count()
+    var boundaries = List<u8>.filled((n + 7) / 8, 0)
+    for b in d.blocks {
+        if starts.len() > 0 {
+            text->append("\n")
+        }
+        var p: usize = text.len()
+        starts->push(p)
+        boundaries[p / 8] |= u8(1) << u8(p % 8)
+        for g in unicode::graphemes(b.text) {
+            p += g.len()
+            boundaries[p / 8] |= u8(1) << u8(p % 8)
+        }
+        text->append(b.text)
+    }
+    return SearchIndex{ text: own text, starts: own starts, boundaries: own boundaries }
+}
+
+fn (idx: SearchIndex).boundary(p: usize) bool {
+    return p <= idx.text.len() && (idx.boundaries[p / 8] & (u8(1) << u8(p % 8))) != 0
+}
+
+fn (idx: SearchIndex).position(p: usize) DocumentPosition {
+    var lo: usize = 0
+    var hi: usize = idx.starts.len()
+    for lo + 1 < hi {
+        let mid: usize = lo + (hi - lo) / 2
+        if idx.starts[mid] <= p {
+            lo = mid
+        } else {
+            hi = mid
+        }
+    }
+    return DocumentPosition{ block: lo, offset: p - idx.starts[lo] }
+}
+
+struct SearchCursor {
+    query: String,
+    failure: List<usize>,
+    i: usize,
+    matched: usize,
+}
+
+fn SearchCursor.new(query: String) ?SearchCursor {
+    if query.len() == 0 || query.len() > MAX_EDIT_BYTES || !utf8::is_valid(query.bytes()) {
+        return null
+    }
+    var fail = List<usize>.filled(query.len(), 0)
+    var j: usize = 0
+    for i in 1..<query.len() {
+        for j > 0 && query.bytes()[i] != query.bytes()[j] {
+            j = fail[j - 1]
+        }
+        if query.bytes()[i] == query.bytes()[j] {
+            j += 1
+        }
+        fail[i] = j
+    }
+    return SearchCursor{ query: query.clone(), failure: own fail, i: 0, matched: 0 }
+}
+
+struct LogicalMatch {
+    start: usize,
+    end: usize,
+}
+
+// KMP scan retains overlapping matches, but never returns a match that splits an extended grapheme
+// in either block endpoint.
+fn (s: mut SearchCursor)->next(idx: SearchIndex) ?LogicalMatch {
+    for s.i < idx.text.len() {
+        let value: u8 = idx.text.bytes()[s.i]
+        for s.matched > 0 && value != s.query.bytes()[s.matched] {
+            s.matched = s.failure[s.matched - 1]
+        }
+        if value == s.query.bytes()[s.matched] {
+            s.matched += 1
+        }
+        s.i += 1
+        if s.matched == s.query.len() {
+            let start: usize = s.i - s.matched
+            s.matched = s.failure[s.matched - 1]
+            if idx.boundary(start) && idx.boundary(s.i) {
+                return LogicalMatch{ start: start, end: s.i }
+            }
+        }
+    }
+    return null
+}
+
+pub struct DocumentSearchResult {
+    pub selection: DocumentSelection,
+    pub wrapped: bool,
+}
+
+fn (idx: SearchIndex).result(hit: LogicalMatch, forward: bool, wrapped: bool) DocumentSearchResult {
+    let a: DocumentPosition = idx.position(hit.start)
+    let b: DocumentPosition = idx.position(hit.end)
+    if !forward {
+        return DocumentSearchResult{
+            selection: DocumentSelection{ anchor: b, caret: a },
+            wrapped: wrapped,
+        }
+    }
+    return DocumentSearchResult{
+        selection: DocumentSelection{ anchor: a, caret: b },
+        wrapped: wrapped,
+    }
+}
+
+// Exact case-sensitive UTF-8 search, including logical separators. Forward starts at/after origin;
+// backward ends at/before it. Wrap at most once.
+pub fn (d: RichDocument).find_range(
+    query: String,
+    origin: DocumentPosition,
+    forward: bool,
+    wrap: bool,
+) ?DocumentSearchResult {
+    if !d.valid_position(origin) {
+        return null
+    }
+    let cursor: ?SearchCursor = SearchCursor.new(query)
+    if cursor == null {
+        return null
+    }
+    var scan: SearchCursor = own cursor
+    let idx: SearchIndex = d.search_index()
+    let at: usize = idx.starts[origin.block] + origin.offset
+    var fallback: ?LogicalMatch = null
+    var nearest: ?LogicalMatch = null
+    for {
+        let hit: ?LogicalMatch = scan->next(idx)
+        if hit == null {
+            break
+        }
+        if forward {
+            if hit.start >= at {
+                return idx.result(hit, true, false)
+            }
+            if fallback == null {
+                fallback = hit
+            }
+        } else {
+            if hit.end <= at {
+                nearest = hit
+            } else {
+                fallback = hit
+            }
+        }
+    }
+    if nearest != null {
+        return idx.result(nearest, false, false)
+    }
+    if wrap && fallback != null {
+        return idx.result(fallback, forward, true)
+    }
+    return null
+}
