@@ -37,7 +37,7 @@ pub fn menu_add(group: own String, title: own String, command: u32) bool {
 }
 
 #c(thread_bound)
-fn (ui: Ui).publish_accessibility() {
+pub fn (ui: Ui).publish_accessibility() {
     c::kui_access_begin(ui.focused)
     for w in ui.items {
         if w.id != 0 && w.bounds.w > 0 && w.bounds.h > 0 {
@@ -77,6 +77,24 @@ fn (ui: Ui).publish_accessibility() {
                     w.selection_left,
                     w.selection_right,
                 )
+                if w.view {
+                    let inner: Rect = w.bounds.inset(w.view_padding)
+                    var width: f32 = 0
+                    if w.view_wrap {
+                        width = inner.w
+                    }
+                    c::kui_access_view(
+                        w.id,
+                        inner.x,
+                        inner.y,
+                        inner.w,
+                        inner.h,
+                        w.view_size,
+                        w.view_scroll,
+                        w.view_scroll_y,
+                        width,
+                    )
+                }
             } else if w.expose_value {
                 c::kui_access_value(w.id, w.value.bytes(), w.value.len())
             }

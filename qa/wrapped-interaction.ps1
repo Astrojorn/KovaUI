@@ -47,7 +47,7 @@ function Invalid-Range($range){try{return [string]::IsNullOrEmpty($range.GetText
 $p=$null
 try {
  $sw=[Diagnostics.Stopwatch]::StartNew()
- $p=Start-Process -FilePath (Resolve-Path -LiteralPath $Exe) -PassThru
+ $p=Start-Process -FilePath (Resolve-Path -LiteralPath $Exe) -ArgumentList '--read-only' -PassThru
  Wait-For {$p.MainWindowHandle -ne [IntPtr]::Zero -and $p.MainWindowTitle -match 'focus 1'} 'Editor not ready'
  $launch=$sw.ElapsedMilliseconds;$h=$p.MainWindowHandle;$scale=[KuiWrapQA]::GetDpiForWindow($h)/96.0
  $doc=Element 'kui-1';$tp=Text $doc

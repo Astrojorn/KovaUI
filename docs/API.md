@@ -58,3 +58,7 @@ Canvas.reserve_cards(additional) reserves up to a million total cards for known 
 ## Version 0.11.0
 
 `TextEdit.new_wrapped(text)`, `set_wrap(enabled)`, `wrap_enabled()`, `dragging()` and `cancel_pointer()` add optional wrapping and captured drag handling. `TextEdit.event` uses visual Up/Down in wrapped mode; `move_vertical` remains logical. `Ui.field_document(id,bounds,name,editor,enabled)` explicitly enables a read-only UIA TextPattern range preview in addition to ValuePattern. See [EDITOR.md](EDITOR.md) and [WINDOWS.md](WINDOWS.md) for the consumer routing and incomplete UIA operations.
+
+## Version 0.12.0
+
+`Ui.field_document_view(id,bounds,name,editor,theme,enabled)`, `Ui.paint(theme)` and `Ui.publish_accessibility()` opt into drawn text geometry and asynchronous automation selection/scroll, with publication after render. `EVENT_ACCESS_TEXT` (17) carries a control ID and opaque native serial; `TextEdit.automation_event(id,event,bounds,theme)` validates and consumes it on the owner thread. TextPattern adds GetBoundingRectangles, GetVisibleRanges, RangeFromPoint, Select and ScrollIntoView with actual text/selection notifications. Existing `field_document` remains read-only. See [WINDOWS.md](WINDOWS.md).

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.0 - Accessible text geometry, actions and notifications
+
+- Explicit drawn-view opt-in for real clipped physical text bounds, point hit testing and visible grapheme ranges using DirectWrite on demand.
+- Bounded, revision- and model-checked owner-thread selection and scroll actions; no text replacement and no caret move on scroll.
+- TextChanged and TextSelectionChanged notifications after published changes; legacy read-only field_document and ordinary unshared fields preserved.
+- Independent GUI/UIA and native negative queue QA. No claim of full UIA conformance or real IME/clipboard validation.
+
 ## 0.11.0 - Wrapped native editor and accessible ranges
 
 - Opt-in DirectWrite wrapping, live reflow, visual row Up/Down and retained preferred x.

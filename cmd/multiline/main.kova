@@ -1,10 +1,13 @@
 import kovaui
+import std
 
 fn compose(
     ui: mut kovaui::Ui,
     area: kovaui::Rect,
     editor: kovaui::TextEdit,
     expose: bool,
+    interactive: bool,
+    theme: kovaui::Theme,
 ) List<kovaui::Rect> {
     ui->clear()
     let rows: List<kovaui::Rect> = (
@@ -22,9 +25,11 @@ fn compose(
             ]),
         )
     )
-    ui->label(rows[0], "KovaUI 0.11 / Wrapped editor")
+    ui->label(rows[0], "KovaUI 0.12 / Accessible wrapped editor")
     ui->label(rows[1], "Drag selects / Up and Down: visible row / Ctrl+Home and End: document")
-    if expose {
+    if expose && interactive {
+        ui->field_document_view(1, rows[2], "Document", editor, theme, true)
+    } else if expose {
         ui->field_document(1, rows[2], "Document", editor, true)
     } else {
         ui->field_named(1, rows[2], "Document", true)
@@ -60,7 +65,13 @@ fn report(ui: kovaui::Ui, e: kovaui::TextEdit) {
     )
 }
 
-fn main() u8 {
+fn main(args: []String) u8!std::IoError {
+    var interactive = true
+    for i in 1..<args.len() {
+        if args[i] == "--read-only" {
+            interactive = false
+        }
+    }
     if !kovaui::open("KovaUI / Multiline", 1000, 720) {
         return 2
     }
@@ -80,7 +91,7 @@ fn main() u8 {
         }
         if ev.kind == kovaui::EVENT_DRAW {
             let area = kovaui::Rect.new(0, 0, ev.width, ev.height)
-            let rows: List<kovaui::Rect> = compose(mut ui, area, e, expose)
+            let rows: List<kovaui::Rect> = compose(mut ui, area, e, false, interactive, theme)
             field = rows[2]
             secret = rows[4]
             if first {
@@ -92,14 +103,26 @@ fn main() u8 {
                 status = 3
                 break
             }
-            ui.draw(theme)
+            ui.paint(theme)
             e->draw(field, theme, ui.focus_id() == 1)
             hidden->draw(secret, theme, ui.focus_id() == 6)
-            if kovaui::end_frame() < 0 {
+            let ended: i32 = kovaui::end_frame()
+            if ended < 0 {
                 status = 4
                 break
             }
-            report(ui, e)
+            if ended > 0 {
+                // Publish the exact drawn scroll/reflow, not the pre-draw state.
+                compose(mut ui, area, e, expose, interactive, theme)
+                ui.publish_accessibility()
+                report(ui, e)
+            }
+            continue
+        }
+        if ev.kind == kovaui::EVENT_ACCESS_TEXT {
+            if expose && interactive && e->automation_event(1, ev, field, theme) {
+                kovaui::invalidate()
+            }
             continue
         }
         var redraw = false

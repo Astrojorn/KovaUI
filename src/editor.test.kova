@@ -230,3 +230,21 @@ test "document field retains interactive identity and rejects duplicates" {
     ui->focus_next(false)
     testing::expect(ui.focus_id() == 10)
 }
+
+test "view opt-in preserves document identity, rejects duplicate and unrelated action" {
+    var ui = Ui.new()
+    var editor = TextEdit.new_wrapped("ab")
+    let bounds = Rect.new(0, 0, 100, 60)
+    let theme = Theme.dark()
+    testing::expect(ui->field_document_view(5, bounds, "Document", editor, theme, true))
+    testing::expect(!ui->field_document_view(5, bounds, "Duplicate", editor, theme, true))
+    testing::expect(
+        !editor->automation_event(
+            5,
+            Event{ kind: EVENT_ACCESS_TEXT, x: 0, y: 0, width: 0, height: 0, value: 9, mods: 1 },
+            bounds,
+            theme,
+        ),
+    )
+    testing::expect(editor.value() == "ab" && editor.caret() == 2)
+}

@@ -323,3 +323,75 @@ pub fn (e: mut TextEdit)->draw(bounds: Rect, t: Theme, focused: bool) {
         f,
     )
 }
+
+#c(thread_bound)
+pub fn (e: mut TextEdit)->automation_event(id: u32, input: Event, bounds: Rect, theme: Theme) bool {
+    if input.kind != EVENT_ACCESS_TEXT || input.value != i32(id) {
+        return false
+    }
+    let action: c::KuiTextAction = c::kui_access_take(input.mods, id, e.text.bytes(), e.text.len())
+    if action.kind == 0 || e.has_composition() || e.dragging() {
+        return false
+    }
+    let left: usize = usize(action.left)
+    let right: usize = usize(action.right)
+    if left > right || right > e.text.len() {
+        return false
+    }
+    if action.kind == 1 {
+        e->set_caret(left, false)
+        e->set_caret(right, true)
+        return true
+    }
+    if action.kind != 2 && action.kind != 3 {
+        return false
+    }
+    let inner: Rect = bounds.inset(theme.padding)
+    if inner.w <= 0 || inner.h <= 0 {
+        return false
+    }
+    var at: usize = left
+    if action.kind == 3 && right > left {
+        at = previous_boundary(e.text, right)
+    }
+    let metric: c::KuiEditMetrics = c::kui_edit_metrics_width(
+        e.text.bytes(),
+        e.text.len(),
+        at,
+        theme.text_size,
+        e.wrap_width(inner),
+    )
+    e.follow_caret = false
+    if e.multiline {
+        e.scroll_y = nonneg(metric.y)
+        if action.kind == 3 {
+            e.scroll_y = nonneg(metric.y + metric.height - inner.h)
+        }
+    }
+    if !e.wrap {
+        var edge: f32 = metric.x
+        if right > left {
+            let end_metric: c::KuiEditMetrics = c::kui_edit_metrics_width(
+                e.text.bytes(),
+                e.text.len(),
+                right,
+                theme.text_size,
+                0,
+            )
+            if (
+                end_metric.y == metric.y
+                && end_metric.x >= metric.x
+                && (action.kind == 3 || end_metric.x - metric.x < inner.w - 3)
+            ) {
+                edge = end_metric.x
+            }
+        }
+        if metric.x < e.scroll {
+            e.scroll = nonneg(metric.x)
+        }
+        if edge - e.scroll > inner.w - 3 {
+            e.scroll = nonneg(edge - inner.w + 3)
+        }
+    }
+    return true
+}

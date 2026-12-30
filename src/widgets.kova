@@ -73,6 +73,12 @@ struct Widget {
     document: bool,
     selection_left: usize,
     selection_right: usize,
+    view: bool,
+    view_padding: f32,
+    view_size: f32,
+    view_scroll: f32,
+    view_scroll_y: f32,
+    view_wrap: bool,
 }
 
 pub struct Action {
@@ -148,6 +154,12 @@ fn (ui: mut Ui)->add(
             document: false,
             selection_left: 0,
             selection_right: 0,
+            view: false,
+            view_padding: 0,
+            view_size: 0,
+            view_scroll: 0,
+            view_scroll_y: 0,
+            view_wrap: false,
         },
     )
     return true
@@ -210,6 +222,12 @@ pub fn (ui: mut Ui)->field_value(
             document: false,
             selection_left: 0,
             selection_right: 0,
+            view: false,
+            view_padding: 0,
+            view_size: 0,
+            view_scroll: 0,
+            view_scroll_y: 0,
+            view_wrap: false,
         },
     )
     return true
@@ -240,6 +258,50 @@ pub fn (ui: mut Ui)->field_document(
             document: true,
             selection_left: editor.selection_start(),
             selection_right: editor.selection_end(),
+            view: false,
+            view_padding: 0,
+            view_size: 0,
+            view_scroll: 0,
+            view_scroll_y: 0,
+            view_wrap: false,
+        },
+    )
+    return true
+}
+
+// Register the document's *drawn* state, opting in to geometry and actions. Call after editor.draw
+// and publish_accessibility after the frame.
+pub fn (ui: mut Ui)->field_document_view(
+    id: u32,
+    bounds: Rect,
+    name: own String,
+    editor: TextEdit,
+    theme: Theme,
+    enabled: bool,
+) bool {
+    if id == 0 || ui.has_id(id) {
+        return false
+    }
+    ui.items->push(
+        Widget{
+            kind: KIND_FIELD,
+            id: id,
+            bounds: bounds,
+            text: own name,
+            enabled: enabled,
+            checked: false,
+            fraction: 0,
+            value: editor.value(),
+            expose_value: true,
+            document: true,
+            selection_left: editor.selection_start(),
+            selection_right: editor.selection_end(),
+            view: !editor.has_composition(),
+            view_padding: theme.padding,
+            view_size: theme.text_size,
+            view_scroll: editor.scroll,
+            view_scroll_y: editor.scroll_y,
+            view_wrap: editor.wrap,
         },
     )
     return true
@@ -366,6 +428,10 @@ pub fn (ui: mut Ui)->event(e: Event) Action {
 
 pub fn (ui: Ui).draw(theme: Theme) {
     ui.publish_accessibility()
+    ui.paint(theme)
+}
+
+pub fn (ui: Ui).paint(theme: Theme) {
     for w in ui.items {
         w.paint(theme, w.id == ui.focused && w.id != 0)
     }
