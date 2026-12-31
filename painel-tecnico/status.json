@@ -4,12 +4,12 @@
   "subtitle": "Toolkit nativo 2D • Windows x64 • Kova",
   "date": "31/12/2026",
   "sourceVersion": "0.36.0",
-  "checkpoint": "Unreleased",
-  "validatedRevision": "9d0f0907dec5b0deedbbb2bb90753a86fccb2da0",
+  "checkpoint": "Unreleased; QA da branch KUI-20, rerun main pendente",
+  "validatedRevision": "9b80147237628166b32e7bc1816959ad4774f256",
   "publication": "Local; não é release nem novo pacote publicado",
-  "modelPassed": 148,
-  "modelTotal": 148,
-  "nativeChecks": 6,
+  "modelPassed": 152,
+  "modelTotal": 152,
+  "nativeChecks": 7,
   "milestones": [
     {
       "id": "KUI-15",
@@ -60,16 +60,27 @@
       "proof": "148/148 debug e release; quatro testes novos, ABI native deny-only (authorized=0) e Clang Werror. Nenhuma janela ou acesso ao clipboard real.",
       "limit": "64 KiB padrao / 1 MiB maximo. CF_UNICODETEXT; foreground PID/handle, sem polling ou autenticacao pelo token. Win32 autorizado ainda nao verificado em desktop isolado.",
       "link": "../docs/PLAIN-CLIPBOARD.md"
+    },
+    {
+      "id": "KUI-20",
+      "title": "Camera direta + wheel horizontal",
+      "commit": "9b80147237628166b32e7bc1816959ad4774f256",
+      "tests": 152,
+      "description": "Camera opt-in com piso configuravel 0,1..1, endpoint finito atomico e wheel horizontal por janela; legado .125..4 preservado.",
+      "proof": "Branch: 152/152 release, 19 EXEs compilados, 4096 cards contra oracle, hidden HWND 96/144 DPI para wheel e 8 masks. Rerun main pendente.",
+      "limit": "Sem GUI visivel, hardware input, movimento automatico, ajuste WebView2, nem alegacao FPS. Host controla invalidacao, gestos e politicas.",
+      "link": "../docs/direct-camera.md"
     }
   ],
   "validation": [
-    "148/148 testes Kova debug e release (KUI-19; os cinco checks nativos anteriores permanecem historicos)",
+    "152/152 testes Kova release na branch KUI-20; rerun main pendente (KUI-19: 148/148 debug e release)",
     "Rich spans WIC/DirectWrite offscreen",
     "Compact labels WIC 96/144 DPI",
     "Provider UIA estático headless",
     "Native Shift/Ctrl/Alt 8 máscaras, HWND oculto",
     "10/10 equivalências legadas de pixels",
-    "KUI-19: ABI nativa deny-only e Clang Werror; nenhum acesso ao clipboard real"
+    "KUI-19: ABI nativa deny-only e Clang Werror; nenhum acesso ao clipboard real",
+    "KUI-20: hidden HWND wheel horizontal/vertical, 96/144 DPI e 19 EXEs compilados na branch; sem GUI visivel ou input real"
   ],
   "comparative": [
     {
@@ -130,6 +141,10 @@
     {
       "label": "PlainTextClipboard (opt-in)",
       "href": "../docs/PLAIN-CLIPBOARD.md"
+    },
+    {
+      "label": "Camera direta e wheel horizontal",
+      "href": "../docs/direct-camera.md"
     }
   ]
 }

@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- Development checkpoint 9d0f090, still source version 0.36.0: 148/148 model tests debug and release. KUI-19 native clipboard ABI deny-only and Clang Werror; previous KUI-18 offscreen/provider/modifier/pixel QA remains recorded, not rerun. See [current validation](docs/VALIDATION-UNRELEASED.md) and [development panel](painel-tecnico/index.html). No new release or performance claim.
+- Development checkpoint 9b80147, still source version 0.36.0: 152/152 release model tests, 19 executables and hidden native wheel QA validated in KUI-20 branch; integrated main rerun pending after benchmark. Prior KUI-19 148/148 debug/release and deny-only clipboard evidence retained. See [current validation](docs/VALIDATION-UNRELEASED.md) and [panel](painel-tecnico/index.html). No release or performance claim.
+
+- Opt-in direct camera endpoint and configurable zoom floor for large scenes, guarded idle mutations preserving geometry/selection and legacy .125..4 default. Owned-window EVENT_SCROLL_HORIZONTAL preserves raw signed ticks, DIP anchor and modifiers with per-window queue purge. Native hidden-window branch QA. Host owns routing/calibration; no matched hardware/WebView2 or FPS claim. [API](docs/direct-camera.md).
 
 - Opt-in `PlainTextClipboard` local-first bounded Unicode transport, explicit authorized system CF_UNICODETEXT commands, own foreground PID/handle, 64 KiB default / 1 MiB maximum and observed sequence token. Legacy editor/document APIs unchanged. No real clipboard access in QA; authorized Win32 operations still require an isolated synthetic desktop. [Contract](docs/PLAIN-CLIPBOARD.md).
 
