@@ -5,6 +5,9 @@ struct State {
     enabled: bool = true,
     checked: bool = false,
     light: bool = false,
+    hover_present: bool = false,
+    hover_x: f32 = 0,
+    hover_y: f32 = 0,
 }
 
 fn compose(ui: mut kovaui::Ui, bounds: kovaui::Rect, state: State) {
@@ -58,6 +61,16 @@ fn compose(ui: mut kovaui::Ui, bounds: kovaui::Rect, state: State) {
     ui->finish_layout()
 }
 
+fn counter_hovered(ui: kovaui::Ui, state: State) bool {
+    let button: kovaui::ControlState = ui.control_state(1)
+    return (
+        state.hover_present
+        && state.enabled
+        && button.id != 0
+        && button.bounds.contains(state.hover_x, state.hover_y)
+    )
+}
+
 // The same registered semantic control can have completely different consumer visuals.
 fn paint_counter(ui: kovaui::Ui, theme: kovaui::Theme, state: State) {
     let button: kovaui::ControlState = ui.control_state(1)
@@ -67,6 +80,8 @@ fn paint_counter(ui: kovaui::Ui, theme: kovaui::Theme, state: State) {
     let r: kovaui::Rect = button.bounds
     if button.focused {
         r.fill(12, theme.accent)
+    } else if counter_hovered(ui, state) {
+        r.fill(12, theme.border)
     }
     let surface: kovaui::Rect = r.inset(3)
     var foreground: u32 = theme.text
@@ -111,6 +126,10 @@ fn main() u8 {
     if !kovaui::open("KovaUI / Widgets", 900, 560) {
         return 2
     }
+    if !kovaui::window_pointer_hover(kovaui::current_window(), true) {
+        kovaui::close()
+        return 5
+    }
     var state = State{ .. }
     var ui = kovaui::Ui.new()
     var status: u8 = 0
@@ -118,6 +137,17 @@ fn main() u8 {
         let e: kovaui::Event = kovaui::next_event()
         if e.kind == kovaui::EVENT_CLOSE || (e.kind == kovaui::EVENT_KEY && e.value == 27) {
             break
+        }
+        // Hover/leave are passive: invalidate only when the painted target changes.
+        if e.kind == kovaui::EVENT_POINTER_HOVER || e.kind == kovaui::EVENT_POINTER_LEAVE {
+            let before: bool = counter_hovered(ui, state)
+            state.hover_present = e.kind == kovaui::EVENT_POINTER_HOVER
+            state.hover_x = e.x
+            state.hover_y = e.y
+            if before != counter_hovered(ui, state) {
+                kovaui::invalidate()
+            }
+            continue
         }
         if e.kind == kovaui::EVENT_DRAW {
             compose(mut ui, kovaui::Rect.new(0, 0, e.width, e.height), state)

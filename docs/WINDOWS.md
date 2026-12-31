@@ -57,3 +57,25 @@ Tests: `qa/accessibility-action-test.c` white-box bounded queue, identity, exact
 ## Rich attributes and word units (0.13.0)
 
 Opted-in document snapshots include the committed grapheme style mask (bold/italic/underline) and word starts, with no style exposure for ordinary private fields. TextUnit_Word uses the same Unicode grapheme-token policy as editor Ctrl+arrows; ranges include trailing whitespace where present. TextUnit_Format uses contiguous identical style flags. TextPattern GetAttributeValue supports FontWeight (400/700), IsItalic, UnderlineStyle (None/Single), and the reserved mixed-attribute value where the requested attribute differs within a range. Style-only changes preserve document revision/ranges and emit TextChanged for the formatting change. Geometry, visible ranges and RangeFromPoint reconstruct the same DirectWrite style runs; geometry queries revalidate the mask as well as the text revision/view. Other attributes, FindAttribute and visual Line units remain outside the preview. Automation cannot edit formatting or replace text; UIA selection remains supported by the explicit drawn-view opt-in. No full UIA conformance or screen-reader validation claim.
+
+## Passive pointer hover (unreleased)
+
+`window_pointer_hover(window_id, enabled) bool` explicitly enables/disables uncaptured pointer tracking for an owned native HWND. Call on the owner thread outside an active frame; the render-only host adapter continues to leave all input to its host. All windows default to disabled, and enabling one does not affect others. Use `current_window()` for a single-window app. No synthetic hover event is generated merely by enabling; the next client-area mouse move establishes tracking.
+
+- `EVENT_POINTER_HOVER` (19): latest uncaptured pointer position in client DIPs; identical physical coordinates are suppressed and immediately adjacent pending samples coalesce. `value` is zero. It does not activate or focus registered widgets, and the native layer does not invalidate the window.
+- `EVENT_POINTER_LEAVE` (20): the last accepted client point, sent once when passive tracking ends (`TrackMouseEvent`/WM_MOUSELEAVE, beginning capture/drag, focus loss, hiding/minimizing, DPI change, cancel mode or explicit disable). Pending hover positions for that window are revoked when tracking stops. During capture the existing `EVENT_POINTER_DOWN/MOVE/UP/CANCEL` and left-release `EVENT_CLICK` contracts are unchanged. Release inside the client resumes hover after the activation event; release outside waits for a later in-bounds move.
+- No polling, background thread, app timer or repaint is installed. Consumers track the current hovered item, hit-test event coordinates, and request invalidation only when their visual state changes. For a tooltip delay, use the existing per-window one-shot scheduler only when needed. Maintain the last position if the layout is rebuilt while the pointer is stationary. Delivery is transient; consecutive samples may coalesce, and under a completely saturated event queue optional hover notifications yield to input/lifecycle traffic.
+
+```kova
+kovaui::window_pointer_hover(kovaui::current_window(), true)
+// In the event loop, with `hovered` and `control` owned by the application:
+if e.kind == kovaui::EVENT_POINTER_HOVER || e.kind == kovaui::EVENT_POINTER_LEAVE {
+    let next = e.kind == kovaui::EVENT_POINTER_HOVER && control.contains(e.x, e.y)
+    if next != hovered {
+        hovered = next
+        kovaui::invalidate()
+    }
+}
+```
+
+The Widgets sample uses this API to paint its counter's hover border and redraws only when the target changes. `qa/pointer-hover-test.c` opens isolated native windows, sends input solely to fixture HWNDs, checks actual Win32 TrackMouseEvent registration or generated leave, duplicates/coalescing, coordinate conversion, no invalidation, capture separation, lifecycle cleanup, per-window opt-in and idle message-loop behavior; it does not move the real pointer.

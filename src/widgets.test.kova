@@ -154,3 +154,17 @@ test "custom paint opt in and reset preserve checkbox and toggle states" {
     )
     testing::expect(ui.control_state(1).focused && ui->event(key(KEY_ENTER, 0)).id == 1)
 }
+
+test "passive hover and leave do not activate controls or mutate focus" {
+    var ui = Ui.new()
+    testing::expect(ui->custom_button(1, Rect.new(0, 0, 50, 50), "Custom", true))
+    let hover: Action = ui->event(
+        Event{ kind: EVENT_POINTER_HOVER, x: 10, y: 10, width: 100, height: 100, value: 0, .. },
+    )
+    testing::expect(hover.id == 0 && !hover.redraw && ui.focus_id() == 0)
+    testing::expect(ui->focus(1))
+    let leave: Action = ui->event(
+        Event{ kind: EVENT_POINTER_LEAVE, x: 10, y: 10, width: 100, height: 100, value: 0, .. },
+    )
+    testing::expect(leave.id == 0 && !leave.redraw && ui.focus_id() == 1)
+}

@@ -24,7 +24,7 @@ typedef struct IPrintDialogServices IPrintDialogServices;
 #include "text_style.h"
 #include <uiautomation.h>
 
-enum { DRAW=1, CLICK=2, KEY=3, SCROLL=4, RESIZE=5, TEXT_INPUT=6, IME_UPDATE=7, IME_COMMIT=8, POINTER_DOWN=9, POINTER_MOVE=10, POINTER_UP=11, POINTER_CANCEL=12, WINDOW_CLOSED=13, MENU=14, ACCESS_ACTION=15, ACCESS_FOCUS=16, ACCESS_TEXT=17, CLOSE_REQUEST=18 };
+enum { DRAW=1, CLICK=2, KEY=3, SCROLL=4, RESIZE=5, TEXT_INPUT=6, IME_UPDATE=7, IME_COMMIT=8, POINTER_DOWN=9, POINTER_MOVE=10, POINTER_UP=11, POINTER_CANCEL=12, WINDOW_CLOSED=13, MENU=14, ACCESS_ACTION=15, ACCESS_FOCUS=16, ACCESS_TEXT=17, CLOSE_REQUEST=18, POINTER_HOVER=19, POINTER_LEAVE=20 };
 #define WINDOW_LIMIT 8
 #define KUI_FRAME_TIMER ((UINT_PTR)0x4B55)
 typedef struct AccessibleState AccessibleState;
@@ -51,6 +51,7 @@ typedef struct WindowState {
     uint8_t composition[4096];
     size_t composition_len;
     int capture_button, opened, close_deferred;
+    int hover_enabled, hover_active, hover_x, hover_y;
     uint32_t close_pending;
     HMENU menu;
     AccessibleState *accessible;
@@ -116,13 +117,45 @@ static WindowState *find_window(uint32_t id) {
     for(unsigned i=0;i<WINDOW_LIMIT;i++)if(windows[i].id==id&&windows[i].hwnd)return &windows[i];
     return NULL;
 }
+// Hover is transient input, never allowed to exhaust the bounded queue or reorder
+// activation/drag events. The latest position in an adjacent hover burst wins.
+static void remove_queued(unsigned offset){
+    for(unsigned i=offset;i+1<event_count;i++)events[(event_head+i)%EVENT_LIMIT]=events[(event_head+i+1)%EVENT_LIMIT];
+    event_count--;
+}
+static void discard_queued_hover(uint32_t id){
+    unsigned kept=0;
+    for(unsigned i=0;i<event_count;i++){
+        KuiEvent e=events[(event_head+i)%EVENT_LIMIT];
+        if(e.kind!=POINTER_HOVER||e.window!=id)events[(event_head+kept++)%EVENT_LIMIT]=e;
+    }
+    event_count=kept;
+}
 static void queue_event(KuiEvent e) {
     if(stopping)return;
     if(e.kind==DRAW)for(unsigned i=0;i<event_count;i++){
         unsigned j=(event_head+i)%EVENT_LIMIT;
         if(events[j].kind==DRAW&&events[j].window==e.window){events[j]=e;return;}
     }
-    if(event_count==EVENT_LIMIT){event_overflow=1;return;}
+    if(e.kind==POINTER_HOVER&&event_count){
+        unsigned tail=(event_head+event_count-1)%EVENT_LIMIT;
+        if(events[tail].kind==POINTER_HOVER&&events[tail].window==e.window){events[tail]=e;return;}
+    }
+    if(e.kind==POINTER_LEAVE){
+        // stop_hover revoked any pending position for this window. An existing
+        // queued leave is sufficient to clear the consumer's transient state.
+        for(unsigned i=0;i<event_count;i++)if(events[(event_head+i)%EVENT_LIMIT].kind==POINTER_LEAVE&&events[(event_head+i)%EVENT_LIMIT].window==e.window)return;
+    }
+    if(event_count==EVENT_LIMIT){
+        if(e.kind==POINTER_HOVER)return;
+        // Prefer input/lifecycle events over unsent, optional hover samples.
+        for(unsigned i=0;i<event_count;i++)if(events[(event_head+i)%EVENT_LIMIT].kind==POINTER_HOVER){remove_queued(i);break;}
+        if(event_count==EVENT_LIMIT&&e.kind==POINTER_LEAVE)return;
+        if(event_count==EVENT_LIMIT){
+            for(unsigned i=0;i<event_count;i++)if(events[(event_head+i)%EVENT_LIMIT].kind==POINTER_LEAVE){remove_queued(i);break;}
+            if(event_count==EVENT_LIMIT){event_overflow=1;return;}
+        }
+    }
     events[(event_head+event_count)%EVENT_LIMIT]=e;event_count++;
 }
 static void ime_read(HWND h,DWORD flag,int event);
@@ -213,10 +246,31 @@ int32_t kui_reset_window_graphics(uint32_t id){
 static D2D1_COLOR_F color(uint32_t rgb){
     return (D2D1_COLOR_F){((rgb>>16)&255)/255.f,((rgb>>8)&255)/255.f,(rgb&255)/255.f,1.f};
 }
-static void signal_event(int kind, float x,float y,int value){
-    RECT rect={0};GetClientRect(win,&rect);
-    queue_event((KuiEvent){kind,x,y,(rect.right-rect.left)*96.f/dpi,(rect.bottom-rect.top)*96.f/dpi,value,((GetKeyState(VK_SHIFT)<0)?1u:0u)|((GetKeyState(VK_CONTROL)<0)?2u:0u),current->id});
-
+static void signal_event_for(WindowState *w,int kind,float x,float y,int value){
+    RECT r={0};GetClientRect(w->hwnd,&r);
+    queue_event((KuiEvent){kind,x,y,(r.right-r.left)*96.f/w->scale,(r.bottom-r.top)*96.f/w->scale,value,((GetKeyState(VK_SHIFT)<0)?1u:0u)|((GetKeyState(VK_CONTROL)<0)?2u:0u),w->id});
+}
+static void signal_event(int kind,float x,float y,int value){signal_event_for(current,kind,x,y,value);}
+// Cancel OS tracking and revoke queued transient samples on hide, focus loss,
+// opting out or starting capture. Leave carries the last accepted client point.
+static void stop_hover(WindowState *w,int notify){
+    if(!w->hover_active)return;
+    w->hover_active=0;
+    TRACKMOUSEEVENT track={sizeof track,TME_LEAVE|TME_CANCEL,w->hwnd,0};TrackMouseEvent(&track);
+    discard_queued_hover(w->id);
+    if(notify)signal_event_for(w,POINTER_LEAVE,w->hover_x*96.f/w->scale,w->hover_y*96.f/w->scale,0);
+}
+static void hover_at(WindowState *w,int x,int y){
+    if(!w->hover_enabled)return;
+    RECT r={0};
+    if(!IsWindowVisible(w->hwnd)||IsIconic(w->hwnd)||!GetClientRect(w->hwnd,&r)||x<r.left||y<r.top||x>=r.right||y>=r.bottom){stop_hover(w,1);return;}
+    if(w->hover_active){if(x==w->hover_x&&y==w->hover_y)return;}
+    else{
+        TRACKMOUSEEVENT track={sizeof track,TME_LEAVE,w->hwnd,0};
+        if(!TrackMouseEvent(&track))return;
+        w->hover_active=1;
+    }
+    w->hover_x=x;w->hover_y=y;signal_event_for(w,POINTER_HOVER,x*96.f/w->scale,y*96.f/w->scale,0);
 }
 static void cancel_pointer_capture(HWND h){
     if(pointer_button){pointer_button=0;if(GetCapture()==h)ReleaseCapture();signal_event(POINTER_CANCEL,0,0,0);}
@@ -249,7 +303,7 @@ static LRESULT proc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     case WM_PAINT: {PAINTSTRUCT ps;BeginPaint(h,&ps);EndPaint(h,&ps); if(IsWindowVisible(h)&&!IsIconic(h))signal_event(DRAW,0,0,0);return 0;}
     case WM_SIZE:
         if(wp==SIZE_MINIMIZED){
-            cancel_scheduled_for(current);current->frame_tick_pending=0;cancel_pointer_capture(h);
+            cancel_scheduled_for(current);current->frame_tick_pending=0;stop_hover(current,1);cancel_pointer_capture(h);
             if(target){if(drawing||current->ending)current->recreate_pending=1;
                 else{release_target();resource_counts.minimized_releases++;}}
             return 0;
@@ -268,13 +322,14 @@ static LRESULT proc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
             }
         }
         InvalidateRect(h,NULL,FALSE);return 0;
-    case WM_DPICHANGED: dpi=(float)HIWORD(wp);if(dpi<=0)dpi=96;
+    case WM_DPICHANGED: stop_hover(current,1);dpi=(float)HIWORD(wp);if(dpi<=0)dpi=96;
         if(target){if(drawing||current->ending)current->recreate_pending=1;else ID2D1HwndRenderTarget_SetDpi(target,dpi,dpi);}
         {RECT *r=(RECT*)lp;SetWindowPos(h,NULL,r->left,r->top,r->right-r->left,r->bottom-r->top,SWP_NOZORDER|SWP_NOACTIVATE);}return 0;
-    case WM_SHOWWINDOW: if(!wp){cancel_scheduled_for(current);current->frame_tick_pending=0;cancel_pointer_capture(h);}break;
-    case WM_KILLFOCUS: high_surrogate=0;cancel_pointer_capture(h);return DefWindowProcW(h,msg,wp,lp);
+    case WM_SHOWWINDOW: if(!wp){cancel_scheduled_for(current);current->frame_tick_pending=0;stop_hover(current,1);cancel_pointer_capture(h);}break;
+    case WM_KILLFOCUS: high_surrogate=0;stop_hover(current,1);cancel_pointer_capture(h);return DefWindowProcW(h,msg,wp,lp);
     case WM_LBUTTONDOWN: case WM_MBUTTONDOWN: case WM_RBUTTONDOWN: {
         if(pointer_button)return 0;
+        stop_hover(current,1);
         pointer_button=msg==WM_LBUTTONDOWN?1:msg==WM_MBUTTONDOWN?2:3;
         SetCapture(h);
         signal_event(POINTER_DOWN,GET_X_LPARAM(lp)*96.f/dpi,GET_Y_LPARAM(lp)*96.f/dpi,pointer_button);
@@ -282,14 +337,25 @@ static LRESULT proc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     }
     case WM_MOUSEMOVE:
         if(pointer_button){signal_event(POINTER_MOVE,GET_X_LPARAM(lp)*96.f/dpi,GET_Y_LPARAM(lp)*96.f/dpi,pointer_button);return 0;}
+        if(current->hover_enabled){
+            if(wp&(MK_LBUTTON|MK_MBUTTON|MK_RBUTTON|MK_XBUTTON1|MK_XBUTTON2))stop_hover(current,1);
+            else hover_at(current,GET_X_LPARAM(lp),GET_Y_LPARAM(lp));
+            return 0;
+        }
+        break;
+    case WM_MOUSELEAVE:
+        if(current->hover_enabled){stop_hover(current,1);return 0;}
         break;
     case WM_LBUTTONUP: case WM_MBUTTONUP: case WM_RBUTTONUP: {
         int button=msg==WM_LBUTTONUP?1:msg==WM_MBUTTONUP?2:3;
         if(pointer_button&&button!=pointer_button)return 0;
         pointer_button=0;if(GetCapture()==h)ReleaseCapture();
-        signal_event(button==1?CLICK:POINTER_UP,GET_X_LPARAM(lp)*96.f/dpi,GET_Y_LPARAM(lp)*96.f/dpi,button==1?0:button);return 0;
+        signal_event(button==1?CLICK:POINTER_UP,GET_X_LPARAM(lp)*96.f/dpi,GET_Y_LPARAM(lp)*96.f/dpi,button==1?0:button);
+        if(current->hover_enabled&&!(wp&(MK_LBUTTON|MK_MBUTTON|MK_RBUTTON|MK_XBUTTON1|MK_XBUTTON2)))hover_at(current,GET_X_LPARAM(lp),GET_Y_LPARAM(lp));
+        return 0;
     }
     case WM_CAPTURECHANGED: case WM_CANCELMODE:
+        stop_hover(current,1);
         if(pointer_button){cancel_pointer_capture(h);return 0;}
         break;
     case WM_KEYDOWN: signal_event(KEY,0,0,(int)wp);return 0;
@@ -339,6 +405,7 @@ static LRESULT proc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         break;
     case WM_DESTROY:
         current->close_pending=0;
+        stop_hover(current,0);
         cancel_scheduled_for(current);
         pointer_button=0;
         if(drawing&&!current->ending){while(clips>0){ID2D1HwndRenderTarget_PopAxisAlignedClip(target);clips--;}ID2D1HwndRenderTarget_EndDraw(target,NULL,NULL);drawing=0;}
@@ -470,6 +537,13 @@ int32_t kui_window_select(uint32_t id){
 int32_t kui_window_close(uint32_t id){
     if(hosted||owner!=GetCurrentThreadId()||(current&&drawing))return 0;
     WindowState *w=find_window(id);if(!w)return 0;return DestroyWindow(w->hwnd)!=0;
+}
+// Opt in to passive pointer movement; the producer owns invalidation decisions.
+int32_t kui_window_pointer_hover(uint32_t id,int32_t enabled){
+    if(hosted||!no_active_draw()||(enabled!=0&&enabled!=1))return 0;
+    WindowState *w=find_window(id);if(!w)return 0;
+    if(!enabled)stop_hover(w,1);
+    w->hover_enabled=enabled;return 1;
 }
 // Opt-in close request: leave the owned HWND alive until the application decides.
 // A process-monotonic serial prevents stale or cross-window confirmation.
