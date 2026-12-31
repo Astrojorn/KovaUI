@@ -16,9 +16,27 @@ The Órbita 0.4.0 experiment needed a local backend extension to draw in its own
 - QA uses a new synthetic window: wrong-thread/invalid/layered HWND denied, nested attachment denied, native-window APIs and clipboard denied, caller WndProc and title intact, actual resize and injected target recovery, multiple attach/detach and destroyed host, and owned-window mode afterwards. No app-specific code imported.
 - This API is not an alpha-composited layered overlay, and does not change the Órbita release. The previous tested GDI winner remains recommended until an equivalent retest.
 
-## KUI-03 — retained memory investigation (open)
+## KUI-03 — retained memory and allocator A/B (measured; optimization remains opt-in)
 
-Órbita v0.4.0 isolated comparison of GDI vs KovaUI v0.33 editor on a synthetic 120 FPS Direct3D fixture (3 alternating pairs; unchanged native overlay/capture). Total resident MiB 34.35 vs 54.20 with editor open; private commit 48.63 vs 79.31; after close commit 43.61 vs 66.22 (paired median difference 22.52 MiB). Open 17.6 vs 81.7 ms. CPU cycles during interaction 33.31 vs 29.25 million/s. FPS accuracy was essentially unchanged. The extra private commit is not proof of live heap leakage: allocator, graphics driver and loaded libraries may retain address space after resources are released. The comparison did not measure full replacement of the overlay. Host attach/detach makes lifetime auditable; **this version does not demonstrate lower residual memory**. Next: long-run isolated allocation trace and matched A/B with the documented process-local mimalloc eager-commit profile, then optimize verified hotspots.
+The original Órbita v0.4.0 / KovaUI v0.33 editor comparison had 22.52 MiB additional private commit immediately after close. Follow-up: three rounds of four conditions, same binary per renderer, synthetic 120 FPS D3D11 fixture, unchanged GDI overlay and real ETW capture; lazy = MIMALLOC_EAGER_COMMIT=0 in the child environment only. After six further open/close cycles, sample a 15-second cooldown. All 12 completed cases, 40,504 intervals, zero gaps/discontinuities, one process/no children, focus preserved; the average rate remains near 120 FPS. See [aggregated data with ranges and anonymous region changes](benchmarks/0.36.0-pilot-memory/orbita-summary.json).
+
+| Median | GDI default | GDI lazy | KovaUI default | KovaUI lazy |
+|---|---:|---:|---:|---:|
+| Private commit idle MiB | 42.52 | 10.56 | 43.00 | 10.97 |
+| Private commit editor MiB | 48.54 | 18.37 | 79.75 | 49.25 |
+| Private commit after close MiB | 43.29 | 13.43 | 66.19 | 35.75 |
+| Private commit at end of cooldown MiB | 43.32 | 13.42 | 45.85 | 15.42 |
+| Total WS at end MiB | 27.18 | 27.21 | 34.04 | 34.07 |
+| Private WS at end MiB | 10.26 | 10.29 | 11.99 | 12.01 |
+| Editor open ms | 21.84 | 16.59 | 90.70 | 101.00 |
+
+The additional KovaUI commit after close (~22.90 MiB) falls after cooldown to ~2.53 MiB default or ~2.00 MiB lazy compared with matching GDI; a ~20 MiB anonymous private committed group disappears in every KovaUI run, independent of allocator setting. This supports transient retention/decommit, **not proof that there is no leak** or attribution to a named library. About 6.9 MiB additional total WS and 1.7 MiB private WS remain. GDI is still preferred for the lightweight Órbita. No 0.35/0.36 pilot performance claim.
+
+Independent PKMS 2 MCP stdio ping A/B, six trios, 1,000 requests each, same Kova binary, child-only opt-in, Rust reference. Commit MiB Rust 1.04 / Kova default 32.96 / Kova lazy 1.85; total WS 5.77 / 5.43 / 5.45 MiB; 1,000 ping medians 42.83 / 41.94 / 42.06 ms, no statistically established latency gain/equivalence. Kova default vs lazy commit reduced 94.38%, **not physical RAM**. [Raw 18 executions](benchmarks/0.36.0-pilot-memory/pkms-mcp-ping.csv). Both pilots support the existing process-local [low-commit profile](PROFILING.md); retain default for normal launch until workload-specific tests.
+
+## KUI-05 — reusable dynamic preview bitmap (implemented in 0.36)
+
+The Órbita v0.33 adapter created and released a temporary Direct2D bitmap on each preview draw. KovaUI now supports `image_bgra_premultiplied` (contiguous, validated alpha), `image_update_rgba` and `image_update_bgra` for fixed-size updates **between** frames. Preserve image handle and CPU backing; first draw per target after each revision updates the existing bitmap via CopyFromMemory; failed uploads discard the stale bitmap and recreate on demand. Target loss/trim rebuild from the latest CPU pixels. `image_upload_stats` reports revisions accepted, creations, reused uploads and failures. No timer, file or network access; no app-specific adapter included. Native real two-target QA verified two initial creations and two reused uploads for one update, subsequent no-op draws do not upload; alpha pixel, recovery, trim and stale ID rejection passed. Further matched testing in the actual Órbita editor is required before claiming lower RAM or frame times.
 
 ## KUI-04 — cancelable close request (implemented in 0.35)
 

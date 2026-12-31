@@ -43,3 +43,7 @@ pwsh -NoProfile -File .\qa\launch-low-memory.ps1 -Exe .\KovaUI-canvas.exe
 ```
 
 The launcher is opt-in: it supplies an environment value only to the chosen child, before the runtime initializes. It does not modify user/machine environment variables or the compiled Kova runtime. Direct launching retains the allocator's existing defaults. The option can change commit timing and potentially page-fault/throughput behavior; measured data are in validation. Use the same binary and `-LazyCommit` to reproduce performance and soak measurements; do not assert that lower private commit equals lower resident RAM.
+
+
+## Independent application A/B (0.36 checkpoint)
+The existing opt-in launcher was tested independently in the PKMS 2 MCP and Órbita editor. PKMS ping commit 32.96→1.85 MiB, resident WS 5.43→5.45; Órbita baseline and KovaUI both reduced committed memory by about 30 MiB, with similar WS. After 15 s cooldown the KovaUI transient ~20 MiB private group decommitted independent of lazy profile. No all-workload latency claim or automatic default change. Use [pilot raw and summary data](benchmarks/0.36.0-pilot-memory/) and [scope/limitations](UPSTREAM-PILOTS.md). Keep process-only option and measure again in your own workload.

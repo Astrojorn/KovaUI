@@ -125,6 +125,28 @@ fn main() u8 {
         kovaui::close()
         return 6
     }
+    let upload_before: kovaui::ImageUploadStats = kovaui::image_upload_stats()
+    if (
+        !kovaui::image_update_rgba(id, rgba)
+        || kovaui::image_memory_bytes() != 32
+        || !kovaui::begin_frame(0)
+    ) {
+        kovaui::close()
+        return 10
+    }
+    let updated: bool = kovaui::Rect.new(10, 10, 100, 100).image(id)
+    let frame2: i32 = kovaui::end_frame()
+    let upload_after: kovaui::ImageUploadStats = kovaui::image_upload_stats()
+    if (
+        !updated
+        || frame2 != 1
+        || upload_after.updates != upload_before.updates + 1
+        || upload_after.reuse_uploads != upload_before.reuse_uploads + 1
+        || upload_after.creations != upload_before.creations
+    ) {
+        kovaui::close()
+        return 11
+    }
     kovaui::image_release(id)
     if kovaui::image_info(id).width != 0 || kovaui::image_memory_bytes() != 16 {
         kovaui::close()

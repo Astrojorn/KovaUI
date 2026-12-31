@@ -34,6 +34,7 @@ typedef struct WindowState {
     ID2D1HwndRenderTarget *rt;
     ID2D1SolidColorBrush *pen;
     ID2D1Bitmap *bitmaps[16];
+    uint64_t bitmap_revision[16];
     int is_drawing, nframes, nclips, render_failed, ending, recreate_pending;
     size_t suppressed_clips;
     D2D1_MATRIX_3X2_F transforms[16];
@@ -136,10 +137,11 @@ static void cancel_scheduled_for(WindowState *w){
 }
 #define IMAGE_SLOTS 16
 #define IMAGE_BUDGET (64u*1024u*1024u)
-typedef struct ImageSlot {uint32_t id,width,height;size_t bytes;uint8_t *pixels;} ImageSlot;
+typedef struct ImageSlot {uint32_t id,width,height;size_t bytes;uint8_t *pixels;uint64_t revision;} ImageSlot;
 static ImageSlot images[IMAGE_SLOTS];
 static size_t image_bytes;
 static uint32_t next_image_id;
+static KuiImageUploadStats image_upload_stats;
 
 static ImageSlot *image_find(uint32_t id){if(!id)return NULL;for(int i=0;i<IMAGE_SLOTS;i++)if(images[i].id==id)return &images[i];return NULL;}
 static int image_slot(uint32_t w,uint32_t h,size_t *bytes){
@@ -151,14 +153,14 @@ static int image_slot(uint32_t w,uint32_t h,size_t *bytes){
 }
 static uint32_t image_install(int i,uint32_t w,uint32_t h,uint8_t*p,size_t n){
     if(i<0||i>=IMAGE_SLOTS||next_image_id==UINT32_MAX)return 0;
-    images[i]=(ImageSlot){++next_image_id,w,h,n,p};image_bytes+=n;return images[i].id;
+    images[i]=(ImageSlot){++next_image_id,w,h,n,p,1};image_bytes+=n;return images[i].id;
 }
 static void release_image(ImageSlot *s){
-    for(unsigned i=0;i<WINDOW_LIMIT;i++){ID2D1Bitmap **bm=&windows[i].bitmaps[s-images];if(*bm){ID2D1Bitmap_Release(*bm);*bm=NULL;}}
+    for(unsigned i=0;i<WINDOW_LIMIT;i++){ID2D1Bitmap **bm=&windows[i].bitmaps[s-images];if(*bm){ID2D1Bitmap_Release(*bm);*bm=NULL;}windows[i].bitmap_revision[s-images]=0;}
     if(s->pixels)HeapFree(GetProcessHeap(),0,s->pixels);
     image_bytes-=s->bytes;*s=(ImageSlot){0};
 }
-static void release_image_bitmaps_for(WindowState *w){for(int i=0;i<IMAGE_SLOTS;i++)if(w->bitmaps[i]){ID2D1Bitmap_Release(w->bitmaps[i]);w->bitmaps[i]=NULL;}}
+static void release_image_bitmaps_for(WindowState *w){for(int i=0;i<IMAGE_SLOTS;i++){if(w->bitmaps[i]){ID2D1Bitmap_Release(w->bitmaps[i]);w->bitmaps[i]=NULL;}w->bitmap_revision[i]=0;}}
 static void release_images(void){for(int i=0;i<IMAGE_SLOTS;i++)if(images[i].id)release_image(&images[i]);}
 
 static void release_target_for(WindowState *w){
@@ -382,7 +384,7 @@ static int ensure_target(void){
     return 1;
 }
 static int start_session(int borrowed){
-    owner=GetCurrentThreadId();font_next=0;label_cache_enabled=1;resource_counts=(KuiResourceStats){0};event_head=event_count=0;event_overflow=0;stopping=0;
+    owner=GetCurrentThreadId();font_next=0;label_cache_enabled=1;resource_counts=(KuiResourceStats){0};image_upload_stats=(KuiImageUploadStats){0};event_head=event_count=0;event_overflow=0;stopping=0;
     HRESULT co=CoInitializeEx(NULL,COINIT_APARTMENTTHREADED);com_init=SUCCEEDED(co);
     if(!borrowed)SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     if(FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED,&IID_ID2D1Factory,NULL,(void**)&factory)))goto fail;
@@ -1242,20 +1244,47 @@ void kui_edit_render(const uint8_t *text,size_t len,size_t left,size_t right,siz
 }
 // Image resources are window-owner-thread confined. CPU pixels are retained so
 // Direct2D bitmaps can be rebuilt after a device/target loss.
-uint32_t kui_image_rgba(uint32_t w,uint32_t h,const uint8_t *src,size_t len){
+static void rgba_to_bgra(uint8_t *dst,const uint8_t *src,size_t len){
+    for(size_t i=0;i<len;i+=4){
+        unsigned a=src[i+3];
+        dst[i]=(uint8_t)(((unsigned)src[i+2]*a+127)/255);
+        dst[i+1]=(uint8_t)(((unsigned)src[i+1]*a+127)/255);
+        dst[i+2]=(uint8_t)(((unsigned)src[i]*a+127)/255);
+        dst[i+3]=(uint8_t)a;
+    }
+}
+static int premultiplied_ok(const uint8_t *src,size_t len){
+    for(size_t i=0;i<len;i+=4)if(src[i]>src[i+3]||src[i+1]>src[i+3]||src[i+2]>src[i+3])return 0;
+    return 1;
+}
+static uint32_t image_create(uint32_t w,uint32_t h,const uint8_t *src,size_t len,int premultiplied){
     size_t bytes=0;int slot=image_slot(w,h,&bytes);
     if(slot<0||!src||len!=bytes||next_image_id==UINT32_MAX)return 0;
+    if(premultiplied&&!premultiplied_ok(src,len))return 0;
     uint8_t *pixels=HeapAlloc(GetProcessHeap(),0,bytes);
     if(!pixels)return 0;
-    for(size_t i=0;i<bytes;i+=4){
-        unsigned a=src[i+3];
-        pixels[i]=(uint8_t)(((unsigned)src[i+2]*a+127)/255);
-        pixels[i+1]=(uint8_t)(((unsigned)src[i+1]*a+127)/255);
-        pixels[i+2]=(uint8_t)(((unsigned)src[i]*a+127)/255);
-        pixels[i+3]=(uint8_t)a;
-    }
+    if(premultiplied)memcpy(pixels,src,bytes);else rgba_to_bgra(pixels,src,bytes);
     return image_install(slot,w,h,pixels,bytes);
 }
+uint32_t kui_image_rgba(uint32_t w,uint32_t h,const uint8_t *src,size_t len){
+    return image_create(w,h,src,len,0);
+}
+uint32_t kui_image_bgra_premultiplied(uint32_t w,uint32_t h,const uint8_t *src,size_t len){
+    return image_create(w,h,src,len,1);
+}
+// Update CPU backing once between frames. Each target uploads the new revision
+// lazily on first use; a failed copy discards its stale bitmap before retry.
+static int image_update(uint32_t id,const uint8_t *src,size_t len,int premultiplied){
+    if(!valid()||!no_active_draw()||!src)return 0;
+    ImageSlot *s=image_find(id);
+    if(!s||len!=s->bytes||s->revision==UINT64_MAX)return 0;
+    if(premultiplied&&!premultiplied_ok(src,len))return 0;
+    if(premultiplied)memcpy(s->pixels,src,len);else rgba_to_bgra(s->pixels,src,len);
+    s->revision++;image_upload_stats.updates++;return 1;
+}
+int32_t kui_image_update_rgba(uint32_t id,const uint8_t *src,size_t len){return image_update(id,src,len,0);}
+int32_t kui_image_update_bgra(uint32_t id,const uint8_t *src,size_t len){return image_update(id,src,len,1);}
+KuiImageUploadStats kui_image_upload_stats(void){return valid()?image_upload_stats:(KuiImageUploadStats){0};}
 uint32_t kui_image_decode(const uint8_t *src,size_t len){
     if(!valid()||!src||len==0||len>16u*1024u*1024u||next_image_id==UINT32_MAX)return 0;
     HRESULT co=CoInitializeEx(NULL,COINIT_APARTMENTTHREADED);
@@ -1305,10 +1334,18 @@ int32_t kui_image_region(uint32_t id,float x,float y,float w,float h,float sx,fl
     if(!valid()||!drawing||!geometry(x,y,w,h)||!geometry(sx,sy,sw,sh)||sx<0||sy<0||!isfinite(opacity)||opacity<0||opacity>1||(nearest!=0&&nearest!=1))return 0;
     ImageSlot *s=image_find(id);if(!s||sx+sw>s->width||sy+sh>s->height)return 0;
     if(suppressed||opacity==0)return 1;
-    ID2D1Bitmap **bm=&current->bitmaps[s-images];if(!*bm){
+    size_t index=(size_t)(s-images);
+    ID2D1Bitmap **bm=&current->bitmaps[index];
+    if(*bm&&current->bitmap_revision[index]!=s->revision){
+        if(SUCCEEDED(ID2D1Bitmap_CopyFromMemory(*bm,NULL,s->pixels,s->width*4))){
+            current->bitmap_revision[index]=s->revision;image_upload_stats.reuse_uploads++;
+        }else{ID2D1Bitmap_Release(*bm);*bm=NULL;current->bitmap_revision[index]=0;image_upload_stats.upload_failures++;}
+    }
+    if(!*bm){
         D2D1_SIZE_U size={s->width,s->height};
         D2D1_BITMAP_PROPERTIES p={{DXGI_FORMAT_B8G8R8A8_UNORM,D2D1_ALPHA_MODE_PREMULTIPLIED},96.f,96.f};
-        if(FAILED(ID2D1HwndRenderTarget_CreateBitmap(target,size,s->pixels,s->width*4,&p,bm)))return 0;
+        if(FAILED(ID2D1HwndRenderTarget_CreateBitmap(target,size,s->pixels,s->width*4,&p,bm))){image_upload_stats.upload_failures++;return 0;}
+        current->bitmap_revision[index]=s->revision;image_upload_stats.creations++;
     }
     D2D1_RECT_F dest=rect(x,y,w,h),source=rect(sx,sy,sw,sh);
     ID2D1HwndRenderTarget_DrawBitmap(target,*bm,&dest,opacity,nearest?D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR:D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,&source);

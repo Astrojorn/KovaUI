@@ -77,3 +77,6 @@ Version 0.34 acceptance: opt-in opaque host HWND render-only integration, same p
 
 
 Version 0.35 acceptance: opt-in cancelable close request per owned HWND, process-monotonic positive serial and stable window ID, coalesce repeated WM_CLOSE, deliver one request with a live window, reject stale/wrong-window/while-drawing resolutions, cancel keeps HWND and state, accept executes normal close, default legacy and forced programmatic close unchanged. No automatic save or modification of application workspaces. Native two-window and last-window QA plus regression suite.
+
+
+Version 0.36 acceptance: fixed-size dynamic image updates outside any drawing frame, explicit contiguous premultiplied BGRA byte validation, exact-length RGBA conversion, preserve existing handle and CPU budget, each target tracks image revision, lazy CopyFromMemory and recreate fallback without stale drawing, resource counters, multiwindow, target reset, trim and release. No claim of lower real application memory or performance without paired measurement.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.36.0 - Reusable dynamic image uploads
+
+- New premultiplied BGRA image creation and RGBA/BGRA same-dimension content updates between frames; retain image ID and CPU backing.
+- Per-target bitmap revision makes uploads lazy; reuse GPU bitmap with CopyFromMemory, discard stale copies on error and recreate from current CPU backing. Separate upload counters expose behavior.
+- Native multiwindow image update/recovery/trim regression. No claim of measured application-wide memory or latency win yet.
+
 ## 0.35.0 - Cancelable close request for real editors
 
 - Owned window opt-in: UI close produces a stable window ID and positive request serial; application chooses to cancel or accept after its own draft/save decision.

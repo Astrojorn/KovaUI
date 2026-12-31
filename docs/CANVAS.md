@@ -28,3 +28,7 @@ Not yet implemented: arbitrary scene graph, permanent z-order editing, multi-sel
 ### v0.7.0 update
 
 The historical O(N) culling description above applies to v0.4–0.6. v0.7 uses the insertion-order two-level AABB hierarchy with exact narrow-phase visibility, refit on move/resize, and preserved selected/topmost order. See [optimization](OPTIMIZATION.md); Canvas.query_stats(view) exposes diagnostic counts.
+
+
+## Dynamic previews (0.36)
+Create a fixed-size image once with `image_rgba(width,height,pixels)` or `image_bgra_premultiplied(width,height,pixels)` for contiguous premultiplied BGRA. Update the exact full byte buffer with `image_update_rgba(id,pixels)` or `image_update_bgra(id,pixels)` between frames. Invalid alpha/length or active draw is rejected before CPU data changes. The image handle, bounds and CPU memory accounting remain stable. Every target uploads a new revision only when visible drawing first uses it; existing GPU bitmap is reused if CopyFromMemory succeeds, otherwise the stale bitmap is discarded and recreated from backing. A resize/target reset/trim does not discard latest CPU backing. No partial subregion write or dimension change; create a replacement when dimensions change. Optional `image_upload_stats()` tracks updates, creations, reuse uploads and failures; no throughput or memory savings are implied by counters alone.

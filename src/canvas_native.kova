@@ -10,6 +10,42 @@ pub fn image_rgba(width: u32, height: u32, pixels: []u8) u32 {
     return c::kui_image_rgba(width, height, pixels, pixels.len())
 }
 
+// Contiguous premultiplied BGRA from a native compositor/preview; channels must be no greater than
+// alpha. Same size and resource budget as image_rgba.
+#c(thread_bound)
+pub fn image_bgra_premultiplied(width: u32, height: u32, pixels: []u8) u32 {
+    return c::kui_image_bgra_premultiplied(width, height, pixels, pixels.len())
+}
+
+// Replace all pixels without allocating another image handle. Update between frames.
+#c(thread_bound)
+pub fn image_update_rgba(id: u32, pixels: []u8) bool {
+    return c::kui_image_update_rgba(id, pixels, pixels.len()) == 1
+}
+
+#c(thread_bound)
+pub fn image_update_bgra(id: u32, pixels: []u8) bool {
+    return c::kui_image_update_bgra(id, pixels, pixels.len()) == 1
+}
+
+pub struct ImageUploadStats {
+    pub updates: u64,
+    pub creations: u64,
+    pub reuse_uploads: u64,
+    pub upload_failures: u64,
+}
+
+#c(thread_bound)
+pub fn image_upload_stats() ImageUploadStats {
+    let s: c::KuiImageUploadStats = c::kui_image_upload_stats()
+    return ImageUploadStats{
+        updates: s.updates,
+        creations: s.creations,
+        reuse_uploads: s.reuse_uploads,
+        upload_failures: s.upload_failures,
+    }
+}
+
 // Decode caller-provided encoded bytes through Windows Imaging Component. This API never opens a
 // filename or URL.
 #c(thread_bound)
