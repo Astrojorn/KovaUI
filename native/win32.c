@@ -25,7 +25,7 @@ typedef struct IPrintDialogServices IPrintDialogServices;
 #include "text_style.h"
 #include <uiautomation.h>
 
-enum { DRAW=1, CLICK=2, KEY=3, SCROLL=4, RESIZE=5, TEXT_INPUT=6, IME_UPDATE=7, IME_COMMIT=8, POINTER_DOWN=9, POINTER_MOVE=10, POINTER_UP=11, POINTER_CANCEL=12, WINDOW_CLOSED=13, MENU=14, ACCESS_ACTION=15, ACCESS_FOCUS=16, ACCESS_TEXT=17, CLOSE_REQUEST=18, POINTER_HOVER=19, POINTER_LEAVE=20, POINTER_DOUBLE_CLICK=21, SCROLL_HORIZONTAL=22 };
+enum { DRAW=1, CLICK=2, KEY=3, SCROLL=4, RESIZE=5, TEXT_INPUT=6, IME_UPDATE=7, IME_COMMIT=8, POINTER_DOWN=9, POINTER_MOVE=10, POINTER_UP=11, POINTER_CANCEL=12, WINDOW_CLOSED=13, MENU=14, ACCESS_ACTION=15, ACCESS_FOCUS=16, ACCESS_TEXT=17, CLOSE_REQUEST=18, POINTER_HOVER=19, POINTER_LEAVE=20, POINTER_DOUBLE_CLICK=21, SCROLL_HORIZONTAL=22, KEY_UP=23, KEY_CANCEL=24 };
 #define WINDOW_LIMIT 8
 #define SPAN_BRUSH_LIMIT 8
 #define KUI_FRAME_TIMER ((UINT_PTR)0x4B55)
@@ -58,6 +58,7 @@ typedef struct WindowState {
     int capture_button, opened, close_deferred;
     int hover_enabled, hover_active, hover_x, hover_y;
     int horizontal_wheel_enabled;
+    int key_lifecycle_enabled;
     int double_click_enabled, last_click_button, double_candidate, click_tracking, click_dragged;
     int click_x, click_y, drag_dx, drag_dy;
     uint32_t close_pending;
@@ -272,6 +273,13 @@ static void signal_event_for(WindowState *w,int kind,float x,float y,int value){
     queue_event((KuiEvent){kind,x,y,(r.right-r.left)*96.f/w->scale,(r.bottom-r.top)*96.f/w->scale,value,modifier_bits(),w->id});
 }
 static void signal_event(int kind,float x,float y,int value){signal_event_for(current,kind,x,y,value);}
+static void signal_key_down(WPARAM key,LPARAM flags){
+    RECT r={0};GetClientRect(win,&r);
+    uint32_t mods=modifier_bits();
+    if(current->key_lifecycle_enabled&&(((uintptr_t)flags>>30)&1u))mods|=8u;
+    queue_event((KuiEvent){KEY,0,0,(r.right-r.left)*96.f/dpi,(r.bottom-r.top)*96.f/dpi,(int)key,mods,current->id});
+}
+static void cancel_keys(void){if(current->key_lifecycle_enabled)signal_event(KEY_CANCEL,0,0,0);}
 // Cancel OS tracking and revoke queued transient samples on hide, focus loss,
 // opting out or starting capture. Leave carries the last accepted client point.
 static void stop_hover(WindowState *w,int notify){
@@ -367,8 +375,8 @@ static LRESULT proc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     case WM_DPICHANGED: stop_hover(current,1);reset_click_tracking(current);dpi=(float)HIWORD(wp);if(dpi<=0)dpi=96;
         if(target){if(drawing||current->ending)current->recreate_pending=1;else ID2D1HwndRenderTarget_SetDpi(target,dpi,dpi);}
         {RECT *r=(RECT*)lp;SetWindowPos(h,NULL,r->left,r->top,r->right-r->left,r->bottom-r->top,SWP_NOZORDER|SWP_NOACTIVATE);}return 0;
-    case WM_SHOWWINDOW: if(!wp){cancel_scheduled_for(current);current->frame_tick_pending=0;stop_hover(current,1);cancel_pointer_capture(h);}break;
-    case WM_KILLFOCUS: high_surrogate=0;stop_hover(current,1);cancel_pointer_capture(h);return DefWindowProcW(h,msg,wp,lp);
+    case WM_SHOWWINDOW: if(!wp){cancel_scheduled_for(current);current->frame_tick_pending=0;stop_hover(current,1);cancel_pointer_capture(h);cancel_keys();}break;
+    case WM_KILLFOCUS: high_surrogate=0;stop_hover(current,1);cancel_pointer_capture(h);cancel_keys();return DefWindowProcW(h,msg,wp,lp);
     case WM_LBUTTONDOWN: case WM_MBUTTONDOWN: case WM_RBUTTONDOWN:
     case WM_LBUTTONDBLCLK: case WM_MBUTTONDBLCLK: case WM_RBUTTONDBLCLK: {
         if(pointer_button)return 0;
@@ -414,10 +422,14 @@ static LRESULT proc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         return 0;
     }
     case WM_CAPTURECHANGED: case WM_CANCELMODE:
+        if(msg==WM_CANCELMODE)cancel_keys();
         stop_hover(current,1);reset_click_tracking(current);
         if(pointer_button){cancel_pointer_capture(h);return 0;}
         break;
-    case WM_KEYDOWN: signal_event(KEY,0,0,(int)wp);return 0;
+    case WM_KEYDOWN: signal_key_down(wp,lp);return 0;
+    case WM_KEYUP:
+        if(current->key_lifecycle_enabled){signal_event(KEY_UP,0,0,(int)wp);return 0;}
+        break;
     case WM_CHAR: {
         uint32_t cp=(uint32_t)wp;
         if(cp>=0xd800&&cp<=0xdbff){high_surrogate=(WCHAR)cp;return 0;}
@@ -627,6 +639,24 @@ int32_t kui_window_horizontal_wheel(uint32_t id,int32_t enabled){
         event_count=kept;
     }
     w->horizontal_wheel_enabled=enabled;return 1;
+}
+// Optional key release and state cancellation, no async keyboard state or hook.
+// Disable revokes pending extra events and strips the repeat-only flag from legacy KEY.
+int32_t kui_window_key_lifecycle(uint32_t id,int32_t enabled){
+    if(hosted||!no_active_draw()||(enabled!=0&&enabled!=1))return 0;
+    WindowState *w=find_window(id);if(!w)return 0;
+    if(!enabled){unsigned kept=0;
+        for(unsigned i=0;i<event_count;i++){
+            KuiEvent e=events[(event_head+i)%EVENT_LIMIT];
+            if(e.window==id){
+                if(e.kind==KEY_UP||e.kind==KEY_CANCEL)continue;
+                if(e.kind==KEY)e.mods&=~8u;
+            }
+            events[(event_head+kept++)%EVENT_LIMIT]=e;
+        }
+        event_count=kept;
+    }
+    w->key_lifecycle_enabled=enabled;return 1;
 }
 // Opt-in close request: leave the owned HWND alive until the application decides.
 // A process-monotonic serial prevents stale or cross-window confirmation.

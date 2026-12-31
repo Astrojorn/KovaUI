@@ -5,6 +5,13 @@ if(!$Kova){$Kova=(Get-Command kova -ErrorAction Stop).Source}
 if($ClangBin){$env:Path="$ClangBin;$env:Path"}
 & $Kova test --release
 if($LASTEXITCODE){throw 'Unit tests failed'}
+# Optional key lifecycle, inactive HWNDs, no focus or global keyboard input.
+$keyLifecycleDir=Join-Path $PSScriptRoot 'dist/v0.36.0'
+New-Item -ItemType Directory -Force -Path $keyLifecycleDir | Out-Null
+& clang.exe -std=c17 -O2 -Wall -Wextra "$PSScriptRoot/qa/key-lifecycle-test.c" "$PSScriptRoot/native/accessibility.c" -o "$keyLifecycleDir/key-lifecycle-test.exe" -ld2d1 -ldwrite -ldxguid -lole32 -luser32 -lgdi32 -limm32 -lcomdlg32 -lwindowscodecs -luiautomationcore -loleaut32
+if($LASTEXITCODE){throw 'Key lifecycle QA compilation failed'}
+& "$keyLifecycleDir/key-lifecycle-test.exe"
+if($LASTEXITCODE){throw 'Key lifecycle QA failed'}
 # Native modifier sampler uses only a hidden noninteractive HWND and message-thread keyboard state.
 $modifierDir=Join-Path $PSScriptRoot 'dist/v0.36.0'
 New-Item -ItemType Directory -Force -Path $modifierDir | Out-Null

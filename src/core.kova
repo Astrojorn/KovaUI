@@ -24,6 +24,10 @@ pub const EVENT_POINTER_HOVER: i32 = 19
 pub const EVENT_POINTER_LEAVE: i32 = 20
 pub const EVENT_DOUBLE_CLICK: i32 = 21
 pub const EVENT_SCROLL_HORIZONTAL: i32 = 22
+pub const EVENT_KEY_UP: i32 = 23
+pub const EVENT_KEY_CANCEL: i32 = 24
+// Only on EVENT_KEY in a key-lifecycle opt-in window: native repeat bit.
+pub const MOD_KEY_REPEAT: u32 = 8
 // Additive native modifier bit; Shift=1 and Ctrl=2 remain unchanged.
 pub const MOD_ALT: u32 = 4
 

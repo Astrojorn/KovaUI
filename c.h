@@ -17,6 +17,7 @@ int32_t kui_window_close(uint32_t id);
 int32_t kui_window_double_click(uint32_t id,int32_t enabled);
 int32_t kui_window_pointer_hover(uint32_t id,int32_t enabled);
 int32_t kui_window_horizontal_wheel(uint32_t id,int32_t enabled);
+int32_t kui_window_key_lifecycle(uint32_t id,int32_t enabled);
 int32_t kui_window_defer_close(uint32_t id,int32_t enabled);
 int32_t kui_window_resolve_close(uint32_t id,uint32_t serial,int32_t accept);
 int32_t kui_menu_add(const char *group,const char *name,uint32_t command);
