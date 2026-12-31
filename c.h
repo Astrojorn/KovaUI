@@ -83,6 +83,12 @@ void kui_document_clipboard_free(uint8_t *data);
 /* Immutable native styled-run layout handles; byte positions are UTF-8 grapheme boundaries. */
 typedef struct KuiTextSpan { size_t start,end; uint32_t flags,foreground; } KuiTextSpan;
 typedef struct KuiTextBackground { size_t start,end; uint32_t rgb; } KuiTextBackground;
+typedef struct KuiRichGeometryPart { uint32_t layout; size_t start,end; float y; } KuiRichGeometryPart;
+typedef struct KuiRichGeometryCaret { size_t offset; float x,y,h; } KuiRichGeometryCaret;
+typedef struct KuiRichGeometryCell { size_t start,end,left_hit,right_hit; float x,y,w,h,pivot; } KuiRichGeometryCell;
+int32_t kui_span_layout_prepare_access(uint32_t id);
+int32_t kui_access_rich_view(uint32_t id,const uint8_t *text,size_t len,const KuiRichGeometryPart *parts,size_t part_count,float x,float y,float w,float h,float scroll_x,float scroll_y,int32_t actions);
+KuiTextAction kui_access_take_rich(uint32_t serial,uint32_t id,const uint8_t *text,size_t len,const KuiRichGeometryPart *parts,size_t part_count);
 typedef struct KuiSpanMetrics { float width,height; uint32_t lines; int32_t valid; } KuiSpanMetrics;
 typedef struct KuiSpanCaret { float x,y,height; int32_t valid; } KuiSpanCaret;
 typedef struct KuiSpanHit { size_t offset; int32_t valid,inside,trailing; } KuiSpanHit;

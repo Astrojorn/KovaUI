@@ -114,16 +114,18 @@ pub struct ControlState {
 pub struct Ui {
     items: List<Widget>,
     focused: u32,
+    rich_views: List<RichAccessView>,
 }
 
 pub fn Ui.new() Ui {
-    return Ui{ items: List<Widget>.new(), focused: 0 }
+    return Ui{ items: List<Widget>.new(), focused: 0, rich_views: List<RichAccessView>.new() }
 }
 
 // Keep focus by ID across layout rebuilds. IDs must be non-zero and unique for interactive
 // controls. Decorative widgets use zero and are not focusable.
 pub fn (ui: mut Ui)->clear() {
     ui.items->clear()
+    ui.rich_views->clear()
 }
 
 pub fn (ui: mut Ui)->focus(id: u32) bool {

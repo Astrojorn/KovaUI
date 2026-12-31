@@ -1,0 +1,24 @@
+import std::testing
+
+test "rich accessibility geometry registration is explicit and frame-scoped" {
+    var ui = Ui.new()
+    let view = Rect.new(0, 0, 120, 80)
+    let editor = TextEdit.new_wrapped("abc")
+    testing::expect(!ui->rich_span_geometry(1, 1, view, 0, 0, false))
+    testing::expect(ui->field_document(1, view, "rich", editor, true))
+    testing::expect(ui->rich_span_geometry(1, 0, view, 0, 0, false))
+    testing::expect(!ui->rich_span_geometry(1, 2, view, 0, 0, true))
+    testing::expect(
+        ui.rich_views.len() == 1 && ui.rich_views[0].parts.len() == 0 && !ui.rich_views[0].actions,
+    )
+    ui->clear()
+    testing::expect(ui.rich_views.len() == 0 && ui.rich_access_index(1) == null)
+}
+
+#c(thread_bound)
+test "rich access preparation and actions fail closed without owner and identity" {
+    testing::expect(!span_layout_prepare_access(1))
+    let e = Event{ kind: EVENT_ACCESS_TEXT, x: 0, y: 0, width: 0, height: 0, value: 7, mods: 1 }
+    let r: RichTextAction = e.rich_span_action(7, "abc", 1)
+    testing::expect(!r.valid)
+}

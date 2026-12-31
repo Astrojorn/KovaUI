@@ -21,8 +21,11 @@
 #define ACTION_MAX 16
 #define KUI_KIND_TAB_LIST 9
 #define KUI_KIND_TAB_ITEM 10
+#define RICH_GEOMETRY_MAX 4097u
+#define RICH_VIEW_MAX 2u
 typedef struct TextView {float x,y,w,h,size,scroll_x,scroll_y,wrap_width;int valid;} TextView;
-typedef struct PendingTextAction {uint32_t serial,id;uint64_t revision;int kind,left,right,dispatched;} PendingTextAction;
+typedef struct PendingTextAction {uint32_t serial,id;uint64_t revision;int kind,left,right,dispatched;uint64_t geometry_key;} PendingTextAction;
+typedef struct RichGeometry {volatile LONG refs;uint64_t key;size_t caret_count,cell_count;KuiRichGeometryCaret *carets;KuiRichGeometryCell *cells;} RichGeometry;
 typedef struct Node {
     uint32_t id,parent;
     int kind,enabled,checked,live_setting;
@@ -35,6 +38,7 @@ typedef struct Node {
     int units, left, right, document;
     uint64_t revision;
     TextView view;
+    RichGeometry *rich;int rich_intent,rich_actions;
 } Node;
 typedef struct Snapshot { unsigned count; uint32_t focused; Node nodes[A11Y_MAX]; } Snapshot;
 struct AccessibleState {
@@ -71,6 +75,8 @@ static IValueProviderVtbl value_v;
 static ITextProviderVtbl text_v;
 static ISelectionProviderVtbl selection_v;
 static ISelectionItemProviderVtbl selection_item_v;
+static RichGeometry *rich_retain(RichGeometry *g){if(g)InterlockedIncrement(&g->refs);return g;}
+static void rich_release(RichGeometry *g){if(g&&!InterlockedDecrement(&g->refs))HeapFree(GetProcessHeap(),0,g);}
 static void state_ref(AccessibleState *s){InterlockedIncrement(&s->refs);}
 static void state_unref(AccessibleState *s){if(!InterlockedDecrement(&s->refs))HeapFree(GetProcessHeap(),0,s);}
 AccessibleState *access_new(HWND hwnd,uint32_t window_id){
@@ -79,7 +85,7 @@ AccessibleState *access_new(HWND hwnd,uint32_t window_id){
     s->refs=1;InitializeSRWLock(&s->lock);s->hwnd=hwnd;s->thread=GetCurrentThreadId();s->window_id=window_id;return s;
 }
 static void clear_values(Snapshot *snap){
-    for(unsigned i=0;i<snap->count;i++){WCHAR *v=snap->nodes[i].value;if(v){HeapFree(GetProcessHeap(),0,v);snap->nodes[i].value=NULL;}if(snap->nodes[i].boundary){HeapFree(GetProcessHeap(),0,snap->nodes[i].boundary);snap->nodes[i].boundary=NULL;}if(snap->nodes[i].style){HeapFree(GetProcessHeap(),0,snap->nodes[i].style);snap->nodes[i].style=NULL;}}
+    for(unsigned i=0;i<snap->count;i++){WCHAR *v=snap->nodes[i].value;if(v){HeapFree(GetProcessHeap(),0,v);snap->nodes[i].value=NULL;}if(snap->nodes[i].boundary){HeapFree(GetProcessHeap(),0,snap->nodes[i].boundary);snap->nodes[i].boundary=NULL;}if(snap->nodes[i].style){HeapFree(GetProcessHeap(),0,snap->nodes[i].style);snap->nodes[i].style=NULL;}rich_release(snap->nodes[i].rich);snap->nodes[i].rich=NULL;}
     snap->count=0;
 }
 void access_destroy(AccessibleState *s){if(!s)return;AcquireSRWLockExclusive(&s->lock);s->hwnd=NULL;memset(s->actions,0,sizeof s->actions);clear_values(&s->published);clear_values(&s->staging);ReleaseSRWLockExclusive(&s->lock);state_unref(s);}
@@ -161,9 +167,57 @@ int access_style(AccessibleState *s,uint32_t id,const uint8_t *text,size_t len,c
 int access_view(AccessibleState *s,uint32_t id,float x,float y,float w,float h,float size,float scroll_x,float scroll_y,float wrap_width){
     if(!s||!isfinite(x)||!isfinite(y)||!isfinite(w)||!isfinite(h)||!isfinite(x+w)||!isfinite(y+h)||w<=0||h<=0||!isfinite(size)||size<1||size>100||
        !isfinite(scroll_x)||!isfinite(scroll_y)||scroll_x<0||scroll_y<0||!isfinite(wrap_width)||wrap_width<0||wrap_width>w+0.01f)return 0;
-    Node *n=node(&s->staging,id);if(!n||!n->document)return 0;
+    Node *n=node(&s->staging,id);if(!n||!n->document||n->rich_intent)return 0;
     if(x<n->x-0.01f||y<n->y-0.01f||x+w>n->x+n->w+0.01f||y+h>n->y+n->h+0.01f)return 0;
     n->view=(TextView){x,y,w,h,size,scroll_x,scroll_y,wrap_width,1};return 1;
+}
+// The renderer supplies exact UTF-8 positions from its immutable live layouts. Convert once into
+// the provider's committed UTF-16 coordinate space, verify all boundaries/geometry and make an
+// owned immutable snapshot. No Kova pointers or render COM objects escape the owner thread.
+void access_rich_mark(AccessibleState *s,uint32_t id){if(s){Node *n=node(&s->staging,id);if(n&&n->document&&!n->rich){n->rich_intent=1;n->view.valid=0;}}}
+static Node *rich_target(AccessibleState *s,uint32_t id,const uint8_t *text,size_t len,float x,float y,float w,float h,float sx,float sy){
+    if(!s||len>4096||(len&&!text))return NULL;
+    Node *n=node(&s->staging,id);if(!n||!n->document||n->rich)return NULL;n->rich_intent=1;n->view.valid=0;
+    if(!isfinite(x)||!isfinite(y)||!isfinite(w)||!isfinite(h)||!isfinite(x+w)||!isfinite(y+h)||w<=0||h<=0||!isfinite(sx)||!isfinite(sy)||sx<0||sy<0||x<n->x-.01f||y<n->y-.01f||x+w>n->x+n->w+.01f||y+h>n->y+n->h+.01f)return NULL;
+    unsigned views=0;for(unsigned i=0;i<s->staging.count;i++)if(s->staging.nodes[i].rich)views++;
+    if(views>=RICH_VIEW_MAX)return NULL;
+    WCHAR wide[4096];int units=len?MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,(const char*)text,(int)len,wide,4096):0;
+    if((len&&!units)||units!=n->units||memcmp(wide,n->value,(size_t)units*sizeof(WCHAR)))return NULL;
+    return n;
+}
+static void rich_install(Node *n,RichGeometry *g,float x,float y,float w,float h,float sx,float sy,int actions){
+    n->rich=g;n->rich_actions=!!actions;n->view=(TextView){x,y,w,h,0,sx,sy,0,1};
+}
+int access_rich_reuse(AccessibleState *s,uint32_t id,const uint8_t *text,size_t len,size_t nc,size_t nr,uint64_t key,float x,float y,float w,float h,float sx,float sy,int actions){
+    Node *n=rich_target(s,id,text,len,x,y,w,h,sx,sy);if(!n||!key||(actions!=0&&actions!=1))return 0;
+    RichGeometry *g=NULL;AcquireSRWLockShared(&s->lock);Node *old=node(&s->published,id);
+    if(old&&old->rich&&old->units==n->units&&!memcmp(old->value,n->value,(size_t)n->units*sizeof(WCHAR))&&old->rich->key==key&&old->rich->caret_count==nc&&old->rich->cell_count==nr)g=rich_retain(old->rich);
+    ReleaseSRWLockShared(&s->lock);if(!g)return 0;rich_install(n,g,x,y,w,h,sx,sy,actions);return 1;
+}
+int access_rich_geometry(AccessibleState *s,uint32_t id,const uint8_t *text,size_t len,const KuiRichGeometryCaret *carets,size_t nc,const KuiRichGeometryCell *cells,size_t nr,uint64_t key,float x,float y,float w,float h,float sx,float sy,int actions){
+    Node *n=rich_target(s,id,text,len,x,y,w,h,sx,sy);
+    if(!n||!key||!carets||!nc||nc>RICH_GEOMETRY_MAX||nr>RICH_GEOMETRY_MAX||(!cells&&nr)||(actions!=0&&actions!=1))return 0;
+    uint16_t map[4097];memset(map,0xff,sizeof map);size_t b=0;int u=0;
+    while(b<len){if(n->boundary[u])map[b]=(uint16_t)u;unsigned c=text[b];b+=c<0x80?1:c<0xe0?2:c<0xf0?3:4;u+=c>=0xf0?2:1;}
+    if(b!=len||u!=n->units)return 0;map[len]=(uint16_t)u;
+    size_t expected=0;for(size_t i=0;i<=len;i++)if(map[i]!=UINT16_MAX)expected++;
+    if(nc!=expected)return 0;
+    size_t sz=sizeof(RichGeometry)+nc*sizeof *carets+nr*sizeof *cells;
+    RichGeometry *g=HeapAlloc(GetProcessHeap(),0,sz);if(!g)return 0;
+    g->refs=1;g->key=key;g->caret_count=nc;g->cell_count=nr;g->carets=(KuiRichGeometryCaret*)(g+1);g->cells=(KuiRichGeometryCell*)(g->carets+nc);
+    size_t previous=0;
+    for(size_t i=0;i<nc;i++){
+        KuiRichGeometryCaret c=carets[i];if(c.offset>len||map[c.offset]==UINT16_MAX||(i&&c.offset<=previous)||(!i&&c.offset)||!isfinite(c.x)||!isfinite(c.y)||!isfinite(c.h)||c.h<=0||!isfinite(c.y+c.h))goto fail;
+        previous=c.offset;c.offset=map[c.offset];g->carets[i]=c;
+    }
+    if(previous!=len)goto fail;
+    previous=0;
+    for(size_t i=0;i<nr;i++){
+        KuiRichGeometryCell c=cells[i];if(c.start>=c.end||c.end>len||c.left_hit>len||c.right_hit>len||map[c.start]==UINT16_MAX||map[c.end]==UINT16_MAX||map[c.left_hit]==UINT16_MAX||map[c.right_hit]==UINT16_MAX||(i&&c.start<previous)||!isfinite(c.x)||!isfinite(c.y)||!isfinite(c.w)||!isfinite(c.h)||!isfinite(c.x+c.w)||!isfinite(c.y+c.h)||c.w<=0||c.h<=0||!isfinite(c.pivot)||c.pivot<c.x||c.pivot>c.x+c.w)goto fail;
+        previous=c.start;c.start=map[c.start];c.end=map[c.end];c.left_hit=map[c.left_hit];c.right_hit=map[c.right_hit];g->cells[i]=c;
+    }
+    rich_install(n,g,x,y,w,h,sx,sy,actions);return 1;
+fail:rich_release(g);return 0;
 }
 // Actions contain no cross-thread pointers. A one-time serial references a
 // bounded local queue and is checked again when the Kova owner consumes it.
@@ -174,7 +228,7 @@ static PendingTextAction *pending(AccessibleState *s,uint32_t serial){
 }
 static int action_live(AccessibleState *s,PendingTextAction *a){
     Node *n=node(&s->published,a->id);
-    return s->hwnd&&n&&n->document&&n->enabled&&n->view.valid&&n->revision==a->revision;
+    return s->hwnd&&n&&n->document&&n->enabled&&n->view.valid&&n->revision==a->revision&&(!n->rich||n->rich_actions)&&a->geometry_key==(n->rich?n->rich->key:0);
 }
 uint32_t access_action_id(AccessibleState *s,uint32_t serial){
     if(!s)return 0;uint32_t id=0;AcquireSRWLockExclusive(&s->lock);
@@ -182,14 +236,14 @@ uint32_t access_action_id(AccessibleState *s,uint32_t serial){
     if(a&&!a->dispatched){if(action_live(s,a)){a->dispatched=1;id=a->id;}else a->serial=0;}
     ReleaseSRWLockExclusive(&s->lock);return id;
 }
-KuiTextAction access_take(AccessibleState *s,uint32_t serial,uint32_t id,const uint8_t *text,size_t len){
+static KuiTextAction access_take_impl(AccessibleState *s,uint32_t serial,uint32_t id,const uint8_t *text,size_t len,uint64_t key){
     KuiTextAction out={0};
     if(!s||len>4096||(len&&(!text||memchr(text,0,len))))return out;
     WCHAR wide[4096];int units=len?MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,(const char*)text,(int)len,wide,4096):0;
     if(len&&!units)return out;
     AcquireSRWLockExclusive(&s->lock);PendingTextAction *a=pending(s,serial);
     if(a&&a->id==id&&a->dispatched){
-        if(action_live(s,a)){Node *n=node(&s->published,id);
+        if(action_live(s,a)&&a->geometry_key==key){Node *n=node(&s->published,id);
             // Exact current model comparison also guards against queued keyboard edits
             // that have changed Kova state before the next accessibility publication.
             if(units==n->units&&!memcmp(wide,n->value,(size_t)units*sizeof(WCHAR))){
@@ -202,6 +256,8 @@ KuiTextAction access_take(AccessibleState *s,uint32_t serial,uint32_t id,const u
     }
     ReleaseSRWLockExclusive(&s->lock);return out;
 }
+KuiTextAction access_take(AccessibleState *s,uint32_t serial,uint32_t id,const uint8_t *text,size_t len){return access_take_impl(s,serial,id,text,len,0);}
+KuiTextAction access_take_rich(AccessibleState *s,uint32_t serial,uint32_t id,const uint8_t *text,size_t len,uint64_t key){if(!key)return (KuiTextAction){0};return access_take_impl(s,serial,id,text,len,key);}
 static Provider *provider(AccessibleState *s,uint32_t id){
     Provider *p=HeapAlloc(GetProcessHeap(),HEAP_ZERO_MEMORY,sizeof *p);
     if(!p)return NULL;
@@ -217,7 +273,7 @@ static int copy_node(Provider *p,Node *out,HWND *hwnd){
     AcquireSRWLockShared(&s->lock);
     if(s->hwnd){
         Node *n=node(&s->published,p->id);
-        if(!p->id||n){if(out&&n){*out=*n;out->value=NULL;out->boundary=NULL;out->style=NULL;}if(hwnd)*hwnd=s->hwnd;ok=1;}
+        if(!p->id||n){if(out&&n){*out=*n;out->value=NULL;out->boundary=NULL;out->style=NULL;out->rich=NULL;}if(hwnd)*hwnd=s->hwnd;ok=1;}
     }
     ReleaseSRWLockShared(&s->lock);return ok;
 }
@@ -563,7 +619,7 @@ static HRESULT STDMETHODCALLTYPE range_find_text(ITextRangeProvider *i,BSTR text
 static HRESULT STDMETHODCALLTYPE range_attribute(ITextRangeProvider *i,TEXTATTRIBUTEID attr,VARIANT *out){
     VariantInit(out);TextRange *r=range_obj(i);
     int bit=attr==UIA_FontWeightAttributeId?1:attr==UIA_IsItalicAttributeId?2:attr==UIA_UnderlineStyleAttributeId?4:0;
-    AcquireSRWLockShared(&r->state->lock);Node *n=range_node(r);int valid=n!=NULL,mixed=0,flag=0;
+    AcquireSRWLockShared(&r->state->lock);Node *n=range_node(r);int valid=n!=NULL,mixed=0,flag=0,rich=n&&n->rich_intent;
     if(n&&bit&&n->style&&n->units){
         int a,b;endpoints(r,&a,&b);
         if(a==b){if(a==n->units)a--;b=a+1;}
@@ -571,7 +627,7 @@ static HRESULT STDMETHODCALLTYPE range_attribute(ITextRangeProvider *i,TEXTATTRI
         for(int j=a+1;j<b;j++)if(((n->style[j]&bit)!=0)!=flag){mixed=1;break;}
     }
     ReleaseSRWLockShared(&r->state->lock);if(!valid)return UIA_E_ELEMENTNOTAVAILABLE;
-    if(bit&&!mixed){
+    if(bit&&!mixed&&!rich){
         if(bit==2)set_bool(out,flag);
         else set_int(out,bit==1?(flag?700:400):(flag?1:0));
         return S_OK;
@@ -588,33 +644,34 @@ static HRESULT range_unimplemented(TextRange *r){
 // neither the renderer's COM objects nor the window lock escape to DirectWrite.
 typedef struct TextGeometry {
     AccessibleState *state;uint32_t id;uint64_t revision;HWND hwnd;
-    TextView view;int units,visible,styled;WCHAR value[4097];uint8_t boundary[4097],style[4096];
+    TextView view;int units,visible,styled,window_visible;WCHAR value[4097];uint8_t boundary[4097],style[4096];RichGeometry *rich;
     POINT origin;RECT client;double scale,clip_l,clip_t,clip_r,clip_b;
 } TextGeometry;
+static void geometry_drop(TextGeometry *g){rich_release(g->rich);g->rich=NULL;}
 static HRESULT geometry_load(AccessibleState *s,uint32_t id,uint64_t revision,TextGeometry *g){
     ZeroMemory(g,sizeof *g);HRESULT hr=UIA_E_ELEMENTNOTAVAILABLE;
     AcquireSRWLockShared(&s->lock);Node *n=node(&s->published,id);
     if(s->hwnd&&n&&n->document&&(!revision||n->revision==revision)){
         if(!n->view.valid)hr=UIA_E_NOTSUPPORTED;
-        else{g->state=s;g->id=id;g->revision=n->revision;g->hwnd=s->hwnd;g->view=n->view;g->units=n->units;
+        else{g->state=s;g->id=id;g->revision=n->revision;g->hwnd=s->hwnd;g->view=n->view;g->units=n->units;g->rich=rich_retain(n->rich);
             memcpy(g->value,n->value,((size_t)n->units+1)*sizeof(WCHAR));memcpy(g->boundary,n->boundary,(size_t)n->units+1);if(n->style){g->styled=1;memcpy(g->style,n->style,(size_t)n->units);}hr=S_OK;}
     }
     ReleaseSRWLockShared(&s->lock);if(FAILED(hr))return hr;
-    if(!ClientToScreen(g->hwnd,&g->origin)||!GetClientRect(g->hwnd,&g->client))return UIA_E_ELEMENTNOTAVAILABLE;
-    g->scale=GetDpiForWindow(g->hwnd)/96.0;if(g->scale<=0)return UIA_E_ELEMENTNOTAVAILABLE;
+    if(!ClientToScreen(g->hwnd,&g->origin)||!GetClientRect(g->hwnd,&g->client)){geometry_drop(g);return UIA_E_ELEMENTNOTAVAILABLE;}
+    g->scale=GetDpiForWindow(g->hwnd)/96.0;if(g->scale<=0){geometry_drop(g);return UIA_E_ELEMENTNOTAVAILABLE;}
     TextView v=g->view;
     g->clip_l=fmax(0,v.x);g->clip_t=fmax(0,v.y);
     g->clip_r=fmin(g->client.right/g->scale,v.x+v.w);g->clip_b=fmin(g->client.bottom/g->scale,v.y+v.h);
-    g->visible=IsWindowVisible(g->hwnd)&&!IsIconic(g->hwnd)&&g->clip_r>g->clip_l&&g->clip_b>g->clip_t;
+    g->window_visible=IsWindowVisible(g->hwnd)&&!IsIconic(g->hwnd);g->visible=g->window_visible&&g->clip_r>g->clip_l&&g->clip_b>g->clip_t;
     return S_OK;
 }
 static int geometry_current(TextGeometry *g){
     AccessibleState *s=g->state;int valid=0;AcquireSRWLockShared(&s->lock);Node *n=node(&s->published,g->id);
-    if(s->hwnd==g->hwnd&&n&&n->document&&n->revision==g->revision&&!memcmp(&n->view,&g->view,sizeof(TextView))&&g->styled==(n->style!=NULL)&&(!n->style||!memcmp(n->style,g->style,(size_t)n->units)))valid=1;
+    if(s->hwnd==g->hwnd&&n&&n->document&&n->revision==g->revision&&!memcmp(&n->view,&g->view,sizeof(TextView))&&g->styled==(n->style!=NULL)&&(!n->style||!memcmp(n->style,g->style,(size_t)n->units))&&((!n->rich&&!g->rich)||(n->rich&&g->rich&&n->rich->key==g->rich->key&&n->rich->caret_count==g->rich->caret_count&&n->rich->cell_count==g->rich->cell_count)))valid=1;
     ReleaseSRWLockShared(&s->lock);
     if(!valid)return 0;
     POINT now={0};RECT client={0};
-    return ClientToScreen(g->hwnd,&now)&&GetClientRect(g->hwnd,&client)&&now.x==g->origin.x&&now.y==g->origin.y&&EqualRect(&client,&g->client)&&GetDpiForWindow(g->hwnd)/96.0==g->scale;
+    return (IsWindowVisible(g->hwnd)&&!IsIconic(g->hwnd))==g->window_visible&&ClientToScreen(g->hwnd,&now)&&GetClientRect(g->hwnd,&client)&&now.x==g->origin.x&&now.y==g->origin.y&&EqualRect(&client,&g->client)&&GetDpiForWindow(g->hwnd)/96.0==g->scale;
 }
 static HRESULT geometry_layout(TextGeometry *g,IDWriteTextLayout **out){
     *out=NULL;IDWriteFactory *f=NULL;IDWriteTextFormat *format=NULL;
@@ -651,9 +708,38 @@ static HRESULT cluster_visible(TextGeometry *g,IDWriteTextLayout *layout,int a,i
     if(SUCCEEDED(hr))for(UINT32 j=0;j<count;j++)if(visible_box(g,&m[j],NULL)){*visible=1;break;}
     if(m!=small&&m)HeapFree(GetProcessHeap(),0,m);return hr;
 }
+static int rich_visible_box(TextGeometry *g,const KuiRichGeometryCell *c,double *out){
+    if(!g->visible)return 0;TextView v=g->view;double x=v.x-v.scroll_x+c->x,y=v.y-v.scroll_y+c->y;
+    double l=fmax(g->clip_l,x),t=fmax(g->clip_t,y),r=fmin(g->clip_r,x+c->w),b=fmin(g->clip_b,y+c->h);
+    if(r<=l||b<=t)return 0;if(out){out[0]=g->origin.x+l*g->scale;out[1]=g->origin.y+t*g->scale;out[2]=(r-l)*g->scale;out[3]=(b-t)*g->scale;}return 1;
+}
+static int rich_caret_visible(TextGeometry *g,const KuiRichGeometryCaret *c){
+    double x=g->view.x-g->view.scroll_x+c->x,y=g->view.y-g->view.scroll_y+c->y;
+    return g->visible&&x>=g->clip_l&&x<=g->clip_r&&y<g->clip_b&&y+c->h>g->clip_t;
+}
+static HRESULT rich_range_rectangles(TextGeometry *g,int a,int b,SAFEARRAY **out){
+    RichGeometry *rich=g->rich;size_t used=0;double *rects=NULL;
+    if(a!=b&&g->visible&&rich->cell_count){
+        rects=HeapAlloc(GetProcessHeap(),0,rich->cell_count*4*sizeof *rects);if(!rects){geometry_drop(g);return E_OUTOFMEMORY;}
+        for(size_t i=0;i<rich->cell_count;i++){
+            const KuiRichGeometryCell *c=&rich->cells[i];double box[4];
+            if(c->end<=(size_t)a||c->start>=(size_t)b||!rich_visible_box(g,c,box))continue;
+            // Adjacent/overlapping grapheme rectangles on the same visual row describe one
+            // continuous range. Preserve disjoint bidi runs as separate boxes.
+            double *prev=used?rects+(used-1)*4:NULL;
+            if(prev&&fabs(prev[1]-box[1])<.05&&fabs(prev[3]-box[3])<.05&&box[0]<=prev[0]+prev[2]+.05&&prev[0]<=box[0]+box[2]+.05){double l=fmin(prev[0],box[0]),r=fmax(prev[0]+prev[2],box[0]+box[2]);prev[0]=l;prev[2]=r-l;}
+            else{memcpy(rects+used*4,box,sizeof box);used++;}
+        }
+    }
+    if(!geometry_current(g)){if(rects)HeapFree(GetProcessHeap(),0,rects);geometry_drop(g);return UIA_E_ELEMENTNOTAVAILABLE;}
+    SAFEARRAY *arr=SafeArrayCreateVector(VT_R8,0,(ULONG)(used*4));HRESULT hr=arr?S_OK:E_OUTOFMEMORY;
+    if(arr&&used){double *values=NULL;hr=SafeArrayAccessData(arr,(void**)&values);if(SUCCEEDED(hr)){memcpy(values,rects,used*4*sizeof *rects);SafeArrayUnaccessData(arr);}}
+    if(rects)HeapFree(GetProcessHeap(),0,rects);geometry_drop(g);if(FAILED(hr)){if(arr)SafeArrayDestroy(arr);return hr;}*out=arr;return S_OK;
+}
 static HRESULT STDMETHODCALLTYPE range_rectangles(ITextRangeProvider *i,SAFEARRAY **out){
     *out=NULL;TextRange *r=range_obj(i);TextGeometry g;HRESULT hr=geometry_load(r->state,r->id,r->revision,&g);if(FAILED(hr))return hr;
-    int a,b;endpoints(r,&a,&b);if(a<0||b<a||b>g.units)return UIA_E_ELEMENTNOTAVAILABLE;
+    int a,b;endpoints(r,&a,&b);if(a<0||b<a||b>g.units){geometry_drop(&g);return UIA_E_ELEMENTNOTAVAILABLE;}
+    if(g.rich)return rich_range_rectangles(&g,a,b,out);
     IDWriteTextLayout *layout=NULL;DWRITE_HIT_TEST_METRICS *m=NULL;UINT32 count=0,visible=0;
     if(a!=b&&g.visible){hr=geometry_layout(&g,&layout);if(SUCCEEDED(hr))hr=hit_metrics(layout,a,b,&m,&count);
         if(layout)IDWriteTextLayout_Release(layout);
@@ -714,14 +800,14 @@ static HRESULT queue_text_action(TextRange *r,int kind){
     if(n){
         if(n->kind==1)hr=UIA_E_NOTSUPPORTED;
         else if(!n->enabled)hr=UIA_E_ELEMENTNOTENABLED;
-        else if(!n->view.valid)hr=UIA_E_NOTSUPPORTED;
+        else if(!n->view.valid||(n->rich&&!n->rich_actions))hr=UIA_E_NOTSUPPORTED;
         else{
             hr=HRESULT_FROM_WIN32(ERROR_BUSY);
             for(unsigned j=0;j<ACTION_MAX;j++)if(!s->actions[j].serial){
                 if(s->serial==UINT32_MAX)break;
                 int a,b;endpoints(r,&a,&b);
                 uint32_t serial=++s->serial;
-                s->actions[j]=(PendingTextAction){serial,r->id,r->revision,kind,a,b,0};
+                s->actions[j]=(PendingTextAction){serial,r->id,r->revision,kind,a,b,0,n->rich?n->rich->key:0};
                 if(PostMessageW(s->hwnd,KUI_ACCESS_TEXT,(WPARAM)serial,(LPARAM)s->window_id))hr=S_OK;
                 else{s->actions[j].serial=0;hr=E_FAIL;}
                 break;
@@ -751,8 +837,44 @@ static HRESULT text_unimplemented(Provider *p){
     AcquireSRWLockShared(&p->state->lock);int ok=doc_node(p)!=NULL;ReleaseSRWLockShared(&p->state->lock);
     return ok?UIA_E_NOTSUPPORTED:UIA_E_ELEMENTNOTAVAILABLE;
 }
+static HRESULT rich_text_visible(Provider *p,TextGeometry *g,SAFEARRAY **out){
+    RichGeometry *rich=g->rich;int spans[4096][2];unsigned count=0;size_t ci=0,ri=0;
+    if(g->visible)for(size_t a=0;a<(size_t)g->units;){size_t b=a+1;while(b<(size_t)g->units&&!g->boundary[b])b++;int visible=0;
+        while(ri<rich->cell_count&&rich->cells[ri].end<=a)ri++;
+        for(size_t j=ri;j<rich->cell_count&&rich->cells[j].start<b;j++)if(rich_visible_box(g,&rich->cells[j],NULL)){visible=1;break;}
+        while(ci<rich->caret_count&&rich->carets[ci].offset<a)ci++;
+        if(!visible&&ci<rich->caret_count&&rich->carets[ci].offset==a&&g->value[a]==L'\n')visible=rich_caret_visible(g,&rich->carets[ci]);
+        if(visible){if(count&&spans[count-1][1]==(int)a)spans[count-1][1]=(int)b;else{spans[count][0]=(int)a;spans[count][1]=(int)b;count++;}}
+        a=b;
+    }
+    if(!geometry_current(g)){geometry_drop(g);return UIA_E_ELEMENTNOTAVAILABLE;}
+    uint64_t revision=g->revision;geometry_drop(g);SAFEARRAY *arr=SafeArrayCreateVector(VT_UNKNOWN,0,count);if(!arr)return E_OUTOFMEMORY;
+    for(unsigned j=0;j<count;j++){ITextRangeProvider *range=NULL;HRESULT hr=range_make(p->state,p->id,revision,spans[j][0],spans[j][1],&range);if(SUCCEEDED(hr)){LONG index=(LONG)j;hr=SafeArrayPutElement(arr,&index,range);ITextRangeProvider_Release(range);}if(FAILED(hr)){SafeArrayDestroy(arr);return hr;}}
+    *out=arr;return S_OK;
+}
+static double rich_axis_distance(double value,double start,double end){return value<start?start-value:value>end?value-end:0;}
+static HRESULT rich_text_point(Provider *p,TextGeometry *g,struct UiaPoint point,ITextRangeProvider **out){
+    if(!g->visible){geometry_drop(g);return UIA_E_NOTSUPPORTED;}
+    double x=fmin(g->clip_r,fmax(g->clip_l,(point.x-g->origin.x)/g->scale))-g->view.x+g->view.scroll_x;
+    double y=fmin(g->clip_b,fmax(g->clip_t,(point.y-g->origin.y)/g->scale))-g->view.y+g->view.scroll_y;
+    double best_y=HUGE_VAL,best_x=HUGE_VAL;size_t offset=0;int found=0;RichGeometry *rich=g->rich;
+    for(size_t i=0;i<rich->cell_count;i++){
+        const KuiRichGeometryCell *c=&rich->cells[i];if(!rich_visible_box(g,c,NULL))continue;
+        double dy=rich_axis_distance(y,c->y,c->y+c->h),dx=rich_axis_distance(x,c->x,c->x+c->w);
+        if(!found||dy<best_y||(dy==best_y&&dx<best_x)){best_y=dy;best_x=dx;offset=x<c->pivot?c->left_hit:c->right_hit;found=1;}
+    }
+    // Blank rows and points outside a painted glyph use actual caret geometry; cell samples win
+    // equal-distance ties, preserving the native captured leading/trailing threshold.
+    for(size_t i=0;i<rich->caret_count;i++){
+        const KuiRichGeometryCaret *c=&rich->carets[i];if(!rich_caret_visible(g,c))continue;
+        double dy=rich_axis_distance(y,c->y,c->y+c->h),dx=fabs(x-c->x);
+        if(!found||dy<best_y||(dy==best_y&&dx<best_x)){best_y=dy;best_x=dx;offset=c->offset;found=1;}
+    }
+    HRESULT hr=!found?UIA_E_NOTSUPPORTED:!geometry_current(g)?UIA_E_ELEMENTNOTAVAILABLE:range_make(p->state,p->id,g->revision,(int)offset,(int)offset,out);geometry_drop(g);return hr;
+}
 static HRESULT STDMETHODCALLTYPE text_visible(ITextProvider *i,SAFEARRAY **out){
     *out=NULL;Provider *p=OBJ(i,text);TextGeometry g;HRESULT hr=geometry_load(p->state,p->id,0,&g);if(FAILED(hr))return hr;
+    if(g.rich)return rich_text_visible(p,&g,out);
     // Group adjacent visible graphemes; offscreen text is excluded, including
     // horizontal clipping in unwrapped editors. One bounded pass on demand.
     int spans[4096][2];unsigned count=0;IDWriteTextLayout *layout=NULL;
@@ -780,6 +902,7 @@ static HRESULT STDMETHODCALLTYPE text_child(ITextProvider *i,IRawElementProvider
 static HRESULT STDMETHODCALLTYPE text_point(ITextProvider *i,struct UiaPoint point,ITextRangeProvider **out){
     *out=NULL;if(!isfinite(point.x)||!isfinite(point.y))return E_INVALIDARG;
     Provider *p=OBJ(i,text);TextGeometry g;HRESULT hr=geometry_load(p->state,p->id,0,&g);if(FAILED(hr))return hr;
+    if(g.rich)return rich_text_point(p,&g,point,out);
     if(!g.visible)return UIA_E_NOTSUPPORTED;
     IDWriteTextLayout *layout=NULL;hr=geometry_layout(&g,&layout);if(FAILED(hr))return hr;
     double x=fmin(g.clip_r,fmax(g.clip_l,(point.x-g.origin.x)/g.scale));

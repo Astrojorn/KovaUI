@@ -83,3 +83,6 @@ Consumers that need a local-first clipboard with explicit authorization, byte li
 ## Background highlights and native paragraph alignment
 
 Opt-in [decorated spans and mixed paragraphs](SPAN-DECORATION.md) supply independent background paint, real DirectWrite alignment and global caret/hit/selection geometry while preserving the legacy rich span ABI. No automatic UIA editor integration or source parsing is implied.
+
+## Rich accessibility geometry
+Use the explicit [rich UIA snapshot](RICH-ACCESS-GEOMETRY.md) for real span or paragraph layout geometry, rather than exposing a plain TextEdit view for a styled renderer. Actions require explicit consumer handling.

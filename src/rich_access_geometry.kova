@@ -1,0 +1,212 @@
+import c
+
+pub const RICH_ACCESS_SELECT: i32 = 1
+pub const RICH_ACCESS_SCROLL_TOP: i32 = 2
+pub const RICH_ACCESS_SCROLL_BOTTOM: i32 = 3
+
+pub struct RichTextAction {
+    pub kind: i32,
+    pub left: usize,
+    pub right: usize,
+    pub valid: bool,
+}
+
+// Transient per-Ui frame registration. IDs and actual layout handles are copied; no renderer
+// payload or style inferred from TextEdit. Native provider owns its immutable geometry snapshot.
+struct RichAccessView {
+    id: u32,
+    parts: List<c::KuiRichGeometryPart>,
+    viewport: Rect,
+    scroll_x: f32,
+    scroll_y: f32,
+    actions: bool,
+}
+
+fn rich_owner_parts(handle: u32, len: usize) List<c::KuiRichGeometryPart> {
+    var parts = List<c::KuiRichGeometryPart>.new()
+    if handle != 0 {
+        var p = c::KuiRichGeometryPart.zero()
+        p.layout = handle
+        p.start = 0
+        p.end = len
+        p.y = 0
+        parts->push(p)
+    }
+    return parts
+}
+
+fn (layout: ParagraphSpanLayout).rich_owner_parts() List<c::KuiRichGeometryPart> {
+    var parts = List<c::KuiRichGeometryPart>.new()
+    if !layout.metrics.valid {
+        return parts
+    }
+    parts->reserve(layout.rows.len())
+    for row in layout.rows {
+        var p = c::KuiRichGeometryPart.zero()
+        p.layout = row.id
+        p.start = row.range.start
+        p.end = row.range.end
+        p.y = row.y
+        parts->push(p)
+    }
+    return parts
+}
+
+fn (ui: Ui).rich_access_index(id: u32) ?usize {
+    for i in 0..<ui.rich_views.len() {
+        if ui.rich_views[i].id == id {
+            return i
+        }
+    }
+    return null
+}
+
+fn (ui: mut Ui)->add_rich_access_view(
+    id: u32,
+    parts: own List<c::KuiRichGeometryPart>,
+    viewport: Rect,
+    scroll_x: f32,
+    scroll_y: f32,
+    actions: bool,
+) bool {
+    if id == 0 || ui.rich_access_index(id) != null || ui.rich_views.len() >= 128 {
+        return false
+    }
+    var found = false
+    for w in ui.items {
+        if w.id == id && w.kind == KIND_FIELD && w.document {
+            found = true
+            break
+        }
+    }
+    if !found {
+        return false
+    }
+    // Empty/invalid native parts retain a real text-only document, explicitly no fake geometry.
+    ui.rich_views->push(
+        RichAccessView{
+            id: id,
+            parts: own parts,
+            viewport: viewport,
+            scroll_x: scroll_x,
+            scroll_y: scroll_y,
+            actions: actions,
+        },
+    )
+    return true
+}
+
+// Explicit opt-in after field_document registration; viewport and scroll must match the drawn rich
+// layout. `actions=true` only if the consumer handles rich_text_action events on the current
+// layout.
+pub fn (ui: mut Ui)->rich_span_geometry(
+    id: u32,
+    handle: u32,
+    viewport: Rect,
+    scroll_x: f32,
+    scroll_y: f32,
+    actions: bool,
+) bool {
+    var len: usize = 0
+    for w in ui.items {
+        if w.id == id && w.kind == KIND_FIELD && w.document {
+            len = w.value.len()
+            break
+        }
+    }
+    return ui->add_rich_access_view(
+        id,
+        rich_owner_parts(handle, len),
+        viewport,
+        scroll_x,
+        scroll_y,
+        actions,
+    )
+}
+
+pub fn (ui: mut Ui)->rich_paragraph_geometry(
+    id: u32,
+    layout: ParagraphSpanLayout,
+    viewport: Rect,
+    scroll_x: f32,
+    scroll_y: f32,
+    actions: bool,
+) bool {
+    return ui->add_rich_access_view(
+        id,
+        layout.rich_owner_parts(),
+        viewport,
+        scroll_x,
+        scroll_y,
+        actions,
+    )
+}
+
+fn rich_action_invalid() RichTextAction {
+    return RichTextAction{ kind: 0, left: 0, right: 0, valid: false }
+}
+
+#c(thread_bound)
+fn (input: Event).rich_take(id: u32, text: String, parts: []c::KuiRichGeometryPart) RichTextAction {
+    if input.kind != EVENT_ACCESS_TEXT || input.value != i32(id) || parts.len() == 0 {
+        return rich_action_invalid()
+    }
+    let raw: c::KuiTextAction = c::kui_access_take_rich(
+        input.mods,
+        id,
+        text.bytes(),
+        text.len(),
+        parts,
+        parts.len(),
+    )
+    if (
+        raw.kind < RICH_ACCESS_SELECT
+        || raw.kind > RICH_ACCESS_SCROLL_BOTTOM
+        || raw.left > raw.right
+        || usize(raw.right) > text.len()
+    ) {
+        return rich_action_invalid()
+    }
+    return RichTextAction{
+        kind: raw.kind,
+        left: usize(raw.left),
+        right: usize(raw.right),
+        valid: true,
+    }
+}
+
+// Take a one-shot revision-checked action against the CURRENT exact layout/text. The consumer owns
+// selection/scroll mutation and must route only when focus/modal/drag/IME state permits.
+#c(thread_bound)
+pub fn (input: Event).rich_span_action(id: u32, text: String, handle: u32) RichTextAction {
+    return input.rich_take(id, text, rich_owner_parts(handle, text.len()))
+}
+
+#c(thread_bound)
+pub fn (layout: ParagraphSpanLayout).rich_text_action(
+    input: Event,
+    id: u32,
+    text: String,
+) RichTextAction {
+    return input.rich_take(id, text, layout.rich_owner_parts())
+}
+
+// Prepare immutable native hit/range/caret geometry on owner thread OUTSIDE a drawing frame.
+// Accessibility publication only reuses prepared data and never computes new hit geometry in draw.
+#c(thread_bound)
+pub fn span_layout_prepare_access(handle: u32) bool {
+    return c::kui_span_layout_prepare_access(handle) == 1
+}
+
+#c(thread_bound)
+pub fn (layout: ParagraphSpanLayout).prepare_access() bool {
+    if !layout.metrics.valid {
+        return false
+    }
+    for row in layout.rows {
+        if !span_layout_prepare_access(row.id) {
+            return false
+        }
+    }
+    return true
+}
