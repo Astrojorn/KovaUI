@@ -49,6 +49,10 @@ DirectWrite layouts for short blocks (up to 256 UTF-8 bytes) use the existing bo
 
 `TextSpan {start,end,flags,foreground}`, `TEXT_SPAN_BOLD/ITALIC/UNDERLINE/STRIKE/CODE/FOREGROUND`, `span_runs_valid`, `span_layout_create/release`, `span_layout_draw`, `span_layout_metrics/caret/hit`, and `SpanSelectionBuffer` plus `span_layout_selection`. Reusable immutable CPU layout with native DirectWrite wrapping/styles and shared geometry on UTF-8 grapheme offsets. Independent of legacy TextEdit/document/UIA model; see [styled span renderer contract](EDITOR.md#opt-in-literal-styled-spans-and-reusable-geometry-unreleased).
 
+### Static label/status accessibility (unreleased)
+
+`Ui.accessible_label(id,bounds,text)`, `Ui.accessible_status(id,bounds,text,live_setting)`, `Ui.accessible_text(id,bounds,text,live_setting)` and `LIVE_OFF/POLITE/ASSERTIVE`. Explicit enabled/nonfocusable UIA Text role; semantic-only variant avoids painting already-drawn content. Ordinary labels are not exposed. Stable IDs and snapshot-coalesced Name/LiveRegion notifications; see [Windows static Text contract](WINDOWS.md#opt-in-static-uia-text-and-live-status-unreleased).
+
 ## Version 0.2.0
 
 The drawing API remains available. Event now has a defaulted mods field (Shift bit); explicit literals must include mods or defaults (..) when constructed by users. See [components and layout](COMPONENTS.md) for the additional UI API.

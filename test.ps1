@@ -63,6 +63,11 @@ if(!$SkipGpu){
   if($LASTEXITCODE){throw 'Accessibility action QA compile failed'}
   & "$PSScriptRoot/dist/v0.36.0/accessibility-action-test.exe"
   if($LASTEXITCODE){throw 'Accessibility action QA failed'}
+  & clang.exe -std=c17 -O2 -Wall -Wextra "$PSScriptRoot/qa/static-text-provider-test.c" -o "$PSScriptRoot/dist/v0.36.0/static-text-provider-test.exe" -ldwrite -lole32 -luser32 -luiautomationcore -loleaut32
+  if($LASTEXITCODE){throw 'Static text provider QA compile failed'}
+  & "$PSScriptRoot/dist/v0.36.0/static-text-provider-test.exe"
+  if($LASTEXITCODE){throw 'Static text provider QA failed'}
+  Write-Host 'Static Text/LiveRegion provider QA passed'
   & clang.exe -std=c17 -O2 -Wall -Wextra "$PSScriptRoot/qa/input-codec-test.c" "$PSScriptRoot/native/accessibility.c" -o "$PSScriptRoot/dist/v0.36.0/input-codec-test.exe" -ld2d1 -ldwrite -ldxguid -lole32 -luser32 -lgdi32 -limm32 -lcomdlg32 -lwindowscodecs -luiautomationcore -loleaut32
   if($LASTEXITCODE){throw 'Input codec QA compile failed'}
   & "$PSScriptRoot/dist/v0.36.0/input-codec-test.exe"

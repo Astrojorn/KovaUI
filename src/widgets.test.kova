@@ -208,3 +208,93 @@ test "routed left double release is one control action, not middle or right" {
     )
     testing::expect(right.id == 0 && !right.redraw && middle.id == 0 && !middle.redraw)
 }
+
+test "opt-in static UIA text is enabled but never consumes actions or focus" {
+    var ui = Ui.new()
+    let first = Rect.new(0, 0, 100, 40)
+    let second = Rect.new(0, 50, 100, 40)
+    ui->label(first, "Ordinary private display only")
+    testing::expect(ui.items[0].id == 0)
+    testing::expect(ui->button(1, first, "Button", true))
+    testing::expect(ui->accessible_label(10, first, "Label over Button"))
+    testing::expect(ui->accessible_text(11, first, "Consumer painted", LIVE_OFF))
+    testing::expect(ui->accessible_status(12, second, "Índice parcial", LIVE_POLITE))
+    testing::expect(ui->button(2, Rect.new(0, 100, 100, 40), "Next", true))
+    ui->finish_layout()
+    testing::expect(
+        ui.control_state(10).enabled
+        && !ui.control_state(10).focused
+        && !ui.control_state(10).custom_painted,
+    )
+    testing::expect(
+        ui.control_state(11).custom_painted
+        && !ui.items[2].interactive()
+        && ui.items[4].live_setting == LIVE_POLITE,
+    )
+    testing::expect(!ui->focus(10) && !ui->focus(12))
+    testing::expect(ui->event(key(KEY_TAB, 0)).redraw && ui.focus_id() == 1)
+    testing::expect(ui->event(key(KEY_TAB, 0)).redraw && ui.focus_id() == 2)
+    testing::expect(ui->event(click(5, 5)).id == 1 && ui.focus_id() == 1)
+    let status_click: Action = ui->event(click(5, 55))
+    testing::expect(status_click.id == 0 && status_click.redraw && ui.focus_id() == 0)
+    testing::expect(ui->focus(1))
+    let request: Event = Event{
+        kind: EVENT_ACCESS_ACTION,
+        x: 0,
+        y: 0,
+        width: 100,
+        height: 100,
+        value: 12,
+        ..
+    }
+    testing::expect(ui->event(request).id == 0 && ui.focus_id() == 1)
+    let request_focus: Event = Event{
+        kind: EVENT_ACCESS_FOCUS,
+        x: 0,
+        y: 0,
+        width: 100,
+        height: 100,
+        value: 10,
+        ..
+    }
+    testing::expect(!ui->event(request_focus).redraw && ui.focus_id() == 1)
+    // Reusing a former control ID as text clears retained control focus after layout.
+    ui->clear()
+    testing::expect(ui->accessible_text(1, first, "Noninteractive now", LIVE_ASSERTIVE))
+    ui->finish_layout()
+    testing::expect(ui.focus_id() == 0 && !ui->event(key(KEY_TAB, 0)).redraw)
+}
+
+test "static text opt-in validates stable IDs, live setting and NUL-free UTF16 name bounds" {
+    var ui = Ui.new()
+    let bounds = Rect.new(0, 0, 100, 30)
+    testing::expect(!ui->accessible_label(0, bounds, "Zero"))
+    testing::expect(!ui->accessible_label(0x80000000, bounds, "Too large"))
+    testing::expect(!ui->accessible_status(4, bounds, "Bad policy", 3))
+    testing::expect(!ui->accessible_text(4, bounds, "", LIVE_OFF))
+    testing::expect(!ui->accessible_text(4, bounds, "a\u{0}b", LIVE_OFF))
+    testing::expect(!ui->accessible_text(4, Rect.new(0, 0, 0, 30), "No bounds", LIVE_OFF))
+    testing::expect(!ui->accessible_text(4, Rect.new(f32.INF, 0, 10, 30), "Bad bounds", LIVE_OFF))
+    var maximum = ""
+    for _ in 0..<127 {
+        maximum->append("😀")
+    }
+    maximum->append("a")
+    testing::expect(
+        static_text_name_valid(maximum)
+        && ui->accessible_text(4, bounds, maximum.clone(), LIVE_OFF),
+    )
+    maximum->append("b")
+    testing::expect(
+        !static_text_name_valid(maximum) && !ui->accessible_label(5, bounds, own maximum),
+    )
+    testing::expect(
+        !ui->accessible_label(4, bounds, "Duplicate") && !ui->button(4, bounds, "Duplicate", true),
+    )
+    testing::expect(
+        ui->button(6, bounds, "Existing control", false)
+        && !ui->accessible_status(6, bounds, "Duplicate", LIVE_POLITE),
+    )
+    testing::expect(ui->accessible_label(7, bounds, "Text over disabled"))
+    testing::expect(ui->event(click(5, 5)).id == 0 && ui.focus_id() == 0)
+}

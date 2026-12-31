@@ -100,3 +100,32 @@ if e.is_pointer_release() {
 ```
 
 `qa/double-click-test.c` uses native owned HWNDs and validates the class style and real WndProc message sequences without moving the global cursor or injecting system input. It covers all three buttons, default compatibility, exclusive terminal release/actual capture, both drag directions, out-and-back, cancellation, focus/hide, opt-in changes, per-window state and hover coexistence. Kova regressions cover generic release handling in widgets, Canvas and TextEdit.
+
+## Opt-in static UIA Text and live status (unreleased)
+
+Ordinary `Ui.label`, direct drawing and other decorative text continue to expose **no** text content through UI Automation. Use these explicit registrations only for non-sensitive text already intended for display/public assistive access:
+
+- `Ui.accessible_label(id,bounds,text)`: normal label painting and an enabled UIA `Text` control with current `Name`, `AutomationId` (`kui-ID`), bounding rectangle and `LiveSetting=Off`.
+- `Ui.accessible_status(id,bounds,text,live_setting)`: same normal label painting, with explicit `LIVE_OFF` (0), `LIVE_POLITE` (1) or `LIVE_ASSERTIVE` (2). UIA clients decide the actual presentation/announcement behavior.
+- `Ui.accessible_text(id,bounds,text,live_setting)`: semantic-only variant for an app's already-painted text/status. No generic painting or overpainting; publish the same intended visible text and bounds as the consumer's drawing.
+
+All are noninteractive: `IsEnabled=true`, `IsKeyboardFocusable=false`, `HasKeyboardFocus=false`; no Invoke/Toggle/Value/TextPattern, no fake disabled button, no keyboard/tab focus, and no click activation or interception of underlying app controls. They are ordinary UIA fragment nodes, with `IsControlElement/IsContentElement=true`. Short static text is read from Name; this is not editable text or a document range provider. IDs must be unique, nonzero and at most INT32_MAX; name must be nonempty, valid NUL-free UTF-8 up to 255 UTF-16 code units, and bounds finite/positive. Invalid or duplicate registrations return false. These nodes share the existing bounded 128-node publication snapshot: register only meaningful text rather than thousands of decorative items; publication beyond that bound is not guaranteed.
+
+Stable IDs preserve UIA `RuntimeId` across layout rebuilds. `ui.draw(theme)` and `ui.publish_accessibility()` publish the latest full snapshot. Coalescing is by committed snapshot and ID: initial publication, unchanged repeated redraws, removal and re-opt-in do not announce. If an `Off` label's Name changes, the provider raises a single Name property-changed event with old/new opted-in text. If a `Polite`/`Assertive` status changes Name, it raises a single `UIA_LiveRegionChangedEventId` (no duplicate Name-property notification from the provider); clients can query the current Name. A live-policy change publishes its `LiveSetting` property change but an unchanged Name does not announce. Events are raised outside the snapshot lock only when UIA clients are listening. There is no polling, timer, or per-frame event for identical content. Separate committed changes can each announce; prefer infrequent meaningful statuses and avoid live opt-in for rapidly changing counters or sensitive data. Removing a node disables its current provider access, not any text a client has already cached. Actual screen-reader speech is not guaranteed.
+
+```kova
+ui->accessible_label(110, header_rect, "Search index")
+// Already painted by custom drawing (choose LIVE_OFF if a status should not announce):
+ui->accessible_text(111, status_rect, "Índice parcial", kovaui::LIVE_POLITE)
+ui->finish_layout()
+ui.publish_accessibility()
+```
+
+The Widgets demo has a static label, polite live counter status and a separately consumer-painted read-only counter label. `qa/static-text-provider-test.c` tests the real provider and snapshot logic headlessly with simulated notification sinks; it confirms Name/role/live policy/focus/no-pattern/stable runtime ID/opt-in privacy and coalescing without opening a window. The external COM client `qa/static-text-uia-client.c` can additionally launch and inspect only its own `widgets.exe` fixture and subscribe to actual Windows UIA Name/LiveRegion events (requires an interactive Windows desktop). Build and run after normal toolkit build:
+
+```powershell
+clang.exe -std=c17 -Wall -Wextra -O2 qa/static-text-uia-client.c -o dist/v0.36.0/static-text-uia-client.exe -lole32 -loleaut32 -luser32 -luiautomationcore -ldxguid
+& .\dist\v0.36.0\static-text-uia-client.exe (Resolve-Path .\dist\v0.36.0\widgets.exe).Path
+```
+
+Observed Windows x64 fixture (2026-12-31): the external COM client confirmed Text control role, polite LiveSetting, names, bounds, no action/edit patterns or keyboard focus, ordinary display-only text omitted, and stable RuntimeId. Two counter changes delivered exactly two LiveRegionChanged events and two plain NamePropertyChanged events; the live status emitted zero duplicate Name events. Three identical redraws remained silent, and the synthetic demo closed normally. Headless provider QA also saturated all 128 publication slots and verified exact one-per-ID change notifications.

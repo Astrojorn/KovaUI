@@ -20,6 +20,10 @@ Control IDs must be unique and non-zero; insertion returns false for duplicates 
 
 `Theme.dark()` and `Theme.light()` return a plain customizable Theme record for background, surfaces, text, accent, border, radius and padding. Focus is drawn as an accent outline. Progress fractions are clamped to [0, 1]. Labels are single-line and clipped; larger text editing belongs to a later release. For thousands of rows keep using the v0.1 virtual-list helpers rather than creating thousands of widget records.
 
+## Static Text accessibility (unreleased)
+
+`Ui.accessible_label(id,bounds,text)` and `Ui.accessible_status(id,bounds,text,live_setting)` explicitly expose non-sensitive text to UI Automation as enabled, nonfocusable Text elements; `Ui.accessible_text` registers the same semantics without painting, suitable for consumer-rendered status indicators. `LIVE_OFF/POLITE/ASSERTIVE` control publication notifications, not widget input. Ordinary labels remain private and no text node consumes clicks or Tab focus. See [Windows Text/LiveRegion contract](WINDOWS.md#opt-in-static-uia-text-and-live-status-unreleased) for limits and coalesced updates.
+
 ## Consumer-painted controls
 
 `Ui.custom_button(id, bounds, accessible_name, enabled)` registers a normal button without painting the toolkit's generic frame or label. Its nonempty name, ID, bounds, enabled state, Windows UIA Button/Invoke semantics, click routing and keyboard focus/activation use the same pipeline as `button`. It is suitable for native toolbars, icon buttons and tabs whose exact chrome is owned by the app. No native ABI or platform change is required. It is not a new accessibility role (e.g. tabs still expose Button semantics unless a future API supplies a selected tab role).

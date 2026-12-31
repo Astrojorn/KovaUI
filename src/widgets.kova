@@ -1,9 +1,16 @@
+import std::math
+import std::utf8
+
 // Kova-owned component state, action routing, and keyboard focus. The native adapter only supplies
 // logical coordinates and Windows events.
 pub const KEY_TAB: i32 = 9
 pub const KEY_ENTER: i32 = 13
 pub const KEY_SPACE: i32 = 32
 pub const MOD_SHIFT: u32 = 1
+// Windows UIA LiveSetting: explicit opt-in, never inferred from a label's text.
+pub const LIVE_OFF: i32 = 0
+pub const LIVE_POLITE: i32 = 1
+pub const LIVE_ASSERTIVE: i32 = 2
 
 const KIND_LABEL: i32 = 1
 const KIND_BUTTON: i32 = 2
@@ -69,6 +76,7 @@ struct Widget {
     checked: i32,
     compact: bool,
     custom_painted: bool,
+    live_setting: i32,
     fraction: f32,
     value: String,
     expose_value: bool,
@@ -133,8 +141,17 @@ pub fn (ui: Ui).count() usize {
     return ui.items.len()
 }
 
+fn (w: Widget).control_kind() bool {
+    return (
+        w.kind == KIND_BUTTON
+        || w.kind == KIND_CHECK
+        || w.kind == KIND_TOGGLE
+        || w.kind == KIND_FIELD
+    )
+}
+
 fn (w: Widget).interactive() bool {
-    return w.id != 0 && w.enabled && w.bounds.w > 0 && w.bounds.h > 0
+    return w.control_kind() && w.id != 0 && w.enabled && w.bounds.w > 0 && w.bounds.h > 0
 }
 
 fn (ui: Ui).has_id(id: u32) bool {
@@ -159,7 +176,13 @@ fn (ui: mut Ui)->add(
     fraction: f32,
 ) bool {
     if (
-        (kind == KIND_BUTTON || kind == KIND_CHECK || kind == KIND_TOGGLE || kind == KIND_FIELD)
+        (
+            kind == KIND_BUTTON
+            || kind == KIND_CHECK
+            || kind == KIND_TOGGLE
+            || kind == KIND_FIELD
+            || (kind == KIND_LABEL && id != 0)
+        )
         && (id == 0 || ui.has_id(id))
     ) {
         return false
@@ -178,6 +201,7 @@ fn (ui: mut Ui)->add(
             checked: state,
             compact: false,
             custom_painted: false,
+            live_setting: LIVE_OFF,
             fraction: fraction,
             value: "",
             expose_value: false,
@@ -315,6 +339,7 @@ pub fn (ui: mut Ui)->field_value(
             checked: 0,
             compact: false,
             custom_painted: false,
+            live_setting: LIVE_OFF,
             fraction: 0,
             value: own value,
             expose_value: true,
@@ -354,6 +379,7 @@ pub fn (ui: mut Ui)->field_document(
             checked: 0,
             compact: false,
             custom_painted: false,
+            live_setting: LIVE_OFF,
             fraction: 0,
             value: editor.value(),
             expose_value: true,
@@ -395,6 +421,7 @@ pub fn (ui: mut Ui)->field_document_view(
             checked: 0,
             compact: false,
             custom_painted: false,
+            live_setting: LIVE_OFF,
             fraction: 0,
             value: editor.value(),
             expose_value: true,
@@ -415,6 +442,84 @@ pub fn (ui: mut Ui)->field_document_view(
 
 pub fn (ui: mut Ui)->label(bounds: Rect, text: own String) {
     ui->add(KIND_LABEL, 0, bounds, own text, false, false, 0)
+}
+
+// Native UIA Name uses a bounded, NUL-free 255 UTF-16-unit snapshot. Validate explicitly here so
+// registration cannot silently omit a long or malformed name.
+fn static_text_name_valid(text: String) bool {
+    if text.len() == 0 || text.len() > 4096 || !utf8::is_valid(text.bytes()) {
+        return false
+    }
+    var units: usize = 0
+    for byte in text.bytes() {
+        if byte == 0 {
+            return false
+        }
+        if (byte & 0xc0) != 0x80 {
+            units += 1
+            if byte >= 0xf0 {
+                units += 1
+            }
+        }
+    }
+    return units <= 255
+}
+
+fn (ui: mut Ui)->register_accessible_text(
+    id: u32,
+    bounds: Rect,
+    text: own String,
+    live_setting: i32,
+    custom: bool,
+) bool {
+    if (
+        id == 0
+        || id > 0x7fffffff
+        || live_setting < LIVE_OFF
+        || live_setting > LIVE_ASSERTIVE
+        || !(bounds.w > 0)
+        || !(bounds.h > 0)
+        || !math::is_finite(bounds.x)
+        || !math::is_finite(bounds.y)
+        || !math::is_finite(bounds.x + bounds.w)
+        || !math::is_finite(bounds.y + bounds.h)
+        || !static_text_name_valid(text)
+    ) {
+        return false
+    }
+    if !ui->add(KIND_LABEL, id, bounds, own text, true, false, 0) {
+        return false
+    }
+    ui.items[ui.items.len() - 1].live_setting = live_setting
+    ui.items[ui.items.len() - 1].custom_painted = custom
+    return true
+}
+
+// Explicitly expose non-sensitive static text as an enabled UIA Text element, with standard label
+// paint. Ordinary label() never publishes its content.
+pub fn (ui: mut Ui)->accessible_label(id: u32, bounds: Rect, text: own String) bool {
+    return ui->register_accessible_text(id, bounds, own text, LIVE_OFF, false)
+}
+
+// Same visible Text element, with explicit live-region notification policy.
+pub fn (ui: mut Ui)->accessible_status(
+    id: u32,
+    bounds: Rect,
+    text: own String,
+    live_setting: i32,
+) bool {
+    return ui->register_accessible_text(id, bounds, own text, live_setting, false)
+}
+
+// Semantic-only Text for a consumer-painted label/status. No generic label paint. Like all static
+// text nodes, it never consumes keyboard focus or pointer actions.
+pub fn (ui: mut Ui)->accessible_text(
+    id: u32,
+    bounds: Rect,
+    text: own String,
+    live_setting: i32,
+) bool {
+    return ui->register_accessible_text(id, bounds, own text, live_setting, true)
 }
 
 pub fn (ui: mut Ui)->panel(bounds: Rect) {
@@ -506,7 +611,7 @@ pub fn (ui: mut Ui)->event(e: Event) Action {
         for i > 0 {
             i -= 1
             let w: Widget = ui.items[i]
-            if w.id != 0 && w.bounds.contains(e.x, e.y) {
+            if w.control_kind() && w.id != 0 && w.bounds.contains(e.x, e.y) {
                 if !w.interactive() {
                     return Action{ .. }
                 }
@@ -655,6 +760,7 @@ pub fn (ui: mut Ui)->field_document_slice(
             checked: 0,
             compact: false,
             custom_painted: false,
+            live_setting: LIVE_OFF,
             fraction: 0,
             value: editor.value(),
             expose_value: true,

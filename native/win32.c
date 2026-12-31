@@ -727,6 +727,7 @@ void kui_access_begin(uint32_t focused){
 int32_t kui_access_add(uint32_t id,int32_t kind,const uint8_t *text,size_t len,float x,float y,float w,float h,int32_t enabled,int32_t checked){
     return native_input()?access_add(current->accessible,id,kind,text,len,x,y,w,h,enabled,checked):0;
 }
+int32_t kui_access_add_text(uint32_t id,const uint8_t *text,size_t len,float x,float y,float w,float h,int32_t live_setting){return native_input()?access_add_text(current->accessible,id,text,len,x,y,w,h,live_setting):0;}
 int32_t kui_access_value(uint32_t id,const uint8_t *text,size_t len){return native_input()?access_value(current->accessible,id,text,len):0;}
 int32_t kui_access_document(uint32_t id,const uint8_t *text,size_t len,const uint8_t *boundary,size_t left,size_t right){return native_input()?access_document(current->accessible,id,text,len,boundary,left,right):0;}
 int32_t kui_access_style(uint32_t id,const uint8_t *text,size_t len,const uint8_t *style,size_t style_len){return native_input()?access_style(current->accessible,id,text,len,style,style_len):0;}

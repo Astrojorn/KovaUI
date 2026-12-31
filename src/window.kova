@@ -84,6 +84,19 @@ pub fn (ui: Ui).publish_accessibility() {
     c::kui_access_begin(ui.focused)
     for w in ui.items {
         if w.id != 0 && w.bounds.w > 0 && w.bounds.h > 0 {
+            if w.kind == KIND_LABEL {
+                c::kui_access_add_text(
+                    w.id,
+                    w.text.bytes(),
+                    w.text.len(),
+                    w.bounds.x,
+                    w.bounds.y,
+                    w.bounds.w,
+                    w.bounds.h,
+                    w.live_setting,
+                )
+                continue
+            }
             var enabled: i32 = 0
             let checked: i32 = w.checked
             if w.enabled {

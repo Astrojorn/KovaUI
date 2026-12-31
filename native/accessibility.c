@@ -23,7 +23,7 @@ typedef struct TextView {float x,y,w,h,size,scroll_x,scroll_y,wrap_width;int val
 typedef struct PendingTextAction {uint32_t serial,id;uint64_t revision;int kind,left,right,dispatched;} PendingTextAction;
 typedef struct Node {
     uint32_t id;
-    int kind,enabled,checked;
+    int kind,enabled,checked,live_setting;
     float x,y,w,h;
     WCHAR name[256];
     WCHAR *value;
@@ -91,6 +91,15 @@ int access_add(AccessibleState *s,uint32_t id,int kind,const uint8_t *text,size_
         n.name[chars]=0;
     }else if(kind==8)wcscpy(n.name,L"Text field");
     else return 0;
+    s->staging.nodes[s->staging.count++]=n;return 1;
+}
+// Static text is exposed only by the explicit opt-in path. The UIA Name holds
+// the current non-sensitive label/status; it is enabled, never actionable or focusable.
+int access_add_text(AccessibleState *s,uint32_t id,const uint8_t *text,size_t len,float x,float y,float w,float h,int live_setting){
+    if(!s||!id||id>INT32_MAX||s->staging.count>=A11Y_MAX||node(&s->staging,id)||!text||!len||len>4096||memchr(text,0,len)||live_setting<0||live_setting>2||!isfinite(x)||!isfinite(y)||!isfinite(w)||!isfinite(h)||!isfinite(x+w)||!isfinite(y+h)||w<=0||h<=0)return 0;
+    Node n={.id=id,.kind=1,.enabled=1,.live_setting=live_setting,.x=x,.y=y,.w=w,.h=h};
+    int chars=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,(const char*)text,(int)len,n.name,255);
+    if(!chars)return 0;n.name[chars]=0;
     s->staging.nodes[s->staging.count++]=n;return 1;
 }
 int access_value(AccessibleState *s,uint32_t id,const uint8_t *text,size_t len){
@@ -261,12 +270,13 @@ static HRESULT STDMETHODCALLTYPE property(IRawElementProviderSimple *i,PROPERTYI
     case UIA_AutomationIdPropertyId: if(p->id){WCHAR buf[32];swprintf(buf,32,L"kui-%u",p->id);return set_string(out,buf);}break;
     case UIA_FrameworkIdPropertyId: return set_string(out,L"KovaUI");
     case UIA_ControlTypePropertyId:
-        if(p->id)set_int(out,n.kind==2?UIA_ButtonControlTypeId:(n.kind==3||n.kind==4)?UIA_CheckBoxControlTypeId:UIA_EditControlTypeId);
+        if(p->id)set_int(out,n.kind==1?UIA_TextControlTypeId:n.kind==2?UIA_ButtonControlTypeId:(n.kind==3||n.kind==4)?UIA_CheckBoxControlTypeId:UIA_EditControlTypeId);
         break;
     case UIA_IsEnabledPropertyId: if(p->id)set_bool(out,n.enabled);break;
+    case UIA_LiveSettingPropertyId: if(p->id&&n.kind==1)set_int(out,n.live_setting);break;
     case UIA_ToggleToggleStatePropertyId: if(p->id&&(n.kind==3||n.kind==4))set_int(out,n.checked);break;
-    case UIA_IsKeyboardFocusablePropertyId: if(p->id)set_bool(out,n.enabled);break;
-    case UIA_HasKeyboardFocusPropertyId: if(p->id)set_bool(out,keyboard_focus(p,h));break;
+    case UIA_IsKeyboardFocusablePropertyId: if(p->id)set_bool(out,n.kind!=1&&n.enabled);break;
+    case UIA_HasKeyboardFocusPropertyId: if(p->id)set_bool(out,n.kind!=1&&keyboard_focus(p,h));break;
     case UIA_IsControlElementPropertyId: case UIA_IsContentElementPropertyId: set_bool(out,1);break;
     case UIA_IsOffscreenPropertyId: if(p->id){RECT a={0};GetClientRect(h,&a);double scale=GetDpiForWindow(h)/96.0;set_bool(out,IsIconic(h)||!IsWindowVisible(h)||n.x+n.w<=0||n.y+n.h<=0||n.x*scale>=a.right||n.y*scale>=a.bottom);}break;
     default:break;
@@ -326,7 +336,8 @@ static HRESULT post_action(Provider *p,UINT msg){
     AcquireSRWLockShared(&s->lock);
     Node *n=node(&s->published,p->id);
     if(s->hwnd&&n){
-        if(!n->enabled)hr=UIA_E_ELEMENTNOTENABLED;
+        if(n->kind==1)hr=UIA_E_NOTSUPPORTED;
+        else if(!n->enabled)hr=UIA_E_ELEMENTNOTENABLED;
         else hr=PostMessageW(s->hwnd,msg,(WPARAM)p->id,(LPARAM)s->window_id)?S_OK:E_FAIL;
     }
     ReleaseSRWLockShared(&s->lock);return hr;
@@ -351,7 +362,7 @@ static HRESULT STDMETHODCALLTYPE from_point(IRawElementProviderFragmentRoot *i,d
 }
 static HRESULT STDMETHODCALLTYPE get_focus(IRawElementProviderFragmentRoot *i,IRawElementProviderFragment **out){
     Provider *p=OBJ(i,root);AccessibleState *s=p->state;*out=NULL;
-    AcquireSRWLockShared(&s->lock);uint32_t id=s->published.focused;HWND hwnd=s->hwnd;int ok=hwnd!=NULL;int has=node(&s->published,id)!=NULL;ReleaseSRWLockShared(&s->lock);
+    AcquireSRWLockShared(&s->lock);uint32_t id=s->published.focused;HWND hwnd=s->hwnd;int ok=hwnd!=NULL;Node *focused=node(&s->published,id);int has=focused&&focused->kind!=1;ReleaseSRWLockShared(&s->lock);
     if(!ok)return UIA_E_ELEMENTNOTAVAILABLE;
     GUITHREADINFO g={.cbSize=sizeof g};
     return has&&GetGUIThreadInfo(s->thread,&g)&&g.hwndFocus==hwnd?fragment_for(s,id,out):S_OK;
@@ -631,7 +642,8 @@ static HRESULT queue_text_action(TextRange *r,int kind){
     AccessibleState *s=r->state;HRESULT hr=UIA_E_ELEMENTNOTAVAILABLE;AcquireSRWLockExclusive(&s->lock);
     Node *n=range_node(r);
     if(n){
-        if(!n->enabled)hr=UIA_E_ELEMENTNOTENABLED;
+        if(n->kind==1)hr=UIA_E_NOTSUPPORTED;
+        else if(!n->enabled)hr=UIA_E_ELEMENTNOTENABLED;
         else if(!n->view.valid)hr=UIA_E_NOTSUPPORTED;
         else{
             hr=HRESULT_FROM_WIN32(ERROR_BUSY);
@@ -728,11 +740,21 @@ static IRawElementProviderFragmentVtbl fragment_v={f_qi,f_add,f_release,navigate
 static IRawElementProviderFragmentRootVtbl root_v={r_qi,r_add,r_release,from_point,get_focus};
 static IInvokeProviderVtbl invoke_v={i_qi,i_add,i_release,invoke_action};
 static IToggleProviderVtbl toggle_v={t_qi,t_add,t_release,toggle_action,toggle_state};
+// Compare completed snapshots, not transient compose calls. Initial publication,
+// removal, re-opt-in and identical names are silent. A live Text node emits the
+// live-region event instead of a duplicate NamePropertyChanged announcement.
+enum { LABEL_NO_CHANGE=0,LABEL_NAME_CHANGE=1,LABEL_LIVE_CHANGE=2 };
+static int label_change_kind(const Node *old,const Node *now){
+    if(!old||!now||old->kind!=1||now->kind!=1||old->id!=now->id||!wcscmp(old->name,now->name))return LABEL_NO_CHANGE;
+    return now->live_setting?LABEL_LIVE_CHANGE:LABEL_NAME_CHANGE;
+}
 void access_commit(AccessibleState *s){
     if(!s)return;
     struct Change {uint32_t id;PROPERTYID property;int old_value,new_value;};
     struct Change changes[A11Y_MAX*2];unsigned count=0;
     struct TextChange {uint32_t id;int text,selection;} text_changes[A11Y_MAX];unsigned text_count=0;
+    struct LabelChange {uint32_t id;int kind;BSTR before,after;};
+    struct LabelChange label_changes[A11Y_MAX];unsigned label_count=0;
     state_ref(s);
     int listening=UiaClientsAreListening();
     AcquireSRWLockExclusive(&s->lock);
@@ -742,6 +764,14 @@ void access_commit(AccessibleState *s){
         if(prev&&prev->kind==n->kind){
             if(prev->enabled!=n->enabled)changes[count++]=(struct Change){n->id,UIA_IsEnabledPropertyId,prev->enabled,n->enabled};
             if((n->kind==3||n->kind==4)&&prev->checked!=n->checked)changes[count++]=(struct Change){n->id,UIA_ToggleToggleStatePropertyId,prev->checked,n->checked};
+            if(n->kind==1&&prev->live_setting!=n->live_setting)changes[count++]=(struct Change){n->id,UIA_LiveSettingPropertyId,prev->live_setting,n->live_setting};
+            int label_change=label_change_kind(prev,n);
+            if(label_change==LABEL_LIVE_CHANGE)label_changes[label_count++]=(struct LabelChange){n->id,label_change,NULL,NULL};
+            else if(label_change==LABEL_NAME_CHANGE){
+                BSTR before=SysAllocString(prev->name),after=SysAllocString(n->name);
+                if(before&&after)label_changes[label_count++]=(struct LabelChange){n->id,label_change,before,after};
+                else{SysFreeString(before);SysFreeString(after);}
+            }
         }
     }
     // Ranges survive caret-only redraws, but never document edits, removal or re-opt-in.
@@ -755,6 +785,8 @@ void access_commit(AccessibleState *s){
             else n->document=0;
         }
     }
+    Node *staged_focus=node(&s->staging,s->staging.focused);
+    if(staged_focus&&staged_focus->kind==1)s->staging.focused=0;
     clear_values(&s->published);
     s->published.count=s->staging.count;s->published.focused=s->staging.focused;
     memcpy(s->published.nodes,s->staging.nodes,s->staging.count*sizeof(Node));
@@ -769,6 +801,21 @@ void access_commit(AccessibleState *s){
             struct TextChange *c=&text_changes[j];Provider *p=provider(s,c->id);if(!p)continue;
             Node n={0};if(copy_node(p,&n,NULL)&&n.document){if(c->text)UiaRaiseAutomationEvent(&p->simple,UIA_Text_TextChangedEventId);if(c->selection)UiaRaiseAutomationEvent(&p->simple,UIA_Text_TextSelectionChangedEventId);}drop(p);
         }
+        for(unsigned j=0;j<label_count;j++){
+            struct LabelChange *c=&label_changes[j];Provider *p=provider(s,c->id);
+            if(p){
+                Node n={0};
+                if(copy_node(p,&n,NULL)&&n.kind==1){
+                    if(c->kind==LABEL_LIVE_CHANGE&&n.live_setting)UiaRaiseAutomationEvent(&p->simple,UIA_LiveRegionChangedEventId);
+                    else if(c->kind==LABEL_NAME_CHANGE&&!n.live_setting&&c->after&&!wcscmp(n.name,c->after)){
+                        VARIANT a,b;VariantInit(&a);VariantInit(&b);a.vt=b.vt=VT_BSTR;a.bstrVal=c->before;b.bstrVal=c->after;
+                        UiaRaiseAutomationPropertyChangedEvent(&p->simple,UIA_NamePropertyId,a,b);
+                    }
+                }
+                drop(p);
+            }
+            SysFreeString(c->before);SysFreeString(c->after);
+        }
         for(unsigned j=0;j<count;j++){
             struct Change *c=&changes[j];Provider *p=provider(s,c->id);if(!p)continue;
             VARIANT a,b;VariantInit(&a);VariantInit(&b);
@@ -781,7 +828,7 @@ void access_commit(AccessibleState *s){
 }
 int access_enabled(AccessibleState *s,uint32_t id,int invoke){
     if(!s)return 0;AcquireSRWLockShared(&s->lock);
-    Node *n=node(&s->published,id);int eligible=n&&n->enabled&&(!invoke||n->kind==2||n->kind==3||n->kind==4);
+    Node *n=node(&s->published,id);int eligible=n&&n->kind!=1&&n->enabled&&(!invoke||n->kind==2||n->kind==3||n->kind==4);
     ReleaseSRWLockShared(&s->lock);return eligible;
 }
 LRESULT access_getobject(AccessibleState *s,WPARAM wp,LPARAM lp){

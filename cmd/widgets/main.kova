@@ -28,7 +28,7 @@ fn compose(ui: mut kovaui::Ui, bounds: kovaui::Rect, state: State) {
         )
     )
     ui->label(rows[0], "KovaUI 0.2 / Native component system")
-    ui->label(rows[1], "Resize the window, or use Tab and Enter to interact.")
+    ui->accessible_label(101, rows[1], "Resize the window, or use Tab and Enter to interact.")
     let buttons: List<kovaui::Rect> = rows[2].row(
         10,
         [2]kovaui::Slot([kovaui::Slot.flex(2), kovaui::Slot.flex(1)]),
@@ -52,8 +52,9 @@ fn compose(ui: mut kovaui::Ui, bounds: kovaui::Rect, state: State) {
             [3]kovaui::Slot([kovaui::Slot.fixed(24), kovaui::Slot.fixed(42), kovaui::Slot.flex(1)]),
         )
     )
-    ui->label(content[0], "Application state / no manual component coordinates")
+    ui->accessible_status(102, content[0], "Counter status: ${state.clicks}", kovaui::LIVE_POLITE)
     ui->progress(content[1], "Count to ten", f32(state.clicks) / 10)
+    ui->accessible_text(103, content[1], "Counter value: ${state.clicks}", kovaui::LIVE_OFF)
     ui->label(
         content[2],
         "This gallery uses the same public Ui, Theme and Slot APIs available to consumers.",

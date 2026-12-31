@@ -12,6 +12,7 @@ AccessibleState *access_new(HWND hwnd,uint32_t window_id);
 void access_destroy(AccessibleState *s);
 void access_begin(AccessibleState *s,uint32_t focused);
 int access_add(AccessibleState *s,uint32_t id,int kind,const uint8_t *text,size_t len,float x,float y,float w,float h,int enabled,int checked);
+int access_add_text(AccessibleState *s,uint32_t id,const uint8_t *text,size_t len,float x,float y,float w,float h,int live_setting);
 int access_value(AccessibleState *s,uint32_t id,const uint8_t *text,size_t len);
 int access_document(AccessibleState *s,uint32_t id,const uint8_t *text,size_t len,const uint8_t *boundary,size_t left,size_t right);
 int access_style(AccessibleState *s,uint32_t id,const uint8_t *text,size_t len,const uint8_t *style,size_t style_len);
