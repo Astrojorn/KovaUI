@@ -1,4 +1,6 @@
 import kovaui
+import std
+import std::fs
 
 const MIN_NAV: f32 = 150
 const MIN_MAIN: f32 = 220
@@ -25,6 +27,10 @@ struct Workbench {
     dialog_focus: bool,
     restore_focus: bool,
     dialog_status: i32,
+    workspace_path: String,
+    dialog_directory: String,
+    workspace_trusted: bool,
+    workspace_status: String,
 }
 
 fn Workbench.new() Workbench {
@@ -67,6 +73,10 @@ fn Workbench.new() Workbench {
         dialog_focus: false,
         restore_focus: false,
         dialog_status: 0,
+        workspace_path: "",
+        dialog_directory: "",
+        workspace_trusted: false,
+        workspace_status: "not-saved",
     }
 }
 
@@ -90,6 +100,114 @@ fn (w: mut Workbench)->resolve_dialog(confirm: bool) {
         w.table = kovaui::VirtualTable.new()
     }
     w.restore_focus = true
+}
+
+fn (w: Workbench).snapshot() kovaui::WorkspaceState {
+    return kovaui::WorkspaceState{
+        ratio_permille: u32(w.split.fraction() * 1000 + 0.5),
+        tab: w.tabs.selected(),
+        choice: w.density.selected(),
+        slider: u32(w.slider.value()),
+        row: w.table.selected_index(),
+        scroll: usize(w.table.scroll.offset()),
+    }
+}
+
+fn (w: mut Workbench)->load_workspace(path: String, io: std::Io) bool {
+    let read: ?kovaui::WorkspaceState!std::IoError = kovaui::WorkspaceState.load(path, io)
+    if read.error != null {
+        if path == w.workspace_path {
+            w.workspace_trusted = false
+        }
+        w.workspace_status = "load-error"
+        return false
+    }
+    let s: ?kovaui::WorkspaceState = read
+    if s == null || s.row >= 10000 || s.slider > 100 || s.slider % 5 != 0 || s.scroll > 410000 {
+        if path == w.workspace_path {
+            w.workspace_trusted = false
+        }
+        w.workspace_status = "invalid"
+        return false
+    }
+    var tabs: kovaui::TabDeck = w.tabs.clone()
+    var density: kovaui::ChoiceSelect = w.density.clone()
+    if !tabs->select(s.tab) || !density->choose(s.choice) {
+        if path == w.workspace_path {
+            w.workspace_trusted = false
+        }
+        w.workspace_status = "invalid"
+        return false
+    }
+    var slider = kovaui::Slider.percent()
+    slider->set_value(i32(s.slider))
+    var table = kovaui::VirtualTable.new()
+    var base: f32 = 28
+    if s.choice == 300 {
+        base = 22
+    }
+    if s.choice == 302 {
+        base = 36
+    }
+    table->configure(10000, base + f32(slider.value() - 50) / 10, w.table_area.h)
+    if s.row >= 0 {
+        table->select(s.row)
+    }
+    table.scroll->set_offset(f64(s.scroll))
+    w.tabs = own tabs
+    w.density = own density
+    w.slider = slider
+    w.table = table
+    w.split = kovaui::SplitPane.new(f32(s.ratio_permille) / 1000)
+    w.workspace_path = path.clone()
+    w.workspace_trusted = true
+    w.workspace_status = "loaded"
+    return true
+}
+
+fn (w: mut Workbench)->open_workspace(io: std::Io) {
+    let choice: kovaui::FileChoice = kovaui::choose_file(false, w.dialog_directory, "kuiwork")
+    if choice.kind == 0 {
+        w.workspace_status = "canceled"
+        return
+    }
+    if choice.kind != 1 {
+        w.workspace_status = "dialog-error"
+        return
+    }
+    w->load_workspace(choice.path, io)
+}
+
+fn (w: mut Workbench)->save_workspace(io: std::Io) {
+    if w.workspace_path.len() == 0 {
+        let choice: kovaui::FileChoice = kovaui::choose_file(true, w.dialog_directory, "kuiwork")
+        if choice.kind == 0 {
+            w.workspace_status = "canceled"
+            return
+        }
+        if choice.kind != 1 {
+            w.workspace_status = "dialog-error"
+            return
+        }
+        w.workspace_path = choice.path.clone()
+        w.workspace_trusted = true  // OS save picker explicitly confirmed existing target.
+    }
+    let stat: ?fs::Stat!std::IoError = fs::stat(w.workspace_path, io)
+    if stat.error != null {
+        w.workspace_status = "stat-error"
+        return
+    }
+    if stat != null && !w.workspace_trusted {
+        w.workspace_status = "refused-existing"
+        return
+    }
+    let saved: bool!std::IoError = w.snapshot().save(w.workspace_path, io)
+    if saved.error != null || !saved {
+        w.workspace_status = "save-error"
+        return
+    }
+    w.workspace_trusted = true
+    w.workspace_status = "saved"
 }
 
 fn (w: mut Workbench)->compose(ui: mut kovaui::Ui, area: kovaui::Rect, theme: kovaui::Theme) {
@@ -245,11 +363,21 @@ fn (w: mut Workbench)->compose(ui: mut kovaui::Ui, area: kovaui::Rect, theme: ko
     }
     let bottom: List<kovaui::Rect> = rows[2].row(
         8,
-        [3]kovaui::Slot([kovaui::Slot.fixed(94), kovaui::Slot.fixed(94), kovaui::Slot.flex(1)]),
+        [6]kovaui::Slot([
+            kovaui::Slot.fixed(80),
+            kovaui::Slot.fixed(80),
+            kovaui::Slot.fixed(74),
+            kovaui::Slot.fixed(74),
+            kovaui::Slot.fixed(74),
+            kovaui::Slot.flex(1),
+        ]),
     )
     ui->button(1, bottom[0], "Narrower", true)
     ui->button(2, bottom[1], "Wider", true)
-    ui->label(bottom[2], "Native layout / remaining space distributed by weight")
+    ui->compact_button(9, bottom[2], "Save", true)
+    ui->compact_button(11, bottom[3], "Open", true)
+    ui->compact_button(12, bottom[4], "Reload", w.workspace_path.len() > 0)
+    ui->label(bottom[5], "Workspace: ${w.workspace_status}")
     if w.popup.is_open() {
         var width: f32 = 240
         if area.w <= 264 {
@@ -375,15 +503,33 @@ fn (w: mut Workbench)->compose(ui: mut kovaui::Ui, area: kovaui::Rect, theme: ko
         scrolling = 1
     }
     kovaui::set_title(
-        "KovaUI / Toolkit - split ${i32(panes.first.w)}, divider ${i32(panes.divider.x)}:${i32(panes.divider.y)}:${i32(panes.divider.h)}, ratio ${i32(w.split.fraction()*1000)}, compressed ${compact}, dragging ${dragging}, focus ${ui.focus_id()}, tab ${w.tabs.selected()}, menu ${w.menu_group}/${w.popup.count()}/${w.popup.first_index()}, table ${visible.first}:${visible.end}/${w.table.row_count()}, row ${w.table.selected_index()}, offset ${i64(w.table.scroll.offset())}, track ${i32(w.table_track.x)}:${i32(w.table_track.y)}:${i32(w.table_track.h)}, scrolling ${scrolling}, density ${w.density.selected()}, slider ${w.slider.value()}, slidertrack ${i32(w.slider_track.x)}:${i32(w.slider_track.y)}:${i32(w.slider_track.w)}, dialog ${w.dialog.is_open()}/${w.dialog_status}, cursor ${w.popup.focused()}",
+        "KovaUI / Toolkit - split ${i32(panes.first.w)}, divider ${i32(panes.divider.x)}:${i32(panes.divider.y)}:${i32(panes.divider.h)}, ratio ${i32(w.split.fraction()*1000)}, compressed ${compact}, dragging ${dragging}, focus ${ui.focus_id()}, tab ${w.tabs.selected()}, menu ${w.menu_group}/${w.popup.count()}/${w.popup.first_index()}, table ${visible.first}:${visible.end}/${w.table.row_count()}, row ${w.table.selected_index()}, offset ${i64(w.table.scroll.offset())}, track ${i32(w.table_track.x)}:${i32(w.table_track.y)}:${i32(w.table_track.h)}, scrolling ${scrolling}, density ${w.density.selected()}, slider ${w.slider.value()}, slidertrack ${i32(w.slider_track.x)}:${i32(w.slider_track.y)}:${i32(w.slider_track.w)}, dialog ${w.dialog.is_open()}/${w.dialog_status}, workspace ${w.workspace_status}, cursor ${w.popup.focused()}",
     )
 }
 
-fn main() u8 {
+fn main(args: []String, io: std::Io) u8!std::IoError {
     if !kovaui::open("KovaUI / Toolkit", 1160, 740) {
         return 2
     }
     var w = Workbench.new()
+    var arg: usize = 1
+    for arg < args.len() {
+        if args[arg] == "--workspace" && arg + 1 < args.len() {
+            w.workspace_path = args[arg + 1].clone()
+            arg += 2
+        } else if args[arg] == "--dialog-dir" && arg + 1 < args.len() {
+            w.dialog_directory = args[arg + 1].clone()
+            arg += 2
+        } else {
+            arg += 1
+        }
+    }
+    if w.workspace_path.len() > 0 {
+        let existing: ?fs::Stat!std::IoError = fs::stat(w.workspace_path, io)
+        if existing.error == null && existing != null {
+            w->load_workspace(w.workspace_path.clone(), io)
+        }
+    }
     var ui = kovaui::Ui.new()
     let theme = kovaui::Theme.dark()
     var status: u8 = 0
@@ -637,6 +783,15 @@ fn main() u8 {
             w.dialog->show()
             w.dialog_status = 0
             w.dialog_focus = true
+        }
+        if action.id == 9 {
+            w->save_workspace(io)
+        }
+        if action.id == 11 {
+            w->open_workspace(io)
+        }
+        if action.id == 12 && w.workspace_path.len() > 0 {
+            w->load_workspace(w.workspace_path.clone(), io)
         }
         if action.id == 1 {
             w.split->adjust(-0.05)

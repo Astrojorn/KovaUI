@@ -1,0 +1,86 @@
+import std
+import std::fs
+
+const WORK_MAGIC: String = "KUIWORK1\n"
+pub const MAX_WORKSPACE_BYTES: usize = 4096
+
+// Portable example workspace record: no filenames, scripts or application data.
+pub struct WorkspaceState {
+    pub ratio_permille: u32,
+    pub tab: u32,
+    pub choice: u32,
+    pub slider: u32,
+    pub row: i32,
+    pub scroll: usize,
+}
+
+pub fn (s: WorkspaceState).valid() bool {
+    return (
+        s.ratio_permille <= 1000
+        && s.tab <= 1000000
+        && s.choice <= 1000000
+        && s.slider <= 1000000
+        && s.row >= -1
+        && s.row < MAX_TABLE_ROWS
+        && s.scroll <= 1000000000
+    )
+}
+
+pub fn (s: WorkspaceState).encode() ?String {
+    if !s.valid() {
+        return null
+    }
+    return "KUIWORK1\n${s.ratio_permille}\n${s.tab}\n${s.choice}\n${s.slider}\n${s.row+1}\n${s.scroll}\n"
+}
+
+pub fn WorkspaceState.decode(data: String) ?WorkspaceState {
+    if data.len() > MAX_WORKSPACE_BYTES || !data.starts_with(WORK_MAGIC) {
+        return null
+    }
+    var r = DocumentReader{ data: data.clone(), pos: WORK_MAGIC.len() }
+    let ratio: ?usize = r->number(1000)
+    let tab: ?usize = r->number(1000000)
+    let choice: ?usize = r->number(1000000)
+    let slider: ?usize = r->number(1000000)
+    let row: ?usize = r->number(usize(MAX_TABLE_ROWS))
+    let scroll: ?usize = r->number(1000000000)
+    if (
+        ratio == null
+        || tab == null
+        || choice == null
+        || slider == null
+        || row == null
+        || scroll == null
+        || r.pos != data.len()
+    ) {
+        return null
+    }
+    return WorkspaceState{
+        ratio_permille: u32(ratio),
+        tab: u32(tab),
+        choice: u32(choice),
+        slider: u32(slider),
+        row: i32(row) - 1,
+        scroll: scroll,
+    }
+}
+
+pub fn (s: WorkspaceState).save(path: String, io: std::Io) bool!std::IoError {
+    let data: ?String = s.encode()
+    if data == null || !path.ends_with(".kuiwork") {
+        return false
+    }
+    var draft = try fs::Draft.open(path, io)
+    try draft->write(data.bytes(), io)
+    try (own draft).finish(io)
+    return true
+}
+
+pub fn WorkspaceState.load(path: String, io: std::Io) ?WorkspaceState!std::IoError {
+    if !path.ends_with(".kuiwork") {
+        return null
+    }
+    var file = try fs::FileReader.open(path, io)
+    let data: String = try file->read_all(MAX_WORKSPACE_BYTES, io)
+    return WorkspaceState.decode(data)
+}

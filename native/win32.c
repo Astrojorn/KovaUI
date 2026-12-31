@@ -13,6 +13,11 @@
 #include <math.h>
 #include <string.h>
 #include <imm.h>
+// LLVM-MinGW C commdlg.h needs these COM forward declarations.
+typedef struct IPrintDialogCallback IPrintDialogCallback;
+typedef struct IPrintDialogServices IPrintDialogServices;
+#include <commdlg.h>
+#include <wchar.h>
 #include <wincodec.h>
 #include "../c.h"
 #include "accessibility.h"
@@ -446,6 +451,43 @@ int32_t kui_frame_scheduled(void){return valid()&&current->scheduled_due!=0;}
 int32_t kui_take_frame_tick(void){if(!valid()||drawing)return 0;int fired=current->frame_tick_pending;current->frame_tick_pending=0;return fired;}
 int32_t kui_pointer_captured(void){return valid()&&pointer_button==1&&GetCapture()==win&&IsWindowVisible(win)&&!IsIconic(win);}
 int32_t kui_cancel_pointer_capture(void){if(!valid()||drawing)return 0;cancel_pointer_capture(win);return 1;}
+
+int32_t kui_choose_file(int32_t save,const uint8_t *initial,size_t initial_len,const uint8_t *extension,size_t ext_len,uint8_t *out,size_t cap){
+    if(!valid()||drawing||current->ending||(save!=0&&save!=1)||!out||cap==0||cap>32768||!extension||!ext_len||ext_len>16||initial_len>32768)return -1;
+    WCHAR ext[17]={0},filter[100]={0},pattern[20]=L"*.";
+    for(size_t i=0;i<ext_len;i++){
+        unsigned char ch=extension[i];if(!((ch>='a'&&ch<='z')||(ch>='A'&&ch<='Z')||(ch>='0'&&ch<='9')))return -1;
+        ext[i]=(WCHAR)ch;
+    }
+    wcscat(pattern,ext);
+    wcscpy(filter,L"Files (");wcscat(filter,pattern);wcscat(filter,L")");
+    WCHAR *second=filter+wcslen(filter)+1;wcscpy(second,pattern);
+    WCHAR *third=second+wcslen(second)+1;wcscpy(third,L"All files (*.*)");
+    WCHAR *fourth=third+wcslen(third)+1;wcscpy(fourth,L"*.*");
+    WCHAR *path=HeapAlloc(GetProcessHeap(),HEAP_ZERO_MEMORY,32768*sizeof(WCHAR));
+    WCHAR *dir=NULL;int32_t result=-1;
+    if(!path)return -1;
+    if(initial_len){
+        if(!initial||memchr(initial,0,initial_len))goto done;
+        dir=HeapAlloc(GetProcessHeap(),HEAP_ZERO_MEMORY,(initial_len+1)*sizeof(WCHAR));if(!dir)goto done;
+        int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,(const char*)initial,(int)initial_len,dir,(int)initial_len);
+        if(n<=0)goto done;
+    }
+    OPENFILENAMEW of={0};of.lStructSize=sizeof of;of.hwndOwner=win;of.lpstrFilter=filter;of.nFilterIndex=1;
+    of.lpstrFile=path;of.nMaxFile=32768;of.lpstrInitialDir=dir;of.lpstrDefExt=ext;
+    of.lpstrTitle=save?L"KovaUI - Save file":L"KovaUI - Open file";
+    of.Flags=OFN_EXPLORER|OFN_NOCHANGEDIR|OFN_PATHMUSTEXIST|OFN_HIDEREADONLY|OFN_DONTADDTORECENT|(save?OFN_OVERWRITEPROMPT:OFN_FILEMUSTEXIST);
+    BOOL ok=save?GetSaveFileNameW(&of):GetOpenFileNameW(&of);
+    if(!ok){result=CommDlgExtendedError()? -1:0;goto done;}
+    size_t len=wcslen(path);if(!len||len>=32768)goto done;
+    int n=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,path,(int)len,NULL,0,NULL,NULL);
+    if(n<=0||(size_t)n>cap)goto done;
+    if(WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,path,(int)len,(char*)out,n,NULL,NULL)==n)result=n;
+done:
+    if(dir)HeapFree(GetProcessHeap(),0,dir);
+    HeapFree(GetProcessHeap(),0,path);return result;
+}
+
 int32_t kui_title(const char* title){WCHAR text[512];if(!valid()||!title||!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,title,-1,text,512))return 0;return SetWindowTextW(win,text)!=0;}
 int32_t kui_menu_add(const char *group,const char *name,uint32_t command){
     if(!valid()||drawing||!group||!name||!command||command>65535)return 0;

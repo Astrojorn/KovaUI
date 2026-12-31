@@ -35,6 +35,7 @@ int32_t kui_take_frame_tick(void);
 int32_t kui_pointer_captured(void);
 int32_t kui_cancel_pointer_capture(void);
 int32_t kui_title(const char *title);
+int32_t kui_choose_file(int32_t save,const uint8_t *initial,size_t initial_len,const uint8_t *extension,size_t ext_len,uint8_t *out,size_t cap);
 int32_t kui_begin(uint32_t rgb);
 int32_t kui_end(void);
 void kui_fill(float x,float y,float w,float h,float radius,uint32_t rgb);

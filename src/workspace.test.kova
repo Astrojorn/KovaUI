@@ -1,0 +1,54 @@
+import std::testing
+
+test "workspace codec is strict canonical and exact, no paths" {
+    let s = WorkspaceState{
+        ratio_permille: 385,
+        tab: 110,
+        choice: 300,
+        slider: 75,
+        row: 9999,
+        scroll: 280000,
+    }
+    let data: ?String = s.encode()
+    testing::expect(data != null)
+    if data != null {
+        testing::expect(data == "KUIWORK1\n385\n110\n300\n75\n10000\n280000\n")
+        let decoded: ?WorkspaceState = WorkspaceState.decode(data)
+        if decoded != null {
+            testing::expect(
+                decoded.ratio_permille == 385
+                && decoded.tab == 110
+                && decoded.row == 9999
+                && decoded.encode() == data,
+            )
+        } else {
+            testing::expect(false)
+        }
+    }
+    testing::expect(WorkspaceState.decode("KUIWORK1\n0385\n110\n300\n75\n10000\n280000\n") == null)
+    testing::expect(WorkspaceState.decode("KUIWORK1\n1001\n110\n300\n75\n10000\n280000\n") == null)
+    testing::expect(WorkspaceState.decode("KUIWORK1\n385\n110\n300\n75\n10000\n280000\nx") == null)
+    testing::expect(WorkspaceState.decode("KUIWORK1\n385\n110\n300\n75\n1000001\n0\n") == null)
+}
+
+test "workspace empty selection roundtrip and invalid values refuse encode" {
+    let s = WorkspaceState{ ratio_permille: 0, tab: 0, choice: 0, slider: 0, row: -1, scroll: 0 }
+    let data: ?String = s.encode()
+    if data != null {
+        let result: ?WorkspaceState = WorkspaceState.decode(data)
+        if result != null {
+            testing::expect(result.row == -1)
+        } else {
+            testing::expect(false)
+        }
+    }
+    let invalid = WorkspaceState{
+        ratio_permille: 1001,
+        tab: 0,
+        choice: 0,
+        slider: 0,
+        row: -1,
+        scroll: 0,
+    }
+    testing::expect(invalid.encode() == null)
+}

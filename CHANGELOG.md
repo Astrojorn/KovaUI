@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.32.0 - Native files and atomic workspace settings
+
+- Strict KUIWORK1 settings codec with explicit load/save via atomic Draft, guarded overwrite and restart restoration.
+- Owner-window Win32 Open/Save chooser with bounded encoding, separate cancel/error, no recent-list addition flag.
+- 112 model tests and actual synthetic open, save, cancel and invalid file QA.
+
 ## 0.31.0 - Form controls and modal confirmation
 
 - Reusable bounded slider, choice selector and single-use confirmation model with explicit outcomes.

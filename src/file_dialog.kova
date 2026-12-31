@@ -1,0 +1,37 @@
+import c
+import std::utf8
+
+pub struct FileChoice {
+    pub kind: i32,
+    pub path: String,
+}
+
+// Explicit owner-thread native file dialog. Result kind: 1 selected, 0 canceled, -1 failure.
+#c(thread_bound)
+pub fn choose_file(save: bool, initial_directory: String, extension: String) FileChoice {
+    var buffer = List<u8>.filled(32768, 0)
+    var mode: i32 = 0
+    if save {
+        mode = 1
+    }
+    let n: i32 = c::kui_choose_file(
+        mode,
+        initial_directory.bytes(),
+        initial_directory.len(),
+        extension.bytes(),
+        extension.len(),
+        mut buffer,
+        buffer.len(),
+    )
+    if n <= 0 {
+        return FileChoice{ kind: n, path: "" }
+    }
+    if usize(n) > buffer.len() {
+        return FileChoice{ kind: -1, path: "" }
+    }
+    let path: String = String.over(buffer[..<usize(n)]).clone()
+    if !utf8::is_valid(path.bytes()) {
+        return FileChoice{ kind: -1, path: "" }
+    }
+    return FileChoice{ kind: 1, path: own path }
+}
