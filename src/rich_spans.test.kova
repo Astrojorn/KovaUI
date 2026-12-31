@@ -1,0 +1,90 @@
+import std::testing
+
+test "styled span runs validate grapheme byte boundaries and combined flags" {
+    let text: String = "Aé👩‍💻e\u{301}Z"
+    testing::expect(text.len() == 18)
+    let runs: [4]TextSpan = [
+        TextSpan{ start: 0, end: 1, flags: TEXT_SPAN_BOLD | TEXT_SPAN_ITALIC, .. },
+        TextSpan{
+            start: 1,
+            end: 3,
+            flags: TEXT_SPAN_UNDERLINE | TEXT_SPAN_FOREGROUND,
+            foreground: 0x1122ff,
+        },
+        TextSpan{ start: 3, end: 14, flags: TEXT_SPAN_CODE | TEXT_SPAN_STRIKE, .. },
+        TextSpan{ start: 14, end: 17, flags: TEXT_SPAN_ITALIC, .. },
+    ]
+    testing::expect(span_runs_valid(text, runs))
+    testing::expect(span_runs_valid("", []))
+    testing::expect(
+        !span_runs_valid(text, [TextSpan{ start: 2, end: 3, flags: TEXT_SPAN_BOLD, .. }]),
+    )
+    testing::expect(
+        !span_runs_valid(text, [TextSpan{ start: 3, end: 7, flags: TEXT_SPAN_CODE, .. }]),
+    )
+    testing::expect(
+        !span_runs_valid(text, [TextSpan{ start: 14, end: 15, flags: TEXT_SPAN_STRIKE, .. }]),
+    )
+    testing::expect(!span_runs_valid(text, [TextSpan{ start: 14, end: 19, .. }]))
+    testing::expect(!span_runs_valid(text, [TextSpan{ start: 1, end: 1, .. }]))
+    testing::expect(!span_runs_valid(text, [TextSpan{ start: 0, end: 1, flags: 64, .. }]))
+    testing::expect(
+        !span_runs_valid(
+            text,
+            [TextSpan{ start: 0, end: 1, flags: TEXT_SPAN_FOREGROUND, foreground: 0xff000000 }],
+        ),
+    )
+    testing::expect(
+        !span_runs_valid(
+            text,
+            [TextSpan{ start: 0, end: 3, .. }, TextSpan{ start: 1, end: 3, .. }],
+        ),
+    )
+    testing::expect(
+        !span_runs_valid(
+            text,
+            [TextSpan{ start: 14, end: 17, .. }, TextSpan{ start: 0, end: 1, .. }],
+        ),
+    )
+}
+
+test "styled span bounds and reusable selection output capacity" {
+    var text = ""
+    for _ in 0..<(TEXT_SPAN_MAX_BYTES + 1) {
+        text->append("x")
+    }
+    testing::expect(!span_runs_valid(text, []))
+    var runs = List<TextSpan>.new()
+    for i in 0..<(TEXT_SPAN_MAX_RUNS + 1) {
+        runs->push(TextSpan{ start: i, end: i + 1, flags: TEXT_SPAN_BOLD, .. })
+    }
+    testing::expect(!span_runs_valid("a", runs))
+    var buffer = SpanSelectionBuffer.new()
+    testing::expect(buffer.capacity() == 0 && buffer.len() == 0 && buffer.entry(0) == null)
+    testing::expect(buffer->reserve(4) && buffer.capacity() == 4 && buffer.len() == 0)
+    testing::expect(!buffer->reserve(TEXT_SPAN_MAX_RECTS + 1) && buffer.capacity() == 4)
+    testing::expect(buffer->reserve(1) && buffer.capacity() == 4)
+    buffer->clear()
+    testing::expect(buffer.capacity() == 4 && buffer.entry(0) == null)
+}
+
+#c(thread_bound)
+test "styled span native handles unavailable outside owner window session" {
+    testing::expect(
+        span_layout_create("a", [TextSpan{ start: 0, end: 1, flags: TEXT_SPAN_BOLD, .. }], 15, 100)
+        == 0,
+    )
+    testing::expect(
+        !span_layout_release(1)
+        && !span_layout_metrics(1).valid
+        && !span_layout_caret(1, 0).valid
+        && !span_layout_hit(1, 0, 0).valid,
+    )
+    var buffer = SpanSelectionBuffer.new()
+    buffer->reserve(4)
+    let selection: SpanSelectionResult = span_layout_selection(1, 0, 1, mut buffer)
+    testing::expect(
+        !selection.valid && selection.total == 0 && buffer.len() == 0 && buffer.capacity() == 4,
+    )
+    testing::expect(!span_layout_draw(1, Rect.new(0, 0, 100, 100), 0, 0, 0xffffff))
+}

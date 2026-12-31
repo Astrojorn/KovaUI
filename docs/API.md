@@ -45,6 +45,10 @@ DirectWrite layouts for short blocks (up to 256 UTF-8 bytes) use the existing bo
 
 `CanvasVisibleBuffer.new()`, `reserve(max_entries)`, `capacity()`, `len()`, `entry(i)`, `clear()`; `Canvas.visible_into(view, mut output)` returns `CanvasVisibleResult { visible, written, overflow, valid }` with `{id,index}` entries in exact painter order (visible primary last). Reserve explicitly outside hot frames; query never grows the buffer or allocates, even when truncated. `Canvas.update_card_bounds(id,bounds)` refits indexed geometry for external model synchronization. See [Canvas visibility and overflow contract](CANVAS.md#reusable-visibility-enumeration-for-external-renderers-unreleased).
 
+### Literal styled text spans (unreleased)
+
+`TextSpan {start,end,flags,foreground}`, `TEXT_SPAN_BOLD/ITALIC/UNDERLINE/STRIKE/CODE/FOREGROUND`, `span_runs_valid`, `span_layout_create/release`, `span_layout_draw`, `span_layout_metrics/caret/hit`, and `SpanSelectionBuffer` plus `span_layout_selection`. Reusable immutable CPU layout with native DirectWrite wrapping/styles and shared geometry on UTF-8 grapheme offsets. Independent of legacy TextEdit/document/UIA model; see [styled span renderer contract](EDITOR.md#opt-in-literal-styled-spans-and-reusable-geometry-unreleased).
+
 ## Version 0.2.0
 
 The drawing API remains available. Event now has a defaulted mods field (Shift bit); explicit literals must include mods or defaults (..) when constructed by users. See [components and layout](COMPONENTS.md) for the additional UI API.

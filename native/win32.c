@@ -27,6 +27,7 @@ typedef struct IPrintDialogServices IPrintDialogServices;
 
 enum { DRAW=1, CLICK=2, KEY=3, SCROLL=4, RESIZE=5, TEXT_INPUT=6, IME_UPDATE=7, IME_COMMIT=8, POINTER_DOWN=9, POINTER_MOVE=10, POINTER_UP=11, POINTER_CANCEL=12, WINDOW_CLOSED=13, MENU=14, ACCESS_ACTION=15, ACCESS_FOCUS=16, ACCESS_TEXT=17, CLOSE_REQUEST=18, POINTER_HOVER=19, POINTER_LEAVE=20, POINTER_DOUBLE_CLICK=21 };
 #define WINDOW_LIMIT 8
+#define SPAN_BRUSH_LIMIT 8
 #define KUI_FRAME_TIMER ((UINT_PTR)0x4B55)
 typedef struct AccessibleState AccessibleState;
 typedef struct WindowState {
@@ -34,6 +35,9 @@ typedef struct WindowState {
     uint32_t id;
     ID2D1HwndRenderTarget *rt;
     ID2D1SolidColorBrush *pen;
+    ID2D1SolidColorBrush *span_brush[SPAN_BRUSH_LIMIT];
+    uint32_t span_rgb[SPAN_BRUSH_LIMIT];
+    unsigned span_brush_next;
     ID2D1Bitmap *bitmaps[16];
     uint64_t bitmap_revision[16];
     int is_drawing, nframes, nclips, render_failed, ending, recreate_pending;
@@ -199,8 +203,14 @@ static void release_image(ImageSlot *s){
 static void release_image_bitmaps_for(WindowState *w){for(int i=0;i<IMAGE_SLOTS;i++){if(w->bitmaps[i]){ID2D1Bitmap_Release(w->bitmaps[i]);w->bitmaps[i]=NULL;}w->bitmap_revision[i]=0;}}
 static void release_images(void){for(int i=0;i<IMAGE_SLOTS;i++)if(images[i].id)release_image(&images[i]);}
 
+static void release_span_layouts(void);
+static size_t span_layout_count(void);
+static void release_span_brushes_for(WindowState *w){
+    for(unsigned i=0;i<SPAN_BRUSH_LIMIT;i++)if(w->span_brush[i]){ID2D1SolidColorBrush_Release(w->span_brush[i]);w->span_brush[i]=NULL;}
+    w->span_brush_next=0;
+}
 static void release_target_for(WindowState *w){
-    release_image_bitmaps_for(w);
+    release_image_bitmaps_for(w);release_span_brushes_for(w);
     if(w->pen){ID2D1SolidColorBrush_Release(w->pen);w->pen=NULL;}
     if(w->rt){ID2D1HwndRenderTarget_Release(w->rt);w->rt=NULL;}
     w->pixel_width=w->pixel_height=0;w->recreate_pending=0;
@@ -211,7 +221,7 @@ static void release_fonts(void){
     font_next=0;
 }
 static void release_all(void){
-    clear_label_layouts();release_images();release_fonts();
+    clear_label_layouts();release_span_layouts();release_images();release_fonts();
     if(writer){IDWriteFactory_Release(writer);writer=NULL;}
     if(factory){ID2D1Factory_Release(factory);factory=NULL;}
     if(com_init){CoUninitialize();com_init=0;}
@@ -224,7 +234,7 @@ static int no_active_draw(void){
 KuiResourceStats kui_resource_stats(void){
     if(!owner||owner!=GetCurrentThreadId())return (KuiResourceStats){0};
     KuiResourceStats r=resource_counts;
-    r.windows=live_windows;r.layouts=label_stats.entries;r.image_cpu_bytes=image_bytes;
+    r.windows=live_windows;r.layouts=label_stats.entries+span_layout_count();r.image_cpu_bytes=image_bytes;
     for(unsigned i=0;i<16;i++)if(fonts[i].format)r.fonts++;
     for(unsigned i=0;i<IMAGE_SLOTS;i++)if(images[i].id)r.images++;
     for(unsigned j=0;j<WINDOW_LIMIT;j++)if(windows[j].hwnd){
@@ -235,7 +245,7 @@ KuiResourceStats kui_resource_stats(void){
 }
 int32_t kui_trim_resources(void){
     if(!no_active_draw())return 0;
-    for(unsigned i=0;i<WINDOW_LIMIT;i++)release_image_bitmaps_for(&windows[i]);
+    for(unsigned i=0;i<WINDOW_LIMIT;i++){release_image_bitmaps_for(&windows[i]);release_span_brushes_for(&windows[i]);}
     clear_label_layouts();release_fonts();resource_counts.trim_calls++;
     return 1;
 }
@@ -1044,6 +1054,7 @@ static int utf8_to_utf16(const uint8_t *s,size_t n,WCHAR *out){
     int k=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,(const char*)s,(int)n,out,4096);
     return k>0?k:-1;
 }
+#include "rich_spans.h"
 static void ime_read(HWND h,DWORD flag,int event){
     HIMC ctx=ImmGetContext(h);
     ime_len=0;

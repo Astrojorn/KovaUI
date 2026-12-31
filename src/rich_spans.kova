@@ -1,0 +1,253 @@
+import c
+import std::unicode
+
+pub const TEXT_SPAN_BOLD: u32 = 1
+pub const TEXT_SPAN_ITALIC: u32 = 2
+pub const TEXT_SPAN_UNDERLINE: u32 = 4
+pub const TEXT_SPAN_STRIKE: u32 = 8
+pub const TEXT_SPAN_CODE: u32 = 16
+pub const TEXT_SPAN_FOREGROUND: u32 = 32
+pub const TEXT_SPAN_MAX_BYTES: usize = 4096
+pub const TEXT_SPAN_MAX_RUNS: usize = 256
+pub const TEXT_SPAN_MAX_RECTS: usize = 4097
+pub const TEXT_SPAN_MAX_LAYOUTS: usize = 64
+
+// Sorted, non-overlapping [start,end) byte runs on extended UTF-8 grapheme boundaries. Combine
+// flags in a run; gaps have the ordinary font/color. Foreground is opaque RGB.
+pub struct TextSpan {
+    pub start: usize,
+    pub end: usize,
+    pub flags: u32 = 0,
+    pub foreground: u32 = 0,
+}
+
+fn span_boundary_mask(text: String, spans: []TextSpan, mask: mut []u8) bool {
+    if (
+        text.len() > TEXT_SPAN_MAX_BYTES
+        || spans.len() > TEXT_SPAN_MAX_RUNS
+        || mask.len() < text.len() + 1
+    ) {
+        return false
+    }
+    mask[0] = 1
+    var pos: usize = 0
+    for cluster in unicode::graphemes(text) {
+        pos += cluster.len()
+        mask[pos] = 1
+    }
+    var previous: usize = 0
+    for span in spans {
+        if (
+            span.start < previous
+            || span.start >= span.end
+            || span.end > text.len()
+            || mask[span.start] == 0
+            || mask[span.end] == 0
+            || (span.flags & 0xffffffc0) != 0
+            || ((span.flags & TEXT_SPAN_FOREGROUND) != 0 && span.foreground > 0xffffff)
+        ) {
+            return false
+        }
+        previous = span.end
+    }
+    return true
+}
+
+// Pure validation for consumers before committing a new render snapshot.
+pub fn span_runs_valid(text: String, spans: []TextSpan) bool {
+    var mask = [4097]u8.filled(0)
+    return span_boundary_mask(text, spans, mut mask)
+}
+
+// Explicit native CPU layout handle, reusable across windows and frames in the owner session.
+// Width=0 disables wrapping; positive width is in DIPs. Zero handle denotes failure.
+#c(thread_bound)
+pub fn span_layout_create(text: String, spans: []TextSpan, size: f32, width: f32) u32 {
+    var mask = [4097]u8.filled(0)
+    if !span_boundary_mask(text, spans, mut mask) {
+        return 0
+    }
+    var native_spans = List<c::KuiTextSpan>.new()
+    native_spans->reserve(spans.len())
+    for span in spans {
+        var run = c::KuiTextSpan.zero()
+        run.start = span.start
+        run.end = span.end
+        run.flags = span.flags
+        run.foreground = span.foreground
+        native_spans->push(run)
+    }
+    return c::kui_span_layout_create(
+        text.bytes(),
+        text.len(),
+        mask[..<(text.len() + 1)],
+        text.len() + 1,
+        native_spans,
+        native_spans.len(),
+        size,
+        width,
+    )
+}
+
+#c(thread_bound)
+pub fn span_layout_release(id: u32) bool {
+    return c::kui_span_layout_release(id) == 1
+}
+
+pub struct SpanMetrics {
+    pub width: f32,
+    pub height: f32,
+    pub lines: u32,
+    pub valid: bool,
+}
+
+pub struct SpanCaret {
+    pub x: f32,
+    pub y: f32,
+    pub height: f32,
+    pub valid: bool,
+}
+
+pub struct SpanHit {
+    pub offset: usize,
+    pub valid: bool,
+    pub inside: bool,
+    pub trailing: bool,
+}
+
+// All geometry coordinates are layout-local DIPs, independent of drawing/scroll origin.
+#c(thread_bound)
+pub fn span_layout_metrics(id: u32) SpanMetrics {
+    let m: c::KuiSpanMetrics = c::kui_span_layout_metrics(id)
+    return SpanMetrics{ width: m.width, height: m.height, lines: m.lines, valid: m.valid == 1 }
+}
+
+#c(thread_bound)
+pub fn span_layout_caret(id: u32, offset: usize) SpanCaret {
+    let m: c::KuiSpanCaret = c::kui_span_layout_caret(id, offset)
+    return SpanCaret{ x: m.x, y: m.y, height: m.height, valid: m.valid == 1 }
+}
+
+#c(thread_bound)
+pub fn span_layout_hit(id: u32, x: f32, y: f32) SpanHit {
+    let m: c::KuiSpanHit = c::kui_span_layout_hit(id, x, y)
+    return SpanHit{
+        offset: m.offset,
+        valid: m.valid == 1,
+        inside: m.inside == 1,
+        trailing: m.trailing == 1,
+    }
+}
+
+pub struct SpanRangeRect {
+    pub bounds: Rect,
+    pub start: usize,
+    pub end: usize,
+}
+
+pub struct SpanSelectionResult {
+    pub total: usize,
+    pub written: usize,
+    pub valid: bool,
+    pub overflow: bool,
+}
+
+pub struct SpanSelectionBuffer {
+    entries: List<c::KuiSpanRect>,
+    limit: usize,
+    written: usize,
+}
+
+pub fn SpanSelectionBuffer.new() SpanSelectionBuffer {
+    return SpanSelectionBuffer{ entries: List<c::KuiSpanRect>.new(), limit: 0, written: 0 }
+}
+
+// Explicitly initialize output slots outside hot drawing loops, preserving snapshots on growth.
+pub fn (buffer: mut SpanSelectionBuffer)->reserve(limit: usize) bool {
+    if limit > TEXT_SPAN_MAX_RECTS {
+        return false
+    }
+    if limit > buffer.limit {
+        buffer.entries->reserve(limit - buffer.limit)
+        for _ in buffer.limit..<limit {
+            buffer.entries->push(c::KuiSpanRect.zero())
+        }
+        buffer.limit = limit
+    }
+    return true
+}
+
+pub fn (buffer: SpanSelectionBuffer).capacity() usize {
+    return buffer.limit
+}
+
+pub fn (buffer: SpanSelectionBuffer).len() usize {
+    return buffer.written
+}
+
+pub fn (buffer: SpanSelectionBuffer).entry(index: usize) ?SpanRangeRect {
+    if index >= buffer.written {
+        return null
+    }
+    let value: c::KuiSpanRect = buffer.entries[index]
+    return SpanRangeRect{
+        bounds: Rect.new(value.x, value.y, value.w, value.h),
+        start: value.start,
+        end: value.end,
+    }
+}
+
+pub fn (buffer: mut SpanSelectionBuffer)->clear() {
+    buffer.written = 0
+}
+
+// Exact total and deterministic prefix when output is too small; both offsets must be grapheme
+// boundaries in the original text. Native scratch is reused after first necessary growth.
+#c(thread_bound)
+pub fn span_layout_selection(
+    id: u32,
+    left: usize,
+    right: usize,
+    output: mut SpanSelectionBuffer,
+) SpanSelectionResult {
+    output->clear()
+    let result: c::KuiSpanSelection = c::kui_span_layout_selection(
+        id,
+        left,
+        right,
+        mut output.entries,
+        output.limit,
+    )
+    output.written = result.written
+    return SpanSelectionResult{
+        total: result.total,
+        written: result.written,
+        valid: result.valid == 1,
+        overflow: result.overflow == 1,
+    }
+}
+
+// Paint the immutable styled text in an active frame, clipped to viewport. The caller paints
+// selection geometry behind and caret above this text using the same layout-local coordinates.
+#c(thread_bound)
+pub fn span_layout_draw(
+    id: u32,
+    viewport: Rect,
+    scroll_x: f32,
+    scroll_y: f32,
+    foreground: u32,
+) bool {
+    return (
+        c::kui_span_layout_draw(
+            id,
+            viewport.x,
+            viewport.y,
+            viewport.w,
+            viewport.h,
+            scroll_x,
+            scroll_y,
+            foreground,
+        )
+        == 1
+    )
+}

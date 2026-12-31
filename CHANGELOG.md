@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Opt-in literal rich-span DirectWrite layouts with bold/italic/underline/strike/monospace code, optional RGB foreground, UTF-8 grapheme caret/hit/selection geometry and reusable selection output. CPU handles and per-target palettes preserve legacy editor/document/UIA serialization and label cache; offscreen native pixel/geometry QA.
 - Reusable `CanvasVisibleBuffer` and `Canvas.visible_into` expose exact spatial visibility IDs/insertion indices in painter order with explicit reserve/overflow, zero hidden query allocations, shared draw/count traversal. `Canvas.update_card_bounds` synchronizes external geometry via incremental AABB refit. Headless visibility profile compares sparse/dense scenes with an independent linear scan.
 - Opt-in Canvas multi-selection, Shift add/Ctrl toggle, clipped marquee commit/cancel, stable allocation-free selected-ID enumeration and union bounds. Explicit thresholded group drag refits each affected AABB leaf/branch once; single-select default and native drawing order retained.
 - New opt-in `window_double_click` and `EVENT_DOUBLE_CLICK` per owned native window, Windows timing/location policy, exclusive valid second terminal release and drag/cancel rejection. Generic release predicates preserve Canvas, TextEdit and widget routing; default windows keep legacy click events.

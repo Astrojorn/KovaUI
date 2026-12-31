@@ -74,6 +74,20 @@ typedef struct KuiDocumentClipboardData { uint8_t *data; size_t len; int32_t kin
 int32_t kui_document_clipboard_write(const uint8_t *rich,size_t rich_len,const uint8_t *plain,size_t plain_len);
 KuiDocumentClipboardData kui_document_clipboard_read(void);
 void kui_document_clipboard_free(uint8_t *data);
+/* Immutable native styled-run layout handles; byte positions are UTF-8 grapheme boundaries. */
+typedef struct KuiTextSpan { size_t start,end; uint32_t flags,foreground; } KuiTextSpan;
+typedef struct KuiSpanMetrics { float width,height; uint32_t lines; int32_t valid; } KuiSpanMetrics;
+typedef struct KuiSpanCaret { float x,y,height; int32_t valid; } KuiSpanCaret;
+typedef struct KuiSpanHit { size_t offset; int32_t valid,inside,trailing; } KuiSpanHit;
+typedef struct KuiSpanRect { float x,y,w,h; size_t start,end; } KuiSpanRect;
+typedef struct KuiSpanSelection { size_t total,written; int32_t valid,overflow; } KuiSpanSelection;
+uint32_t kui_span_layout_create(const uint8_t *text,size_t len,const uint8_t *boundary,size_t boundary_len,const KuiTextSpan *spans,size_t count,float size,float width);
+int32_t kui_span_layout_release(uint32_t id);
+KuiSpanMetrics kui_span_layout_metrics(uint32_t id);
+KuiSpanCaret kui_span_layout_caret(uint32_t id,size_t offset);
+KuiSpanHit kui_span_layout_hit(uint32_t id,float x,float y);
+KuiSpanSelection kui_span_layout_selection(uint32_t id,size_t left,size_t right,KuiSpanRect *out,size_t capacity);
+int32_t kui_span_layout_draw(uint32_t id,float x,float y,float w,float h,float scroll_x,float scroll_y,uint32_t fg);
 typedef struct KuiEditMetrics { float x,y,height,content_height; } KuiEditMetrics;
 typedef struct KuiVisualStep { size_t offset; float preferred_x; int32_t kind; } KuiVisualStep;
 KuiVisualStep kui_edit_visual_step(const uint8_t *text,size_t len,const uint8_t *style,size_t style_len,size_t pos,float size,float width,float preferred_x,int32_t direction,int32_t enter);
