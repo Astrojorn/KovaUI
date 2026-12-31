@@ -61,11 +61,14 @@ fn exercise(first: u32) u8 {
     }
     r.label("Disabled", 12, 0xffffff, false)
     r.label("Disabled", 12, 0xffffff, false)
+    if !r.text_block_centered("Disabled / wrapped text", 12, 0xffffff, false) {
+        return 19
+    }
     if kovaui::end_frame() != 1 {
         return 14
     }
     let off: kovaui::TextCacheStats = kovaui::text_cache_stats()
-    if off.bypasses != 2 || off.hits != 0 || off.entries != 0 {
+    if off.bypasses != 3 || off.hits != 0 || off.entries != 0 {
         return 15
     }
     return 0
@@ -93,9 +96,37 @@ fn main() u8 {
     r.label("Reopened", 18, 0xffffff, false)
     r.label("Reopened", 18, 0xffffff, false)
     let ok: bool = kovaui::end_frame() == 1 && kovaui::text_cache_stats().hits == 1
-    kovaui::close()
-    if !ok {
+    if (
+        !ok
+        || r.text_block_centered("Reopened", 18, 0xffffff, false)
+        || !kovaui::begin_frame(0x101419)
+    ) {
+        kovaui::close()
         return 18
+    }
+    if (
+        !r.text_block_centered("Reopened", 18, 0xffffff, false)
+        || !r.text_block_centered("Reopened", 18, 0xaaccdd, false)
+    ) {
+        kovaui::close()
+        return 20
+    }
+    r.label("Reopened", 18, 0xffffff, false)
+    if (
+        r.text_block_centered("", 18, 0xffffff, false)
+        || kovaui::Rect.new(0, 0, 0, 8).text_block_centered("invalid", 18, 0xffffff, false)
+    ) {
+        kovaui::close()
+        return 21
+    }
+    if kovaui::end_frame() != 1 {
+        kovaui::close()
+        return 22
+    }
+    let block: kovaui::TextCacheStats = kovaui::text_cache_stats()
+    kovaui::close()
+    if block.hits != 3 || block.misses != 2 || block.entries != 2 {
+        return 23
     }
     return 0
 }

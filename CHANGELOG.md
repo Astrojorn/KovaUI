@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New `Rect.text_block_centered` draws literal Unicode text with native DirectWrite wrapping, horizontal and vertical centering, and rect clipping. Cache keys isolate centered blocks from unchanged standard labels; native pixel QA and hardware cache smoke cover the new path.
 - New consumer-painted semantic button API (`Ui.custom_button`) and opt-in `Ui.set_custom_paint` for buttons, checkboxes and toggles. `Ui.control_state` supplies bounds, enabled/focus and check state to custom painters while retaining native UI Automation and keyboard/pointer routing. No generic paint or overpainting required.
 - Windows Widgets demo and external UIA regression cover name/role/bounds, invoke, focus, keyboard, disable/re-enable and close. Consumer paints their own visible focus and state cues; custom controls retain their original semantic role.
 

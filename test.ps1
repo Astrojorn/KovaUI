@@ -24,6 +24,11 @@ if(!$SkipGpu){
   & "$PSScriptRoot/dist/v0.36.0/text-equivalence.exe"
   if($LASTEXITCODE){throw "Text equivalence failed: $LASTEXITCODE"}
   Write-Host 'Text pixel equivalence passed'
+  & clang.exe -std=c17 -Wall -Wextra -O2 "$PSScriptRoot/qa/text-block-center-test.c" "$PSScriptRoot/native/accessibility.c" -o "$PSScriptRoot/dist/v0.36.0/text-block-center-test.exe" -ld2d1 -ldwrite -ldxguid -lole32 -luser32 -lgdi32 -limm32 -lcomdlg32 -lwindowscodecs -luiautomationcore -loleaut32
+  if($LASTEXITCODE){throw 'Centered text block QA compilation failed'}
+  & "$PSScriptRoot/dist/v0.36.0/text-block-center-test.exe"
+  if($LASTEXITCODE){throw 'Centered text block QA failed'}
+  Write-Host 'Centered text block pixel QA passed'
   & clang.exe -std=c17 -O2 -Wall -Wextra -DKUI_TEST_FAULTS "$PSScriptRoot/qa/recovery-test.c" "$PSScriptRoot/native/win32.c" "$PSScriptRoot/native/accessibility.c" -o "$PSScriptRoot/dist/v0.36.0/recovery-test.exe" -ld2d1 -ldwrite -ldxguid -lole32 -luser32 -lgdi32 -limm32 -lcomdlg32 -lwindowscodecs -luiautomationcore -loleaut32
   if($LASTEXITCODE){throw 'Recovery QA compilation failed'}
   & "$PSScriptRoot/dist/v0.36.0/recovery-test.exe"

@@ -59,6 +59,7 @@ int32_t kui_text_cache_enable(int32_t enabled);
 int32_t kui_text_cache_clear(void);
 void kui_label(const uint8_t *bytes, size_t len,float x,float y,float w,float h,float size,uint32_t rgb,int32_t bold);
 int32_t kui_label_centered(const uint8_t *bytes,size_t len,float x,float y,float w,float h,float size,uint32_t rgb,int32_t bold);
+int32_t kui_text_block_centered(const uint8_t *bytes,size_t len,float x,float y,float w,float h,float size,uint32_t rgb,int32_t bold);
 void kui_clip(float x,float y,float w,float h);
 void kui_unclip(void);
 int32_t kui_frames(void);

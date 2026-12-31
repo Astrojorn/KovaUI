@@ -78,7 +78,7 @@ typedef struct LabelLayout {
     uint64_t hash, stamp;
     float w,h,size;
     size_t len;
-    int bold;
+    int bold, mode;
     uint8_t bytes[TEXT_KEY_LIMIT];
     IDWriteTextLayout *layout;
 } LabelLayout;
@@ -759,22 +759,41 @@ static IDWriteTextFormat *format(float size,int bold){
     if(FAILED(IDWriteFactory_CreateTextFormat(writer,L"Segoe UI",NULL,bold?DWRITE_FONT_WEIGHT_SEMI_BOLD:DWRITE_FONT_WEIGHT_NORMAL,DWRITE_FONT_STYLE_NORMAL,DWRITE_FONT_STRETCH_NORMAL,size,L"en-US",&fonts[i].format)))return NULL;
     fonts[i].size=size;fonts[i].bold=bold;IDWriteTextFormat_SetWordWrapping(fonts[i].format,DWRITE_WORD_WRAPPING_NO_WRAP);return fonts[i].format;
 }
-static uint64_t hash_key(const uint8_t *bytes,size_t len,float w,float h,float size,int bold){
+static uint64_t hash_key(const uint8_t *bytes,size_t len,float w,float h,float size,int bold,int mode){
     uint64_t hash=UINT64_C(14695981039346656037);
     for(size_t i=0;i<len;i++){hash^=bytes[i];hash*=UINT64_C(1099511628211);}
     uint32_t key[4];memcpy(&key[0],&w,sizeof w);memcpy(&key[1],&h,sizeof h);
-    memcpy(&key[2],&size,sizeof size);key[3]=(uint32_t)bold;
+    memcpy(&key[2],&size,sizeof size);key[3]=(uint32_t)(bold|(mode<<1));
     for(unsigned i=0;i<4;i++){hash^=key[i];hash*=UINT64_C(1099511628211);}
     return hash;
 }
-static IDWriteTextLayout *cached_label(const uint8_t *bytes,size_t len,float w,float h,float size,int bold){
+// Cache mode keeps the plain, historical left-anchored labels independent of
+// consumer-centered blocks. Only new layouts are configured; never mutate a shared layout.
+enum { LABEL_PLAIN=0, LABEL_BLOCK_CENTERED=1 };
+static IDWriteTextLayout *create_wide_label_layout(const WCHAR *wide,UINT32 n,float w,float h,float size,int bold,int mode){
+    IDWriteTextFormat *f=format(size,bold);if(!f)return NULL;
+    IDWriteTextLayout *layout=NULL;
+    if(FAILED(IDWriteFactory_CreateTextLayout(writer,wide,(UINT32)n,f,w,h,&layout)))return NULL;
+    if(mode==LABEL_BLOCK_CENTERED){
+        HRESULT hr=IDWriteTextLayout_SetWordWrapping(layout,DWRITE_WORD_WRAPPING_WRAP);
+        if(SUCCEEDED(hr))hr=IDWriteTextLayout_SetTextAlignment(layout,DWRITE_TEXT_ALIGNMENT_CENTER);
+        if(FAILED(hr)){IDWriteTextLayout_Release(layout);return NULL;}
+    }
+    return layout;
+}
+static IDWriteTextLayout *create_label_layout(const uint8_t *bytes,size_t len,float w,float h,float size,int bold,int mode){
+    WCHAR wide[4096];int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,(const char*)bytes,(int)len,wide,4096);
+    if(!n)return NULL;
+    return create_wide_label_layout(wide,(UINT32)n,w,h,size,bold,mode);
+}
+static IDWriteTextLayout *cached_label(const uint8_t *bytes,size_t len,float w,float h,float size,int bold,int mode){
     if(!label_cache_enabled||len>TEXT_KEY_LIMIT||w>32768||h>32768){label_stats.bypasses++;return NULL;}
-    uint64_t hash=hash_key(bytes,len,w,h,size,bold);
+    uint64_t hash=hash_key(bytes,len,w,h,size,bold,mode);
     unsigned first=(unsigned)(hash%TEXT_SETS)*TEXT_WAYS;
     LabelLayout *victim=&label_layouts[first];
     for(unsigned i=0;i<TEXT_WAYS;i++){
         LabelLayout *s=&label_layouts[first+i];
-        if(s->layout&&s->hash==hash&&s->len==len&&s->w==w&&s->h==h&&s->size==size&&s->bold==bold&&memcmp(s->bytes,bytes,len)==0){
+        if(s->layout&&s->hash==hash&&s->len==len&&s->w==w&&s->h==h&&s->size==size&&s->bold==bold&&s->mode==mode&&memcmp(s->bytes,bytes,len)==0){
             s->stamp=++label_clock;label_stats.hits++;return s->layout;
         }
         if(!s->layout||(victim->layout&&s->stamp<victim->stamp))victim=s;
@@ -783,12 +802,10 @@ static IDWriteTextLayout *cached_label(const uint8_t *bytes,size_t len,float w,f
     WCHAR wide[TEXT_KEY_LIMIT];
     int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,(const char*)bytes,(int)len,wide,TEXT_KEY_LIMIT);
     if(!n)return NULL;
-    IDWriteTextFormat *f=format(size,bold);if(!f)return NULL;
-    IDWriteTextLayout *layout=NULL;
-    if(FAILED(IDWriteFactory_CreateTextLayout(writer,wide,(UINT32)n,f,w,h,&layout)))return NULL;
+    IDWriteTextLayout *layout=create_wide_label_layout(wide,(UINT32)n,w,h,size,bold,mode);if(!layout)return NULL;
     if(victim->layout){IDWriteTextLayout_Release(victim->layout);label_stats.evictions++;}
     else label_stats.entries++;
-    *victim=(LabelLayout){.hash=hash,.stamp=++label_clock,.w=w,.h=h,.size=size,.len=len,.bold=bold,.layout=layout};
+    *victim=(LabelLayout){.hash=hash,.stamp=++label_clock,.w=w,.h=h,.size=size,.len=len,.bold=bold,.mode=mode,.layout=layout};
     memcpy(victim->bytes,bytes,len);
     return layout;
 }
@@ -805,7 +822,7 @@ int32_t kui_text_cache_clear(void){
 }
 void kui_label(const uint8_t* bytes,size_t len,float x,float y,float w,float h,float size,uint32_t rgb,int32_t bold){
     if(!visible_drawing()||!geometry(x,y,w,h)||!isfinite(size)||size<1||size>256||!bytes||!len||len>4096)return;
-    IDWriteTextLayout *layout=cached_label(bytes,len,w,h,size,bold!=0);
+    IDWriteTextLayout *layout=cached_label(bytes,len,w,h,size,bold!=0,LABEL_PLAIN);
     if(layout){
         D2D1_POINT_2F origin={x,y};tint(rgb);
         ID2D1HwndRenderTarget_DrawTextLayout(target,origin,layout,(ID2D1Brush*)brush,D2D1_DRAW_TEXT_OPTIONS_CLIP);
@@ -821,7 +838,7 @@ void kui_label(const uint8_t* bytes,size_t len,float x,float y,float w,float h,f
 // as a substitute. Preserve the immutable cached layout and clip to content area.
 int32_t kui_label_centered(const uint8_t* bytes,size_t len,float x,float y,float w,float h,float size,uint32_t rgb,int32_t bold){
     if(!visible_drawing()||!geometry(x,y,w,h)||!isfinite(size)||size<1||size>256||!bytes||!len||len>4096||w>32768||h>32768)return 0;
-    IDWriteTextLayout *layout=cached_label(bytes,len,w,h,size,bold!=0);
+    IDWriteTextLayout *layout=cached_label(bytes,len,w,h,size,bold!=0,LABEL_PLAIN);
     int temporary=0;
     if(!layout){
         WCHAR wide[4096];int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,(const char*)bytes,(int)len,wide,4096);
@@ -841,6 +858,33 @@ int32_t kui_label_centered(const uint8_t* bytes,size_t len,float x,float y,float
     }
     if(temporary)IDWriteTextLayout_Release(layout);
     return SUCCEEDED(hr);
+}
+// Center each wrapped line horizontally. Center the full paragraph vertically
+// when it fits; for overflow keep the first line visible and clip excess below.
+static int draw_centered_block(ID2D1RenderTarget *rt,ID2D1Brush *pen,IDWriteTextLayout *layout,float x,float y,float w,float h){
+    DWRITE_TEXT_METRICS m;HRESULT hr=IDWriteTextLayout_GetMetrics(layout,&m);
+    if(FAILED(hr)||!isfinite(m.height)||m.height<0)return 0;
+    float offset=fmaxf(0,(h-m.height)*.5f);
+    D2D1_RECT_F clip=rect(x,y,w,h);
+    ID2D1RenderTarget_PushAxisAlignedClip(rt,&clip,D2D1_ANTIALIAS_MODE_ALIASED);
+    D2D1_POINT_2F origin={x,y+offset};
+    ID2D1RenderTarget_DrawTextLayout(rt,origin,layout,pen,D2D1_DRAW_TEXT_OPTIONS_CLIP);
+    ID2D1RenderTarget_PopAxisAlignedClip(rt);
+    return 1;
+}
+int32_t kui_text_block_centered(const uint8_t* bytes,size_t len,float x,float y,float w,float h,float size,uint32_t rgb,int32_t bold){
+    if(!visible_drawing()||!geometry(x,y,w,h)||!isfinite(size)||size<1||size>256||!bytes||!len||len>4096||w>32768||h>32768)return 0;
+    IDWriteTextLayout *layout=cached_label(bytes,len,w,h,size,bold!=0,LABEL_BLOCK_CENTERED);
+    int temporary=0;
+    if(!layout){
+        layout=create_label_layout(bytes,len,w,h,size,bold!=0,LABEL_BLOCK_CENTERED);
+        if(!layout)return 0;
+        temporary=1;
+    }
+    tint(rgb);
+    int result=draw_centered_block((ID2D1RenderTarget*)target,(ID2D1Brush*)brush,layout,x,y,w,h);
+    if(temporary)IDWriteTextLayout_Release(layout);
+    return result;
 }
 int32_t kui_try_clip(float x,float y,float w,float h){
     if(!visible_drawing()||clips>=64||!geometry(x,y,w,h))return 0;

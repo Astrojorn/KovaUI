@@ -200,6 +200,30 @@ pub fn (r: Rect).label_centered(text: String, size: f32, color: u32, bold: bool)
     )
 }
 
+// Literal UTF-8 text, wrapping and both horizontal/vertical centering. Does not parse Markdown. If
+// the block is taller than the rectangle, retain the first line and clip the remaining overflow.
+#c(thread_bound)
+pub fn (r: Rect).text_block_centered(text: String, size: f32, color: u32, bold: bool) bool {
+    var weight: i32 = 0
+    if bold {
+        weight = 1
+    }
+    return (
+        c::kui_text_block_centered(
+            text.bytes(),
+            text.bytes().len(),
+            r.x,
+            r.y,
+            r.w,
+            r.h,
+            size,
+            color,
+            weight,
+        )
+        == 1
+    )
+}
+
 #c(thread_bound)
 pub fn (r: Rect).clip() {
     c::kui_clip(r.x, r.y, r.w, r.h)

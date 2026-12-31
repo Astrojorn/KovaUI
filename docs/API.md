@@ -15,6 +15,7 @@ This is an experimental Kova API. Public geometry is in logical device-independe
 | Rect.inset(padding) | Nonnegative inset, clamped dimensions. |
 | Rect.fill(radius,rgb) | Fill a rectangle or rounded rectangle within an active frame. |
 | Rect.label(text,size,rgb,bold) | Draw a single line of UTF-8 text clipped to its bounds, Segoe UI, max 4096 UTF-8 bytes. |
+| Rect.text_block_centered(text,size,rgb,bold) | Draw literal UTF-8 multiline text; DirectWrite word wrapping and horizontal per-line/vertical block centering, clipped to the rect. Returns success. |
 | Rect.clip() / unclip() | Push/pop a positive-area clipping rect, max 64 active clips. End frame closes remaining clips. Balance valid pushes and pops. |
 | end_frame() | 1 presented; 0 target lost and redraw requested; -1 error. |
 | visible_rows(count,row_h,viewport_h,scroll) | Half-open row index range with up to one extra bottom row. |
@@ -22,6 +23,17 @@ This is an experimental Kova API. Public geometry is in logical device-independe
 | frame_count() | Successful frame count since last open. |
 
 Events: CLOSE=0, DRAW=1, CLICK=2 (left release), KEY=3 (Win32 virtual key), SCROLL=4 (mouse wheel delta). RESIZE=5 is reserved; native resize triggers paint using current client size. Close and fatal renderer failure end the loop; do not draw outside a frame or call close from another thread. Draw is not continuous; call invalidate() when application state changes. If end_frame returns 0, wait for the requested redraw. No accessibility tree or text input features are claimed at this stage.
+
+### Centered literal text blocks (unreleased)
+
+`Rect.text_block_centered(text, size, rgb, bold) bool` is a drawing primitive for plain text cards and notes, not an editable text field or Markdown parser. Call inside an active frame. Segoe UI font size is 1–256 DIP and text is valid nonempty UTF-8 up to 4096 bytes; positive rectangle dimensions up to 32768 DIP. Explicit newlines are preserved, DirectWrite wraps to the rectangle width, and each line is centered horizontally. The complete line block is centered vertically if it fits; tall overflow begins at the top and is clipped at the bottom rather than hiding the first line. Rectangle clipping applies on both axes. It returns false outside a frame, on invalid input or native layout failure. Empty content needs no draw. Existing `label` and `label_centered` remain unchanged; the latter is the historical single-line/control path that centers vertically only.
+
+```kova
+let area = kovaui::Rect.new(20, 40, 280, 160)
+area.text_block_centered("Texto literal\nNão interpreta *Markdown*", 16, 0xf5f7f9, false)
+```
+
+DirectWrite layouts for short blocks (up to 256 UTF-8 bytes) use the existing bounded immutable cache with a distinct alignment/wrap key, never modifying ordinary label layouts. Long content or disabled cache uses a temporary native layout. `qa/text-block-center-test.c` verifies actual DirectWrite metrics and offscreen pixels for explicit and soft wrapping, Unicode, exact per-line horizontal centering, vertical centering within glyph ink tolerance, overflow clipping and cache isolation; `cmd/text_cache_smoke` verifies the public Kova/native hardware path.
 
 ## Version 0.2.0
 
