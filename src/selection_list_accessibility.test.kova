@@ -1,0 +1,72 @@
+import std::testing
+
+test "visible selection lists emit add remove and replace without changing committed state" {
+    var ui = Ui.new()
+    let box = Rect.new(0, 0, 200, 100)
+    testing::expect(ui->custom_selection_list(10, box, "Canvas", true, true))
+    testing::expect(ui->custom_selection_item(11, 10, Rect.new(0, 0, 40, 40), "Note A", true, true))
+    testing::expect(
+        ui->custom_selection_item(12, 10, Rect.new(45, 0, 40, 40), "Note B", true, true),
+    )
+    testing::expect(
+        ui->custom_selection_item(13, 10, Rect.new(90, 0, 40, 40), "Note C", true, false),
+    )
+    testing::expect(!ui->focus(10) && ui->focus(11))
+    testing::expect(ui.accessible_remaining() == 124)
+    for request in [
+        Event{ kind: EVENT_ACCESS_SELECT, x: 0, y: 0, width: 0, height: 0, value: 11, .. },
+        Event{ kind: EVENT_ACCESS_SELECT_ADD, x: 0, y: 0, width: 0, height: 0, value: 13, .. },
+        Event{ kind: EVENT_ACCESS_SELECT_REMOVE, x: 0, y: 0, width: 0, height: 0, value: 12, .. },
+    ] {
+        testing::expect(ui->event(request).id == u32(request.value))
+        testing::expect(
+            ui.control_state(11).checked == 1
+            && ui.control_state(12).checked == 1
+            && ui.control_state(13).checked == 0,
+        )
+    }
+    testing::expect(
+        ui->event(
+            Event{ kind: EVENT_ACCESS_ACTION, x: 0, y: 0, width: 0, height: 0, value: 11, .. },
+        ).id
+        == 0,
+    )
+    testing::expect(
+        ui->event(
+            Event{
+                kind: EVENT_ACCESS_SELECT_REMOVE,
+                x: 0,
+                y: 0,
+                width: 0,
+                height: 0,
+                value: 13,
+                ..
+            },
+        ).id
+        == 0,
+    )
+    testing::expect(ui->custom_selection_list(20, box, "Single", true, false))
+    testing::expect(ui->custom_selection_item(21, 20, box, "One", true, true))
+    testing::expect(!ui->custom_selection_item(22, 20, box, "Two", true, true))
+    testing::expect(ui->custom_selection_item(22, 20, box, "Two", true, false))
+    testing::expect(
+        ui->event(
+            Event{ kind: EVENT_ACCESS_SELECT_ADD, x: 0, y: 0, width: 0, height: 0, value: 22, .. },
+        ).id
+        == 0,
+    )
+    testing::expect(
+        ui->event(
+            Event{
+                kind: EVENT_ACCESS_SELECT_REMOVE,
+                x: 0,
+                y: 0,
+                width: 0,
+                height: 0,
+                value: 21,
+                ..
+            },
+        ).id
+        == 21,
+    )
+}

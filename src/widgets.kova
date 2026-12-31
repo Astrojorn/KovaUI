@@ -22,6 +22,8 @@ const KIND_DIVIDER: i32 = 7
 const KIND_FIELD: i32 = 8
 const KIND_TAB_LIST: i32 = 9
 const KIND_TAB_ITEM: i32 = 10
+const KIND_LIST: i32 = 11
+const KIND_LIST_ITEM: i32 = 12
 
 pub struct Theme {
     pub background: u32,
@@ -73,6 +75,7 @@ struct Widget {
     kind: i32,
     id: u32,
     tab_parent: u32,
+    selection_multiple: bool,
     bounds: Rect,
     text: String,
     enabled: bool,
@@ -161,6 +164,7 @@ fn (w: Widget).control_kind() bool {
         || w.kind == KIND_TOGGLE
         || w.kind == KIND_FIELD
         || w.kind == KIND_TAB_ITEM
+        || w.kind == KIND_LIST_ITEM
     )
 }
 
@@ -197,6 +201,8 @@ fn (ui: mut Ui)->add(
             || kind == KIND_FIELD
             || kind == KIND_TAB_LIST
             || kind == KIND_TAB_ITEM
+            || kind == KIND_LIST
+            || kind == KIND_LIST_ITEM
             || (kind == KIND_LABEL && id != 0)
         )
         && (id == 0 || ui.has_id(id))
@@ -212,6 +218,7 @@ fn (ui: mut Ui)->add(
             kind: kind,
             id: id,
             tab_parent: 0,
+            selection_multiple: false,
             bounds: bounds,
             text: own text,
             enabled: enabled,
@@ -333,6 +340,123 @@ pub fn (ui: mut Ui)->custom_tab_item(
     return true
 }
 
+// Shared native snapshot budget. Count conservatively; invalid names may consume less native
+// capacity, but visible providers must not rely on those failures to fit extra nodes.
+pub const ACCESSIBLE_NODE_LIMIT: usize = 128
+
+pub fn (ui: Ui).accessible_remaining() usize {
+    var registered: usize = 0
+    for w in ui.items {
+        if w.id != 0 && w.bounds.w > 0 && w.bounds.h > 0 {
+            registered += 1
+        }
+    }
+    if registered >= ACCESSIBLE_NODE_LIMIT {
+        return 0
+    }
+    return ACCESSIBLE_NODE_LIMIT - registered
+}
+
+// A selectable collection such as an infinite canvas' currently visible card set. Unlike tabs, a
+// List can select zero items and optionally multiple; selection remains application-owned.
+pub fn (ui: mut Ui)->custom_selection_list(
+    id: u32,
+    bounds: Rect,
+    accessible_name: own String,
+    enabled: bool,
+    multiple: bool,
+) bool {
+    if (
+        !tab_access_bounds(id, bounds)
+        || !static_text_name_valid(accessible_name)
+        || !ui->add(KIND_LIST, id, bounds, own accessible_name, enabled, false, 0)
+    ) {
+        return false
+    }
+    ui.items[ui.items.len() - 1].custom_painted = true
+    ui.items[ui.items.len() - 1].selection_multiple = multiple
+    return true
+}
+
+// Register only a visible bounded card. No Invoke is advertised: selection is not editing.
+pub fn (ui: mut Ui)->custom_selection_item(
+    id: u32,
+    parent: u32,
+    bounds: Rect,
+    accessible_name: own String,
+    enabled: bool,
+    selected: bool,
+) bool {
+    if !tab_access_bounds(id, bounds) || !static_text_name_valid(accessible_name) {
+        return false
+    }
+    var found = false
+    var parent_enabled = false
+    var multiple = false
+    var selected_sibling = false
+    for w in ui.items {
+        if w.id == parent && w.kind == KIND_LIST {
+            found = true
+            parent_enabled = w.enabled
+            multiple = w.selection_multiple
+        }
+        if w.kind == KIND_LIST_ITEM && w.tab_parent == parent && w.checked == 1 {
+            selected_sibling = true
+        }
+    }
+    if (
+        !found
+        || (selected && selected_sibling && !multiple)
+        || !ui->add(
+            KIND_LIST_ITEM,
+            id,
+            bounds,
+            own accessible_name,
+            enabled && parent_enabled,
+            selected,
+            0,
+        )
+    ) {
+        return false
+    }
+    ui.items[ui.items.len() - 1].custom_painted = true
+    ui.items[ui.items.len() - 1].tab_parent = parent
+    return true
+}
+
+fn (ui: Ui).selection_request_allowed(w: Widget, request: i32) bool {
+    if w.kind != KIND_TAB_ITEM && w.kind != KIND_LIST_ITEM {
+        return false
+    }
+    var selected_total: usize = 0
+    var multiple = false
+    var parent_found = false
+    for other in ui.items {
+        if other.id == w.tab_parent && (other.kind == KIND_TAB_LIST || other.kind == KIND_LIST) {
+            parent_found = true
+            multiple = other.selection_multiple
+        }
+        if (
+            other.tab_parent == w.tab_parent
+            && (other.kind == KIND_TAB_ITEM || other.kind == KIND_LIST_ITEM)
+            && other.checked == 1
+        ) {
+            selected_total += 1
+        }
+    }
+    if !parent_found {
+        return false
+    }
+    if request == EVENT_ACCESS_SELECT_REMOVE {
+        return w.kind == KIND_LIST_ITEM && w.checked == 1
+    }
+    if request == EVENT_ACCESS_SELECT_ADD {
+        return w.checked == 0 && (multiple || selected_total == 0)
+    }
+    // Replacing selection of an already-selected item must deselect its siblings in a multi-list.
+    return request == EVENT_ACCESS_SELECT && (w.checked == 0 || selected_total > 1)
+}
+
 // Opt a registered button, checkbox or toggle in/out of the default painting. Semantics stay
 // unchanged; the accessible name comes from its normal registration. Fields own no widget paint.
 pub fn (ui: mut Ui)->set_custom_paint(id: u32, custom: bool) bool {
@@ -427,6 +551,7 @@ pub fn (ui: mut Ui)->field_value(
             kind: KIND_FIELD,
             id: id,
             tab_parent: 0,
+            selection_multiple: false,
             bounds: bounds,
             text: own name,
             enabled: enabled,
@@ -468,6 +593,7 @@ pub fn (ui: mut Ui)->field_document(
             kind: KIND_FIELD,
             id: id,
             tab_parent: 0,
+            selection_multiple: false,
             bounds: bounds,
             text: own name,
             enabled: enabled,
@@ -511,6 +637,7 @@ pub fn (ui: mut Ui)->field_document_view(
             kind: KIND_FIELD,
             id: id,
             tab_parent: 0,
+            selection_multiple: false,
             bounds: bounds,
             text: own name,
             enabled: enabled,
@@ -715,6 +842,7 @@ pub fn (ui: mut Ui)->event(e: Event) Action {
         || e.kind == EVENT_ACCESS_FOCUS
         || e.kind == EVENT_ACCESS_SELECT
         || e.kind == EVENT_ACCESS_SELECT_ADD
+        || e.kind == EVENT_ACCESS_SELECT_REMOVE
     ) {
         for w in ui.items {
             if w.id == u32(e.value) && w.interactive() {
@@ -723,28 +851,14 @@ pub fn (ui: mut Ui)->event(e: Event) Action {
                     return Action{ redraw: true, .. }
                 }
                 if (
-                    (
-                        (e.kind == EVENT_ACCESS_SELECT || e.kind == EVENT_ACCESS_SELECT_ADD)
-                        && w.kind == KIND_TAB_ITEM
-                        && w.checked == 0
-                    )
+                    ui.selection_request_allowed(w, e.kind)
                     || (
                         e.kind == EVENT_ACCESS_ACTION
                         && w.kind != KIND_FIELD
                         && w.kind != KIND_TAB_ITEM
+                        && w.kind != KIND_LIST_ITEM
                     )
                 ) {
-                    if e.kind == EVENT_ACCESS_SELECT_ADD {
-                        for other in ui.items {
-                            if (
-                                other.kind == KIND_TAB_ITEM
-                                && other.tab_parent == w.tab_parent
-                                && other.checked == 1
-                            ) {
-                                return Action{ .. }
-                            }
-                        }
-                    }
                     ui.focused = w.id
                     return Action{ id: w.id, redraw: true }
                 }
@@ -907,6 +1021,7 @@ pub fn (ui: mut Ui)->field_document_slice(
             kind: KIND_FIELD,
             id: id,
             tab_parent: 0,
+            selection_multiple: false,
             bounds: visible,
             text: own name,
             enabled: enabled,
