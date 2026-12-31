@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Development checkpoint 9b80147, still source version 0.36.0: 152/152 release model tests, 19 executables and hidden native wheel QA validated in KUI-20 branch; integrated main rerun pending after benchmark. Prior KUI-19 148/148 debug/release and deny-only clipboard evidence retained. See [current validation](docs/VALIDATION-UNRELEASED.md) and [panel](painel-tecnico/index.html). No release or performance claim.
+- Development checkpoint 9b80147, still source version 0.36.0: 152/152 release model tests confirmed on integrated main after benchmark (kova check/test exit 0); 19 executables and hidden native wheel QA remain KUI-20 branch evidence. Prior KUI-19 148/148 debug/release and deny-only clipboard evidence retained. See [current validation](docs/VALIDATION-UNRELEASED.md) and [panel](painel-tecnico/index.html). No release or performance claim.
 
 - Opt-in direct camera endpoint and configurable zoom floor for large scenes, guarded idle mutations preserving geometry/selection and legacy .125..4 default. Owned-window EVENT_SCROLL_HORIZONTAL preserves raw signed ticks, DIP anchor and modifiers with per-window queue purge. Native hidden-window branch QA. Host owns routing/calibration; no matched hardware/WebView2 or FPS claim. [API](docs/direct-camera.md).
 

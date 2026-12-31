@@ -1,6 +1,6 @@
 # KovaUI — painel de desenvolvimento, 31/12/2026
 
-**Fonte local v0.36.0 + Unreleased (9b80147). 152/152 testes release demonstrados na branch KUI-20 e 19 exemplos/executaveis compilados.** Rerun da main integrada pendente apos benchmark. Historico de sete verificacoes nativas direcionadas inclui wheel horizontal em HWND oculto e ABI clipboard deny-only; sem GUI visivel, input real ou acesso ao clipboard. KUI-19: 148/148 debug e release. Nenhuma nova release/pacote publicado.
+**Fonte local v0.36.0 + Unreleased (9b80147). 152/152 testes release confirmados na main integrada apos benchmark (kova check e test --release, exit 0).** Os 19 exemplos/executaveis e QA native permanecem evidencia da branch. Historico de sete verificacoes nativas direcionadas inclui wheel horizontal em HWND oculto e ABI clipboard deny-only; sem GUI visivel, input real ou acesso ao clipboard. KUI-19: 148/148 debug e release. Nenhuma nova release/pacote publicado.
 
 [Abrir painel técnico local](../painel-tecnico/index.html) · [Histórico e roadmap](ROADMAP.md) · [Changelog](../CHANGELOG.md) · [Validação atual](VALIDATION-UNRELEASED.md)
 
@@ -13,7 +13,7 @@
 | KUI-17 compact labels | 140/140 | 96 DPI 349→638/638 pixels; 144 DPI 791→1317/1337 (~98,5%), 18-DIP row, 14-DIP font; >=19 DIP recomendado. |
 | KUI-18 Alt/cancel rollback | 144/144 | 8 masks, move/resize snapshot, índice refit, orphan release ignorado, opt-in; comportamento legado permanece. |
 | KUI-19 PlainTextClipboard | 148/148 | Local-first; CF_UNICODETEXT opt-in autorizado, 64 KiB padrao/1 MiB maximo, token de sequencia, ABI deny-only e Clang Werror. Clipboard real nao acessado. [Contrato](PLAIN-CLIPBOARD.md). |
-| KUI-20 camera direta e wheel horizontal | 152/152 release (branch) | 4096 cards, endpoint f32 contra oracle f64, idle opt-in, floor configuravel; per-window horizontal/raw ticks; hidden 96/144 DPI, 19 exes compilados. Main rerun pendente. [Contrato](direct-camera.md). |
+| KUI-20 camera direta e wheel horizontal | 152/152 release (main + branch) | 4096 cards, endpoint f32 contra oracle f64, idle opt-in, floor configuravel; per-window horizontal/raw ticks; hidden 96/144 DPI, 19 exes compilados. Main check/test release confirmados; QA native e exes sao da branch. [Contrato](direct-camera.md). |
 
 No checkpoint KUI-18 anterior, o provider à base de snapshots passou stress 128 slots (129 Name/130 live/257 setting eventos no conjunto), 10/10 equivalências de pixels legadas sem divergência; rich spans offscreen 3 linhas/3 retângulos. Veja documentação [dos pilotos](UPSTREAM-PILOTS.md) e [validation](VALIDATION-UNRELEASED.md).
 
