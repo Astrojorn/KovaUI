@@ -71,6 +71,8 @@ void kui_ime_focus(int32_t active);
 void kui_ime_position(float x,float y,float h);
 int32_t kui_clipboard_write(const uint8_t *text,size_t len);
 int32_t kui_clipboard_read(uint8_t *out,size_t cap);
+int32_t kui_plain_clipboard_write(const uint8_t *text,size_t len,int32_t authorized,uint32_t *sequence);
+int32_t kui_plain_clipboard_read(uint8_t *dst,size_t cap,int32_t authorized,uint32_t *sequence);
 typedef struct KuiDocumentClipboardData { uint8_t *data; size_t len; int32_t kind; } KuiDocumentClipboardData;
 int32_t kui_document_clipboard_write(const uint8_t *rich,size_t rich_len,const uint8_t *plain,size_t plain_len);
 KuiDocumentClipboardData kui_document_clipboard_read(void);

@@ -1,0 +1,68 @@
+import std::testing
+import c
+
+test "plain text clipboard default is local Unicode bytes and sequence without OS clipboard" {
+    var cb = PlainTextClipboard.new()
+    testing::expect(cb.is_local() && cb.limit() == PLAIN_CLIPBOARD_DEFAULT_BYTES)
+    testing::expect(cb.read(true).status == "empty" && cb.read(true).sequence == 0)
+    let original = "Ação 🧪\r\nlinha\t2\n"
+    let first: PlainClipboardResult = cb->write(original, true)
+    testing::expect(first.status == "ok" && first.sequence > 0 && first.text == original)
+    let read: PlainClipboardResult = cb.read(true)
+    testing::expect(read.status == "ok" && read.sequence == first.sequence && read.text == original)
+    testing::expect(cb->write("other", false).status == "not-authorized")
+    testing::expect(cb.read(false).status == "not-authorized")
+    testing::expect(cb.read(true).sequence == first.sequence && cb.read(true).text == original)
+    testing::expect(!cb->clear_local(false))
+    testing::expect(cb->clear_local(true))
+    let empty: PlainClipboardResult = cb.read(true)
+    testing::expect(
+        empty.status == "empty" && empty.sequence != first.sequence && empty.sequence > 0,
+    )
+}
+
+test "plain text clipboard bounds exact UTF8 and preserves previous local content on refusal" {
+    testing::expect(
+        PlainTextClipboard.local(0) == null
+        && PlainTextClipboard.system(PLAIN_CLIPBOARD_MAX_BYTES + 1) == null,
+    )
+    let small: ?PlainTextClipboard = PlainTextClipboard.local(4)
+    if small == null {
+        testing::expect(false)
+        return
+    }
+    var cb: PlainTextClipboard = small.clone()
+    let first: PlainClipboardResult = cb->write("🧪", true)
+    testing::expect(first.status == "ok" && first.text.len() == 4)
+    testing::expect(cb->write("🧪x", true).status == "invalid-text")
+    testing::expect(cb->write("", true).status == "invalid-text")
+    testing::expect(cb->write("a\0b", true).status == "invalid-text")
+    testing::expect(!plain_clipboard_text_valid(String.over([u8(255)]), 4))
+    testing::expect(cb.read(true).sequence == first.sequence && cb.read(true).text == "🧪")
+    testing::expect(plain_clipboard_text_valid("a\x07b", 4))
+}
+
+test "plain text clipboard explicit system constructor does not act by itself and unauthorized operations never call native" {
+    let selected: ?PlainTextClipboard = PlainTextClipboard.system(PLAIN_CLIPBOARD_DEFAULT_BYTES)
+    if selected == null {
+        testing::expect(false)
+        return
+    }
+    var system: PlainTextClipboard = selected.clone()
+    testing::expect(!system.is_local())
+    testing::expect(system.read(false).status == "not-authorized")
+    testing::expect(system->write("never published", false).status == "not-authorized")
+    testing::expect(!system->clear_local(true))
+}
+
+#c(thread_bound)
+test "plain clipboard native ABI denial returns before any clipboard access" {
+    var seq: u32 = 123
+    var data = List<u8>.filled(32, 0)
+    testing::expect(c::kui_plain_clipboard_read(mut data, data.len(), 0, mut seq) == -1 && seq == 0)
+    seq = 123
+    let text = "never published"
+    testing::expect(
+        c::kui_plain_clipboard_write(text.bytes(), text.len(), 0, mut seq) == 0 && seq == 0,
+    )
+}

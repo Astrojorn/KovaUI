@@ -1,0 +1,148 @@
+import c
+import std::utf8
+
+pub const PLAIN_CLIPBOARD_DEFAULT_BYTES: usize = 65536
+pub const PLAIN_CLIPBOARD_MAX_BYTES: usize = 1048576
+
+pub struct PlainClipboardResult {
+    pub status: String,
+    pub text: String,
+    pub sequence: u32,
+}
+
+// Independent opt-in text transport for application-owned copy/paste workflows. In-process memory
+// is the default and does not access the system clipboard. No editor, document fragment,
+// application marker, filesystem path or resource semantics are inferred.
+pub struct PlainTextClipboard {
+    local_mode: bool,
+    max_bytes: usize,
+    text: String,
+    sequence: u32,
+}
+
+pub fn PlainTextClipboard.new() PlainTextClipboard {
+    return PlainTextClipboard{
+        local_mode: true,
+        max_bytes: PLAIN_CLIPBOARD_DEFAULT_BYTES,
+        text: "",
+        sequence: 0,
+    }
+}
+
+pub fn PlainTextClipboard.local(limit: usize) ?PlainTextClipboard {
+    if limit == 0 || limit > PLAIN_CLIPBOARD_MAX_BYTES {
+        return null
+    }
+    return PlainTextClipboard{ local_mode: true, max_bytes: limit, text: "", sequence: 0 }
+}
+
+pub fn PlainTextClipboard.system(limit: usize) ?PlainTextClipboard {
+    if limit == 0 || limit > PLAIN_CLIPBOARD_MAX_BYTES {
+        return null
+    }
+    return PlainTextClipboard{ local_mode: false, max_bytes: limit, text: "", sequence: 0 }
+}
+
+pub fn (cb: PlainTextClipboard).is_local() bool {
+    return cb.local_mode
+}
+
+pub fn (cb: PlainTextClipboard).limit() usize {
+    return cb.max_bytes
+}
+
+// Literal UTF-8 transfer. NUL is reserved for native termination; no newline normalization,
+// whitespace stripping, content classification or editor-specific filtering.
+pub fn plain_clipboard_text_valid(text: String, limit: usize) bool {
+    return (
+        limit > 0
+        && limit <= PLAIN_CLIPBOARD_MAX_BYTES
+        && text.len() > 0
+        && text.len() <= limit
+        && utf8::is_valid(text.bytes())
+        && !text.contains("\0")
+    )
+}
+
+fn plain_clipboard_result(status: String, sequence: u32) PlainClipboardResult {
+    return PlainClipboardResult{ status: status.clone(), text: "", sequence: sequence }
+}
+
+fn (cb: mut PlainTextClipboard)->bump() {
+    if cb.sequence >= 4294967294 {
+        cb.sequence = 1
+    } else {
+        cb.sequence += 1
+    }
+}
+
+// No Windows clipboard clear/restore API. Local clear is explicit and advances the local sequence;
+// attempts to clear system transport are refused without calling native code.
+pub fn (cb: mut PlainTextClipboard)->clear_local(authorized: bool) bool {
+    if !cb.local_mode || !authorized {
+        return false
+    }
+    cb.text = ""
+    cb->bump()
+    return true
+}
+
+#c(thread_bound)
+pub fn (cb: mut PlainTextClipboard)->write(text: String, authorized: bool) PlainClipboardResult {
+    if !authorized {
+        return plain_clipboard_result("not-authorized", 0)
+    }
+    if !plain_clipboard_text_valid(text, cb.max_bytes) {
+        return plain_clipboard_result("invalid-text", 0)
+    }
+    if cb.local_mode {
+        cb.text = text.clone()
+        cb->bump()
+        return PlainClipboardResult{ status: "ok", text: text.clone(), sequence: cb.sequence }
+    }
+    var sequence: u32 = 0
+    let status: i32 = c::kui_plain_clipboard_write(text.bytes(), text.len(), 1, mut sequence)
+    if status == -3 {
+        return plain_clipboard_result("write-unverified", 0)
+    }
+    if status == -2 {
+        return plain_clipboard_result("invalid-text", 0)
+    }
+    if status != 1 || sequence == 0 {
+        return plain_clipboard_result("unavailable", 0)
+    }
+    return PlainClipboardResult{ status: "ok", text: text.clone(), sequence: sequence }
+}
+
+#c(thread_bound)
+pub fn (cb: PlainTextClipboard).read(authorized: bool) PlainClipboardResult {
+    if !authorized {
+        return plain_clipboard_result("not-authorized", 0)
+    }
+    if cb.local_mode {
+        if cb.text == "" {
+            return plain_clipboard_result("empty", cb.sequence)
+        }
+        if !plain_clipboard_text_valid(cb.text, cb.max_bytes) {
+            return plain_clipboard_result("invalid-text", 0)
+        }
+        return PlainClipboardResult{ status: "ok", text: cb.text.clone(), sequence: cb.sequence }
+    }
+    var bytes = List<u8>.filled(cb.max_bytes, 0)
+    var sequence: u32 = 0
+    let n: i32 = c::kui_plain_clipboard_read(mut bytes, bytes.len(), 1, mut sequence)
+    if n == 0 && sequence != 0 {
+        return plain_clipboard_result("empty", sequence)
+    }
+    if n == -2 {
+        return plain_clipboard_result("invalid-text", 0)
+    }
+    if n <= 0 || usize(n) > bytes.len() || sequence == 0 {
+        return plain_clipboard_result("unavailable", 0)
+    }
+    let text: String = String.over(bytes[..<usize(n)]).clone()
+    if !plain_clipboard_text_valid(text, cb.max_bytes) {
+        return plain_clipboard_result("invalid-text", 0)
+    }
+    return PlainClipboardResult{ status: "ok", text: text.clone(), sequence: sequence }
+}
