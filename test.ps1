@@ -28,6 +28,10 @@ if($LASTEXITCODE){throw "Horizontal wheel QA failed: $LASTEXITCODE"}
 if($LASTEXITCODE){throw 'Rich access geometry QA compilation failed'}
 & "$PSScriptRoot/dist/v0.36.0/rich-access-geometry-test.exe"
 if($LASTEXITCODE){throw "Rich access geometry hidden QA failed: $LASTEXITCODE"}
+& clang.exe -std=c17 -Wall -Wextra -Werror -O2 "$PSScriptRoot/qa/menu-accessibility-test.c" -o "$PSScriptRoot/dist/v0.36.0/menu-accessibility-test.exe" -ldwrite -ldxguid -lole32 -luser32 -luiautomationcore -loleaut32
+if($LASTEXITCODE){throw 'Menu UIA QA compilation failed'}
+& "$PSScriptRoot/dist/v0.36.0/menu-accessibility-test.exe"
+if($LASTEXITCODE){throw "Menu UIA hidden QA failed: $LASTEXITCODE"}
 if(!$SkipGpu){
   & "$PSScriptRoot/build.ps1" -Kova $Kova -ClangBin $ClangBin
   & "$PSScriptRoot/dist/v0.36.0/smoke.exe"

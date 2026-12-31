@@ -1,0 +1,153 @@
+// Consumer-painted popup menu semantics. The host owns visibility, command handling, focus
+// restoration and submenu state. Session identifies a logical opening/content generation.
+fn (ui: Ui).menu_child(id: u32, session: u32) bool {
+    for w in ui.items {
+        if w.kind == KIND_MENU && w.tab_parent == id && w.menu_session == session {
+            return true
+        }
+    }
+    return false
+}
+
+// Top-level Menu parent=0. A nested Menu is registered under an expanded branch MenuItem of the
+// same nonzero session; only visible real menu parts belong in this hierarchy.
+pub fn (ui: mut Ui)->custom_menu(
+    id: u32,
+    parent: u32,
+    session: u32,
+    bounds: Rect,
+    accessible_name: own String,
+    enabled: bool,
+) bool {
+    if session == 0 || !tab_access_bounds(id, bounds) || !static_text_name_valid(accessible_name) {
+        return false
+    }
+    var inherited: bool = enabled
+    if parent != 0 {
+        var found = false
+        for w in ui.items {
+            if (
+                w.id == parent
+                && w.kind == KIND_MENU_ITEM
+                && w.menu_session == session
+                && w.menu_submenu
+                && w.checked == 1
+            ) {
+                found = true
+                inherited = inherited && w.enabled
+            }
+        }
+        if !found || ui.menu_child(parent, session) {
+            return false
+        }
+    }
+    if !ui->add(KIND_MENU, id, bounds, own accessible_name, inherited, false, 0) {
+        return false
+    }
+    let index: usize = ui.items.len() - 1
+    ui.items[index].tab_parent = parent
+    ui.items[index].menu_session = session
+    ui.items[index].custom_painted = true
+    return true
+}
+
+// Leaf: Invoke. Branch: ExpandCollapse only, declared submenu capability must be real and the
+// expanded state must correspond to an actually registered visible nested Menu. Host handles typed
+// requests idempotently, never toggles blindly for a UIA Expand/Collapse request.
+pub fn (ui: mut Ui)->custom_menu_item(
+    id: u32,
+    parent: u32,
+    bounds: Rect,
+    accessible_name: own String,
+    enabled: bool,
+    submenu: bool,
+    expanded: bool,
+) bool {
+    if (
+        parent == 0
+        || (!submenu && expanded)
+        || !tab_access_bounds(id, bounds)
+        || !static_text_name_valid(accessible_name)
+    ) {
+        return false
+    }
+    var session: u32 = 0
+    var inherited: bool = enabled
+    for w in ui.items {
+        if w.id == parent && w.kind == KIND_MENU {
+            session = w.menu_session
+            inherited = inherited && w.enabled
+            break
+        }
+    }
+    if (
+        session == 0
+        || !ui->add(KIND_MENU_ITEM, id, bounds, own accessible_name, inherited, expanded, 0)
+    ) {
+        return false
+    }
+    let index: usize = ui.items.len() - 1
+    ui.items[index].tab_parent = parent
+    ui.items[index].menu_session = session
+    ui.items[index].menu_submenu = submenu
+    ui.items[index].custom_painted = true
+    return true
+}
+
+fn (ui: Ui).published_focus_id() u32 {
+    for w in ui.items {
+        if w.id == ui.focused && w.menu_session == ui.focused_menu_session && w.interactive() {
+            return w.id
+        }
+    }
+    return 0
+}
+
+fn (ui: mut Ui)->menu_event(e: Event) Action {
+    for i in 0..<ui.items.len() {
+        let w: Widget = ui.items[i]
+        if (
+            w.kind != KIND_MENU_ITEM
+            || w.id != u32(e.value)
+            || w.menu_session == 0
+            || w.menu_session != e.mods
+            || !w.interactive()
+        ) {
+            continue
+        }
+        var parent_live = false
+        for group in ui.items {
+            if (
+                group.kind == KIND_MENU
+                && group.id == w.tab_parent
+                && group.menu_session == w.menu_session
+                && group.enabled
+            ) {
+                parent_live = true
+                break
+            }
+        }
+        if !parent_live {
+            return Action{ .. }
+        }
+        let child: bool = ui.menu_child(w.id, w.menu_session)
+        if w.menu_submenu && w.checked == 1 && !child {
+            return Action{ .. }
+        }
+        if e.kind == EVENT_ACCESS_MENU_FOCUS {
+            ui->focus(w.id)
+            return Action{ redraw: true, .. }
+        }
+        if (
+            (e.kind == EVENT_ACCESS_MENU_INVOKE && !w.menu_submenu)
+            || (e.kind == EVENT_ACCESS_MENU_EXPAND && w.menu_submenu && w.checked == 0 && !child)
+            || (e.kind == EVENT_ACCESS_MENU_COLLAPSE && w.menu_submenu && w.checked == 1 && child)
+        ) {
+            let id: u32 = w.id
+            ui->focus(id)
+            return Action{ id: id, redraw: true }
+        }
+        return Action{ .. }
+    }
+    return Action{ .. }
+}

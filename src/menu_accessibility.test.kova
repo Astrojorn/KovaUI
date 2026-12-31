@@ -1,0 +1,59 @@
+import std::testing
+
+fn menu_fixture_event(kind: i32, id: i32, session: u32) Event {
+    return Event{ kind: kind, x: 0, y: 0, width: 0, height: 0, value: id, mods: session }
+}
+
+test "menu opt in validates hierarchy and routes only real typed leaf or submenu requests" {
+    var ui = Ui.new()
+    let rect = Rect.new(0, 0, 100, 80)
+    testing::expect(!ui->custom_menu(1, 0, 0, rect, "menu", true))
+    testing::expect(ui->custom_menu(1, 0, 41, rect, "menu", true))
+    testing::expect(!ui->custom_menu_item(2, 99, rect, "bad", true, false, false))
+    testing::expect(!ui->custom_menu_item(2, 1, rect, "bad", true, false, true))
+    testing::expect(ui->custom_menu_item(2, 1, rect, "leaf", true, false, false))
+    testing::expect(ui->custom_menu_item(3, 1, rect, "branch", true, true, false))
+    testing::expect(!ui->custom_menu(4, 3, 41, rect, "submenu", true))
+    testing::expect(ui->event(menu_fixture_event(EVENT_ACCESS_MENU_INVOKE, 2, 41)).id == 2)
+    testing::expect(ui->event(menu_fixture_event(EVENT_ACCESS_MENU_INVOKE, 3, 41)).id == 0)
+    testing::expect(ui->event(menu_fixture_event(EVENT_ACCESS_MENU_EXPAND, 2, 41)).id == 0)
+    testing::expect(ui->event(menu_fixture_event(EVENT_ACCESS_MENU_EXPAND, 3, 41)).id == 3)
+    testing::expect(ui->event(menu_fixture_event(EVENT_ACCESS_MENU_COLLAPSE, 3, 41)).id == 0)
+    testing::expect(ui->event(menu_fixture_event(EVENT_ACCESS_ACTION, 2, 0)).id == 0)
+    testing::expect(
+        ui->event(menu_fixture_event(EVENT_ACCESS_MENU_FOCUS, 2, 41)).redraw && ui.focus_id() == 2,
+    )
+}
+
+test "menu expands only registered submenu and revokes stale focus/events on reopen" {
+    var ui = Ui.new()
+    let rect = Rect.new(0, 0, 100, 80)
+    ui->custom_menu(1, 0, 41, rect, "menu", true)
+    ui->custom_menu_item(3, 1, rect, "branch", true, true, true)
+    testing::expect(ui->event(menu_fixture_event(EVENT_ACCESS_MENU_COLLAPSE, 3, 41)).id == 0)
+    testing::expect(!ui->custom_menu(4, 3, 42, rect, "wrong session", true))
+    testing::expect(ui->custom_menu(4, 3, 41, rect, "submenu", true))
+    testing::expect(!ui->custom_menu(5, 3, 41, rect, "duplicate", true))
+    testing::expect(ui->custom_menu_item(6, 4, rect, "nested", false, false, false))
+    testing::expect(ui->event(menu_fixture_event(EVENT_ACCESS_MENU_INVOKE, 6, 41)).id == 0)
+    testing::expect(ui->event(menu_fixture_event(EVENT_ACCESS_MENU_COLLAPSE, 3, 41)).id == 3)
+    ui->clear()
+    ui->custom_menu(1, 0, 42, rect, "menu", true)
+    ui->custom_menu_item(3, 1, rect, "branch", true, true, false)
+    ui->finish_layout()
+    testing::expect(ui.focus_id() == 0 && ui.published_focus_id() == 0)
+    testing::expect(ui->event(menu_fixture_event(EVENT_ACCESS_MENU_EXPAND, 3, 41)).id == 0)
+    testing::expect(
+        ui->event(menu_fixture_event(EVENT_ACCESS_MENU_FOCUS, 3, 41)).id == 0 && ui.focus_id() == 0,
+    )
+    testing::expect(
+        ui->event(menu_fixture_event(EVENT_ACCESS_MENU_EXPAND, 3, 42)).id == 3
+        && ui.focus_id() == 3,
+    )
+    ui->clear()
+    ui->button(3, rect, "ordinary", true)
+    ui->finish_layout()
+    testing::expect(
+        ui.focus_id() == 0 && ui->event(menu_fixture_event(EVENT_ACCESS_ACTION, 3, 0)).id == 3,
+    )
+}

@@ -25,14 +25,24 @@
 #define RICH_VIEW_MAX 2u
 #define KUI_KIND_LIST 11
 #define KUI_KIND_LIST_ITEM 12
+#define KUI_KIND_MENU 13
+#define KUI_KIND_MENU_ITEM 14
+#define MENU_INVOKE 1
+#define MENU_EXPAND 2
+#define MENU_COLLAPSE 3
+#define MENU_FOCUS 4
+static int menu_kind(int kind){return kind==KUI_KIND_MENU||kind==KUI_KIND_MENU_ITEM;}
 static int selection_group_kind(int kind){return kind==KUI_KIND_TAB_LIST||kind==KUI_KIND_LIST;}
 static int selection_item_kind(int kind){return kind==KUI_KIND_TAB_ITEM||kind==KUI_KIND_LIST_ITEM;}
+static int container_kind(int kind){return selection_group_kind(kind)||kind==KUI_KIND_MENU;}
 typedef struct TextView {float x,y,w,h,size,scroll_x,scroll_y,wrap_width;int valid;} TextView;
 typedef struct PendingTextAction {uint32_t serial,id;uint64_t revision;int kind,left,right,dispatched;uint64_t geometry_key;} PendingTextAction;
+typedef struct PendingMenuAction {uint32_t serial,id,parent,session;int request;} PendingMenuAction;
 typedef struct RichGeometry {volatile LONG refs;uint64_t key;size_t caret_count,cell_count;KuiRichGeometryCaret *carets;KuiRichGeometryCell *cells;} RichGeometry;
 typedef struct Node {
     uint32_t id,parent;
     int kind,enabled,checked,live_setting,multiple;
+    uint32_t menu_session;int menu_submenu,menu_broken;
     float x,y,w,h;
     WCHAR name[256];
     WCHAR *value;
@@ -55,6 +65,7 @@ struct AccessibleState {
     Snapshot published, staging;
     uint32_t serial;
     PendingTextAction actions[ACTION_MAX];
+    PendingMenuAction menu_actions[ACTION_MAX];
 };
 typedef struct Provider {
     IRawElementProviderSimple simple;
@@ -66,9 +77,10 @@ typedef struct Provider {
     ITextProvider text;
     ISelectionProvider selection;
     ISelectionItemProvider selection_item;
+    IExpandCollapseProvider expand;
     volatile LONG refs;
     AccessibleState *state;
-    uint32_t id;
+    uint32_t id,menu_session;
 } Provider;
 static IRawElementProviderSimpleVtbl simple_v;
 static IRawElementProviderFragmentVtbl fragment_v;
@@ -79,6 +91,7 @@ static IValueProviderVtbl value_v;
 static ITextProviderVtbl text_v;
 static ISelectionProviderVtbl selection_v;
 static ISelectionItemProviderVtbl selection_item_v;
+static IExpandCollapseProviderVtbl expand_v;
 static RichGeometry *rich_retain(RichGeometry *g){if(g)InterlockedIncrement(&g->refs);return g;}
 static void rich_release(RichGeometry *g){if(g&&!InterlockedDecrement(&g->refs))HeapFree(GetProcessHeap(),0,g);}
 static void state_ref(AccessibleState *s){InterlockedIncrement(&s->refs);}
@@ -92,7 +105,7 @@ static void clear_values(Snapshot *snap){
     for(unsigned i=0;i<snap->count;i++){WCHAR *v=snap->nodes[i].value;if(v){HeapFree(GetProcessHeap(),0,v);snap->nodes[i].value=NULL;}if(snap->nodes[i].boundary){HeapFree(GetProcessHeap(),0,snap->nodes[i].boundary);snap->nodes[i].boundary=NULL;}if(snap->nodes[i].style){HeapFree(GetProcessHeap(),0,snap->nodes[i].style);snap->nodes[i].style=NULL;}rich_release(snap->nodes[i].rich);snap->nodes[i].rich=NULL;}
     snap->count=0;
 }
-void access_destroy(AccessibleState *s){if(!s)return;AcquireSRWLockExclusive(&s->lock);s->hwnd=NULL;memset(s->actions,0,sizeof s->actions);clear_values(&s->published);clear_values(&s->staging);ReleaseSRWLockExclusive(&s->lock);state_unref(s);}
+void access_destroy(AccessibleState *s){if(!s)return;AcquireSRWLockExclusive(&s->lock);s->hwnd=NULL;memset(s->actions,0,sizeof s->actions);memset(s->menu_actions,0,sizeof s->menu_actions);clear_values(&s->published);clear_values(&s->staging);ReleaseSRWLockExclusive(&s->lock);state_unref(s);}
 static Node *node(Snapshot *snap,uint32_t id){
     for(unsigned i=0;i<snap->count;i++)if(snap->nodes[i].id==id)return &snap->nodes[i];
     return NULL;
@@ -132,6 +145,17 @@ int access_add_list(AccessibleState *s,uint32_t id,uint32_t parent,const uint8_t
 }
 // Static text is exposed only by the explicit opt-in path. The UIA Name holds
 // the current non-sensitive label/status; it is enabled, never actionable or focusable.
+static int menu_child(Snapshot *snap,uint32_t id){for(unsigned i=0;i<snap->count;i++)if(snap->nodes[i].parent==id&&snap->nodes[i].kind==KUI_KIND_MENU)return 1;return 0;}
+static int menu_leaf(Node *n){return n&&n->kind==KUI_KIND_MENU_ITEM&&!n->menu_submenu;}
+static int menu_branch(Node *n){return n&&n->kind==KUI_KIND_MENU_ITEM&&n->menu_submenu&&!n->menu_broken;}
+int access_add_menu(AccessibleState *s,uint32_t id,uint32_t parent,uint32_t session,int kind,const uint8_t *text,size_t len,float x,float y,float w,float h,int enabled,int submenu,int expanded){
+    if(!s||!id||id>INT32_MAX||!session||!menu_kind(kind)||s->staging.count>=A11Y_MAX||node(&s->staging,id)||!text||!len||len>4096||memchr(text,0,len)||!isfinite(x)||!isfinite(y)||!isfinite(w)||!isfinite(h)||!isfinite(x+w)||!isfinite(y+h)||w<=0||h<=0||(submenu!=0&&submenu!=1)||(expanded!=0&&expanded!=1)||(!submenu&&expanded))return 0;
+    Node *p=parent?node(&s->staging,parent):NULL;
+    if(kind==KUI_KIND_MENU){if(submenu||expanded||(parent&&(!p||p->kind!=KUI_KIND_MENU_ITEM||!p->menu_submenu||!p->checked||p->menu_session!=session||menu_child(&s->staging,parent))))return 0;}
+    else if(!parent||!p||p->kind!=KUI_KIND_MENU||p->menu_session!=session)return 0;
+    Node n={.id=id,.parent=parent,.kind=kind,.enabled=!!enabled&&(!p||p->enabled),.checked=!!expanded,.menu_session=session,.menu_submenu=!!submenu,.x=x,.y=y,.w=w,.h=h};
+    int chars=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,(const char*)text,(int)len,n.name,255);if(!chars)return 0;n.name[chars]=0;s->staging.nodes[s->staging.count++]=n;return 1;
+}
 int access_add_text(AccessibleState *s,uint32_t id,const uint8_t *text,size_t len,float x,float y,float w,float h,int live_setting){
     if(!s||!id||id>INT32_MAX||s->staging.count>=A11Y_MAX||node(&s->staging,id)||!text||!len||len>4096||memchr(text,0,len)||live_setting<0||live_setting>2||!isfinite(x)||!isfinite(y)||!isfinite(w)||!isfinite(h)||!isfinite(x+w)||!isfinite(y+h)||w<=0||h<=0)return 0;
     Node n={.id=id,.kind=1,.enabled=1,.live_setting=live_setting,.x=x,.y=y,.w=w,.h=h};
@@ -277,18 +301,25 @@ static Provider *provider(AccessibleState *s,uint32_t id){
     Provider *p=HeapAlloc(GetProcessHeap(),HEAP_ZERO_MEMORY,sizeof *p);
     if(!p)return NULL;
     p->simple.lpVtbl=&simple_v;p->fragment.lpVtbl=&fragment_v;p->root.lpVtbl=&root_v;
-    p->invoke.lpVtbl=&invoke_v;p->toggle.lpVtbl=&toggle_v;p->value.lpVtbl=&value_v;p->text.lpVtbl=&text_v;p->selection.lpVtbl=&selection_v;p->selection_item.lpVtbl=&selection_item_v;
+    p->invoke.lpVtbl=&invoke_v;p->toggle.lpVtbl=&toggle_v;p->value.lpVtbl=&value_v;p->text.lpVtbl=&text_v;p->selection.lpVtbl=&selection_v;p->selection_item.lpVtbl=&selection_item_v;p->expand.lpVtbl=&expand_v;
     p->refs=1;p->state=s;p->id=id;state_ref(s);return p;
 }
 static ULONG retain(Provider *p){return InterlockedIncrement(&p->refs);}
 static ULONG drop(Provider *p){LONG n=InterlockedDecrement(&p->refs);if(!n){state_unref(p->state);HeapFree(GetProcessHeap(),0,p);}return (ULONG)n;}
 #define OBJ(i,m) ((Provider*)((char*)(i)-offsetof(Provider,m)))
+static int provider_matches(Provider *p,Node *n){return n&&((menu_kind(n->kind)&&p->menu_session==n->menu_session)||(!menu_kind(n->kind)&&!p->menu_session));}
+// Called outside the snapshot lock. Capture menu session when a provider is acquired, so an old
+// runtime object cannot become a different menu after dismissal/reopen, even with the same ID.
+static Provider *provider_current(AccessibleState *s,uint32_t id){
+    uint32_t session=0;int exists=0;AcquireSRWLockShared(&s->lock);Node *n=node(&s->published,id);if(s->hwnd&&(!id||n)){exists=1;if(n&&menu_kind(n->kind))session=n->menu_session;}ReleaseSRWLockShared(&s->lock);
+    if(!exists)return NULL;Provider *p=provider(s,id);if(p)p->menu_session=session;return p;
+}
 static int copy_node(Provider *p,Node *out,HWND *hwnd){
     AccessibleState *s=p->state;int ok=0;
     AcquireSRWLockShared(&s->lock);
     if(s->hwnd){
         Node *n=node(&s->published,p->id);
-        if(!p->id||n){if(out&&n){*out=*n;out->value=NULL;out->boundary=NULL;out->style=NULL;out->rich=NULL;}if(hwnd)*hwnd=s->hwnd;ok=1;}
+        if(!p->id||provider_matches(p,n)){if(out&&n){*out=*n;out->value=NULL;out->boundary=NULL;out->style=NULL;out->rich=NULL;}if(hwnd)*hwnd=s->hwnd;ok=1;}
     }
     ReleaseSRWLockShared(&s->lock);return ok;
 }
@@ -302,7 +333,8 @@ static HRESULT qi(Provider *p,REFIID iid,void **out){
         if(copy_node(p,&n,NULL)){
             if(n.kind==8&&n.document&&IsEqualIID(iid,&IID_ITextProvider))*out=&p->text;
             if(n.kind==8&&n.has_value&&IsEqualIID(iid,&IID_IValueProvider))*out=&p->value;
-            if(n.kind==2&&IsEqualIID(iid,&IID_IInvokeProvider))*out=&p->invoke;
+            if((n.kind==2||menu_leaf(&n))&&IsEqualIID(iid,&IID_IInvokeProvider))*out=&p->invoke;
+            if(menu_branch(&n)&&IsEqualIID(iid,&IID_IExpandCollapseProvider))*out=&p->expand;
             if(selection_group_kind(n.kind)&&IsEqualIID(iid,&IID_ISelectionProvider))*out=&p->selection;
             if(selection_item_kind(n.kind)&&IsEqualIID(iid,&IID_ISelectionItemProvider))*out=&p->selection_item;
             if((n.kind==3||n.kind==4)&&IsEqualIID(iid,&IID_IToggleProvider))*out=&p->toggle;
@@ -324,13 +356,15 @@ LIFETIME(v,IValueProvider,value)
 LIFETIME(tx,ITextProvider,text)
 LIFETIME(sel,ISelectionProvider,selection)
 LIFETIME(si,ISelectionItemProvider,selection_item)
+LIFETIME(ex,IExpandCollapseProvider,expand)
 static HRESULT STDMETHODCALLTYPE options(IRawElementProviderSimple *i,enum ProviderOptions *out){(void)i;*out=ProviderOptions_ServerSideProvider;return S_OK;}
 static HRESULT STDMETHODCALLTYPE pattern(IRawElementProviderSimple *i,PATTERNID id,IUnknown **out){
     Provider *p=OBJ(i,simple);*out=NULL;Node n={0};
     if(!copy_node(p,&n,NULL))return UIA_E_ELEMENTNOTAVAILABLE;
     if(p->id&&n.kind==8&&n.document&&id==UIA_TextPatternId){*out=(IUnknown*)&p->text;retain(p);}
     if(p->id&&n.kind==8&&n.has_value&&id==UIA_ValuePatternId){*out=(IUnknown*)&p->value;retain(p);}
-    if(p->id&&n.kind==2&&id==UIA_InvokePatternId){*out=(IUnknown*)&p->invoke;retain(p);}
+    if(p->id&&(n.kind==2||menu_leaf(&n))&&id==UIA_InvokePatternId){*out=(IUnknown*)&p->invoke;retain(p);}
+    if(p->id&&menu_branch(&n)&&id==UIA_ExpandCollapsePatternId){*out=(IUnknown*)&p->expand;retain(p);}
     if(p->id&&selection_group_kind(n.kind)&&id==UIA_SelectionPatternId){*out=(IUnknown*)&p->selection;retain(p);}
     if(p->id&&selection_item_kind(n.kind)&&id==UIA_SelectionItemPatternId){*out=(IUnknown*)&p->selection_item;retain(p);}
     if(p->id&&(n.kind==3||n.kind==4)&&id==UIA_TogglePatternId){*out=(IUnknown*)&p->toggle;retain(p);}
@@ -363,13 +397,16 @@ static HRESULT STDMETHODCALLTYPE property(IRawElementProviderSimple *i,PROPERTYI
     case UIA_AutomationIdPropertyId: if(p->id){WCHAR buf[32];swprintf(buf,32,L"kui-%u",p->id);return set_string(out,buf);}break;
     case UIA_FrameworkIdPropertyId: return set_string(out,L"KovaUI");
     case UIA_ControlTypePropertyId:
-        if(p->id)set_int(out,n.kind==1?UIA_TextControlTypeId:n.kind==2?UIA_ButtonControlTypeId:(n.kind==3||n.kind==4)?UIA_CheckBoxControlTypeId:n.kind==KUI_KIND_TAB_LIST?UIA_TabControlTypeId:n.kind==KUI_KIND_TAB_ITEM?UIA_TabItemControlTypeId:n.kind==KUI_KIND_LIST?UIA_ListControlTypeId:n.kind==KUI_KIND_LIST_ITEM?UIA_ListItemControlTypeId:UIA_EditControlTypeId);
+        if(p->id)set_int(out,n.kind==1?UIA_TextControlTypeId:n.kind==2?UIA_ButtonControlTypeId:(n.kind==3||n.kind==4)?UIA_CheckBoxControlTypeId:n.kind==KUI_KIND_TAB_LIST?UIA_TabControlTypeId:n.kind==KUI_KIND_TAB_ITEM?UIA_TabItemControlTypeId:n.kind==KUI_KIND_LIST?UIA_ListControlTypeId:n.kind==KUI_KIND_LIST_ITEM?UIA_ListItemControlTypeId:n.kind==KUI_KIND_MENU?UIA_MenuControlTypeId:n.kind==KUI_KIND_MENU_ITEM?UIA_MenuItemControlTypeId:UIA_EditControlTypeId);
         break;
     case UIA_IsEnabledPropertyId: if(p->id)set_bool(out,n.enabled);break;
     case UIA_LiveSettingPropertyId: if(p->id&&n.kind==1)set_int(out,n.live_setting);break;
     case UIA_ToggleToggleStatePropertyId: if(p->id&&(n.kind==3||n.kind==4))set_int(out,n.checked);break;
-    case UIA_IsKeyboardFocusablePropertyId: if(p->id)set_bool(out,n.kind!=1&&!selection_group_kind(n.kind)&&n.enabled);break;
-    case UIA_HasKeyboardFocusPropertyId: set_bool(out,(!p->id||(n.kind!=1&&!selection_group_kind(n.kind)&&n.enabled))&&keyboard_focus(p,h));break;
+    case UIA_IsKeyboardFocusablePropertyId: if(p->id)set_bool(out,n.kind!=1&&!container_kind(n.kind)&&n.enabled);break;
+    case UIA_HasKeyboardFocusPropertyId: set_bool(out,(!p->id||(n.kind!=1&&!container_kind(n.kind)&&n.enabled))&&keyboard_focus(p,h));break;
+    case UIA_IsInvokePatternAvailablePropertyId: if(p->id)set_bool(out,n.kind==2||menu_leaf(&n));break;
+    case UIA_IsExpandCollapsePatternAvailablePropertyId: if(p->id)set_bool(out,menu_branch(&n));break;
+    case UIA_ExpandCollapseExpandCollapseStatePropertyId: if(p->id&&menu_branch(&n))set_int(out,n.checked?ExpandCollapseState_Expanded:ExpandCollapseState_Collapsed);break;
     case UIA_IsSelectionPatternAvailablePropertyId: if(p->id)set_bool(out,selection_group_kind(n.kind));break;
     case UIA_IsSelectionItemPatternAvailablePropertyId: if(p->id)set_bool(out,selection_item_kind(n.kind));break;
     case UIA_SelectionCanSelectMultiplePropertyId: if(p->id&&selection_group_kind(n.kind))set_bool(out,n.multiple);break;
@@ -388,15 +425,15 @@ static HRESULT STDMETHODCALLTYPE host(IRawElementProviderSimple *i,IRawElementPr
     return p->id?S_OK:UiaHostProviderFromHwnd(h,out);
 }
 static HRESULT fragment_for(AccessibleState *s,uint32_t id,IRawElementProviderFragment **out){
-    Provider *p=provider(s,id);if(!p)return E_OUTOFMEMORY;*out=&p->fragment;return S_OK;
+    Provider *p=provider_current(s,id);if(!p)return UIA_E_ELEMENTNOTAVAILABLE;*out=&p->fragment;return S_OK;
 }
 static HRESULT STDMETHODCALLTYPE navigate(IRawElementProviderFragment *i,enum NavigateDirection dir,IRawElementProviderFragment **out){
     Provider *p=OBJ(i,fragment);AccessibleState *s=p->state;*out=NULL;
     uint32_t dest=0;int found=0,exists=0;
     AcquireSRWLockShared(&s->lock);
     if(s->hwnd){
-        Node *n=node(&s->published,p->id);exists=!p->id||n!=NULL;
-        if(exists&&(!p->id||(n&&selection_group_kind(n->kind)))&&(dir==NavigateDirection_FirstChild||dir==NavigateDirection_LastChild)){
+        Node *n=node(&s->published,p->id);exists=!p->id||provider_matches(p,n);if(!exists)n=NULL;
+        if(exists&&(!p->id||(n&&(container_kind(n->kind)||menu_branch(n))))&&(dir==NavigateDirection_FirstChild||dir==NavigateDirection_LastChild)){
             for(unsigned j=0;j<s->published.count;j++){
                 unsigned at=dir==NavigateDirection_FirstChild?j:s->published.count-1-j;Node *child=&s->published.nodes[at];if(child->parent==p->id){dest=child->id;found=1;break;}
             }
@@ -415,9 +452,9 @@ static HRESULT STDMETHODCALLTYPE runtime_id(IRawElementProviderFragment *i,SAFEA
     Provider *p=OBJ(i,fragment);*out=NULL;
     if(!copy_node(p,NULL,NULL))return UIA_E_ELEMENTNOTAVAILABLE;
     if(!p->id)return S_OK;
-    SAFEARRAY *a=SafeArrayCreateVector(VT_I4,0,3);if(!a)return E_OUTOFMEMORY;
-    LONG v[3]={UiaAppendRuntimeId,(LONG)p->state->window_id,(LONG)p->id};
-    for(LONG j=0;j<3;j++){HRESULT hr=SafeArrayPutElement(a,&j,&v[j]);if(FAILED(hr)){SafeArrayDestroy(a);return hr;}}
+    SAFEARRAY *a=SafeArrayCreateVector(VT_I4,0,p->menu_session?4:3);if(!a)return E_OUTOFMEMORY;
+    LONG v[4]={UiaAppendRuntimeId,(LONG)p->state->window_id,(LONG)p->id,(LONG)p->menu_session};
+    for(LONG j=0;j<(p->menu_session?4:3);j++){HRESULT hr=SafeArrayPutElement(a,&j,&v[j]);if(FAILED(hr)){SafeArrayDestroy(a);return hr;}}
     *out=a;return S_OK;
 }
 static HRESULT STDMETHODCALLTYPE bounds(IRawElementProviderFragment *i,struct UiaRect *out){
@@ -432,12 +469,44 @@ static HRESULT STDMETHODCALLTYPE bounds(IRawElementProviderFragment *i,struct Ui
     return S_OK;
 }
 static HRESULT STDMETHODCALLTYPE embedded(IRawElementProviderFragment *i,SAFEARRAY **out){(void)i;*out=NULL;return S_OK;}
+static int menu_request_change(Node *n,int request){
+    if(!n||n->kind!=KUI_KIND_MENU_ITEM||!n->enabled||n->menu_broken)return 0;
+    if(request==MENU_INVOKE)return menu_leaf(n);
+    if(request==MENU_EXPAND)return menu_branch(n)&&!n->checked;
+    if(request==MENU_COLLAPSE)return menu_branch(n)&&n->checked;
+    return request==MENU_FOCUS;
+}
+static int menu_pending_live(AccessibleState *s,PendingMenuAction *a){
+    Node *n=node(&s->published,a->id);return s->hwnd&&n&&n->menu_session==a->session&&n->parent==a->parent&&menu_request_change(n,a->request);
+}
+static HRESULT menu_request(Provider *p,int request){
+    AccessibleState *s=p->state;HRESULT hr=UIA_E_ELEMENTNOTAVAILABLE;AcquireSRWLockExclusive(&s->lock);Node *n=node(&s->published,p->id);
+    if(s->hwnd&&provider_matches(p,n)&&n->kind==KUI_KIND_MENU_ITEM){
+        if(!n->enabled)hr=UIA_E_ELEMENTNOTENABLED;
+        else if(n->menu_broken||(request==MENU_INVOKE&&!menu_leaf(n))||((request==MENU_EXPAND||request==MENU_COLLAPSE)&&!menu_branch(n)))hr=UIA_E_NOTSUPPORTED;
+        else if(!menu_request_change(n,request))hr=S_OK; // already desired expand/collapse state
+        else{hr=HRESULT_FROM_WIN32(ERROR_BUSY);for(unsigned j=0;j<ACTION_MAX;j++)if(!s->menu_actions[j].serial){
+            if(s->serial==UINT32_MAX)break;uint32_t serial=++s->serial;s->menu_actions[j]=(PendingMenuAction){serial,n->id,n->parent,n->menu_session,request};
+            if(PostMessageW(s->hwnd,KUI_ACCESS_MENU_REQUEST,(WPARAM)serial,(LPARAM)s->window_id))hr=S_OK;else{s->menu_actions[j].serial=0;hr=E_FAIL;}break;
+        }}
+    }
+    ReleaseSRWLockExclusive(&s->lock);return hr;
+}
+MenuRequest access_menu_take(AccessibleState *s,uint32_t serial){
+    MenuRequest out={0};if(!s||!serial)return out;AcquireSRWLockExclusive(&s->lock);
+    for(unsigned j=0;j<ACTION_MAX;j++){PendingMenuAction *a=&s->menu_actions[j];if(a->serial==serial){if(menu_pending_live(s,a))out=(MenuRequest){a->id,a->session,a->request};a->serial=0;break;}}
+    ReleaseSRWLockExclusive(&s->lock);return out;
+}
+static HRESULT STDMETHODCALLTYPE expand_action(IExpandCollapseProvider *i){return menu_request(OBJ(i,expand),MENU_EXPAND);}
+static HRESULT STDMETHODCALLTYPE collapse_action(IExpandCollapseProvider *i){return menu_request(OBJ(i,expand),MENU_COLLAPSE);}
+static HRESULT STDMETHODCALLTYPE expand_state(IExpandCollapseProvider *i,enum ExpandCollapseState *out){Node n={0};if(!out)return E_POINTER;if(!copy_node(OBJ(i,expand),&n,NULL)||!menu_branch(&n))return UIA_E_ELEMENTNOTAVAILABLE;*out=n.checked?ExpandCollapseState_Expanded:ExpandCollapseState_Collapsed;return S_OK;}
 static HRESULT post_action(Provider *p,UINT msg){
+    if(p->menu_session)return menu_request(p,msg==KUI_ACCESS_FOCUS?MENU_FOCUS:MENU_INVOKE);
     AccessibleState *s=p->state;HRESULT hr=UIA_E_ELEMENTNOTAVAILABLE;
     AcquireSRWLockShared(&s->lock);
     Node *n=node(&s->published,p->id);
-    if(s->hwnd&&n){
-        if(n->kind==1||selection_group_kind(n->kind)||(msg==KUI_ACCESS_INVOKE&&n->kind!=2&&n->kind!=3&&n->kind!=4))hr=UIA_E_NOTSUPPORTED;
+    if(s->hwnd&&provider_matches(p,n)){
+        if(n->kind==1||container_kind(n->kind)||(msg==KUI_ACCESS_INVOKE&&n->kind!=2&&n->kind!=3&&n->kind!=4))hr=UIA_E_NOTSUPPORTED;
         else if(!n->enabled)hr=UIA_E_ELEMENTNOTENABLED;
         else hr=PostMessageW(s->hwnd,msg,(WPARAM)p->id,(LPARAM)s->window_id)?S_OK:E_FAIL;
     }
@@ -463,7 +532,7 @@ static HRESULT STDMETHODCALLTYPE from_point(IRawElementProviderFragmentRoot *i,d
 }
 static HRESULT STDMETHODCALLTYPE get_focus(IRawElementProviderFragmentRoot *i,IRawElementProviderFragment **out){
     Provider *p=OBJ(i,root);AccessibleState *s=p->state;*out=NULL;
-    AcquireSRWLockShared(&s->lock);uint32_t id=s->published.focused;HWND hwnd=s->hwnd;int ok=hwnd!=NULL;Node *focused=node(&s->published,id);int has=focused&&focused->kind!=1&&!selection_group_kind(focused->kind)&&focused->enabled;ReleaseSRWLockShared(&s->lock);
+    AcquireSRWLockShared(&s->lock);uint32_t id=s->published.focused;HWND hwnd=s->hwnd;int ok=hwnd!=NULL;Node *focused=node(&s->published,id);int has=focused&&focused->kind!=1&&!container_kind(focused->kind)&&focused->enabled;ReleaseSRWLockShared(&s->lock);
     if(!ok)return UIA_E_ELEMENTNOTAVAILABLE;
     GUITHREADINFO g={.cbSize=sizeof g};
     return GetGUIThreadInfo(s->thread,&g)&&g.hwndFocus==hwnd?fragment_for(s,has?id:0,out):S_OK;
@@ -961,6 +1030,7 @@ static IInvokeProviderVtbl invoke_v={i_qi,i_add,i_release,invoke_action};
 static IToggleProviderVtbl toggle_v={t_qi,t_add,t_release,toggle_action,toggle_state};
 static ISelectionProviderVtbl selection_v={sel_qi,sel_add,sel_release,sel_get,sel_multiple,sel_required};
 static ISelectionItemProviderVtbl selection_item_v={si_qi,si_add,si_release,si_select,si_additem,si_remove,si_selected,si_container};
+static IExpandCollapseProviderVtbl expand_v={ex_qi,ex_add,ex_release,expand_action,collapse_action,expand_state};
 // Compare completed snapshots, not transient compose calls. Initial publication,
 // removal, re-opt-in and identical names are silent. A live Text node emits the
 // live-region event instead of a duplicate NamePropertyChanged announcement.
@@ -979,11 +1049,14 @@ void access_commit(AccessibleState *s){
     state_ref(s);
     int listening=UiaClientsAreListening();
     AcquireSRWLockExclusive(&s->lock);
-    uint32_t old=s->published.focused;
+    uint32_t old=s->published.focused;Node *old_focus=node(&s->published,old);uint32_t old_session=old_focus?old_focus->menu_session:0;
+    // An expanded branch is real only when its visible submenu was successfully registered.
+    for(unsigned j=0;j<s->staging.count;j++){Node *n=&s->staging.nodes[j];if(n->kind==KUI_KIND_MENU_ITEM&&n->menu_submenu&&n->checked&&!menu_child(&s->staging,n->id))n->menu_broken=1;}
     if(listening)for(unsigned j=0;j<s->staging.count;j++){
         Node *n=&s->staging.nodes[j],*prev=node(&s->published,n->id);
-        if(prev&&prev->kind==n->kind){
+        if(prev&&prev->kind==n->kind&&prev->menu_session==n->menu_session){
             if(prev->enabled!=n->enabled)changes[count++]=(struct Change){n->id,UIA_IsEnabledPropertyId,prev->enabled,n->enabled};
+            if(menu_branch(n)&&menu_branch(prev)&&prev->checked!=n->checked)changes[count++]=(struct Change){n->id,UIA_ExpandCollapseExpandCollapseStatePropertyId,prev->checked?ExpandCollapseState_Expanded:ExpandCollapseState_Collapsed,n->checked?ExpandCollapseState_Expanded:ExpandCollapseState_Collapsed};
             if((n->kind==3||n->kind==4)&&prev->checked!=n->checked)changes[count++]=(struct Change){n->id,UIA_ToggleToggleStatePropertyId,prev->checked,n->checked};
             if(selection_item_kind(n->kind)&&prev->parent==n->parent&&prev->checked!=n->checked)changes[count++]=(struct Change){n->id,UIA_SelectionItemIsSelectedPropertyId,prev->checked,n->checked};
             if(n->kind==KUI_KIND_TAB_LIST){int before=selected_child(&s->published,n->id)!=0,after=selected_child(&s->staging,n->id)!=0;if(before!=after)changes[count++]=(struct Change){n->id,UIA_SelectionIsSelectionRequiredPropertyId,before,after};}
@@ -1010,17 +1083,18 @@ void access_commit(AccessibleState *s){
         }
     }
     Node *staged_focus=node(&s->staging,s->staging.focused);
-    if(!staged_focus||staged_focus->kind==1||selection_group_kind(staged_focus->kind)||!staged_focus->enabled)s->staging.focused=0;
+    if(!staged_focus||staged_focus->kind==1||container_kind(staged_focus->kind)||!staged_focus->enabled)s->staging.focused=0;
     clear_values(&s->published);
     s->published.count=s->staging.count;s->published.focused=s->staging.focused;
     memcpy(s->published.nodes,s->staging.nodes,s->staging.count*sizeof(Node));
     // Transfer ownership of staged values; the next begin must not free them.
     s->staging.count=0;
     for(unsigned i=0;i<ACTION_MAX;i++)if(s->actions[i].serial&&!action_live(s,&s->actions[i]))s->actions[i].serial=0;
-    uint32_t now=s->published.focused;int changed=old!=now;
+    for(unsigned i=0;i<ACTION_MAX;i++)if(s->menu_actions[i].serial&&!menu_pending_live(s,&s->menu_actions[i]))s->menu_actions[i].serial=0;
+    uint32_t now=s->published.focused;Node *now_focus=node(&s->published,now);int changed=old!=now||old_session!=(now_focus?now_focus->menu_session:0);
     ReleaseSRWLockExclusive(&s->lock);
     if(listening){
-        if(changed){Provider *p=provider(s,now);if(p){if(keyboard_focus(p,s->hwnd))UiaRaiseAutomationEvent(&p->simple,UIA_AutomationFocusChangedEventId);drop(p);}}
+        if(changed){Provider *p=provider_current(s,now);if(p){if(keyboard_focus(p,s->hwnd))UiaRaiseAutomationEvent(&p->simple,UIA_AutomationFocusChangedEventId);drop(p);}}
         for(unsigned j=0;j<text_count;j++){
             struct TextChange *c=&text_changes[j];Provider *p=provider(s,c->id);if(!p)continue;
             Node n={0};if(copy_node(p,&n,NULL)&&n.document){if(c->text)UiaRaiseAutomationEvent(&p->simple,UIA_Text_TextChangedEventId);if(c->selection)UiaRaiseAutomationEvent(&p->simple,UIA_Text_TextSelectionChangedEventId);}drop(p);
@@ -1041,7 +1115,7 @@ void access_commit(AccessibleState *s){
             SysFreeString(c->before);SysFreeString(c->after);
         }
         for(unsigned j=0;j<count;j++){
-            struct Change *c=&changes[j];Provider *p=provider(s,c->id);if(!p)continue;
+            struct Change *c=&changes[j];Provider *p=provider_current(s,c->id);if(!p)continue;
             VARIANT a,b;VariantInit(&a);VariantInit(&b);
             if(c->property==UIA_IsEnabledPropertyId||c->property==UIA_SelectionItemIsSelectedPropertyId||c->property==UIA_SelectionIsSelectionRequiredPropertyId||c->property==UIA_SelectionCanSelectMultiplePropertyId){set_bool(&a,c->old_value);set_bool(&b,c->new_value);}
             else{set_int(&a,c->old_value);set_int(&b,c->new_value);}
@@ -1054,7 +1128,7 @@ void access_commit(AccessibleState *s){
 }
 int access_enabled(AccessibleState *s,uint32_t id,int invoke){
     if(!s)return 0;AcquireSRWLockShared(&s->lock);
-    Node *n=node(&s->published,id);int eligible=n&&n->kind!=1&&!selection_group_kind(n->kind)&&n->enabled&&(!invoke||n->kind==2||n->kind==3||n->kind==4);
+    Node *n=node(&s->published,id);int eligible=n&&n->kind!=1&&!container_kind(n->kind)&&!menu_kind(n->kind)&&n->enabled&&(!invoke||n->kind==2||n->kind==3||n->kind==4);
     ReleaseSRWLockShared(&s->lock);return eligible;
 }
 int access_select_enabled(AccessibleState *s,uint32_t id,int mode){if(!s)return 0;AcquireSRWLockShared(&s->lock);Node *n=node(&s->published,id);int eligible=selection_change(&s->published,n,mode);ReleaseSRWLockShared(&s->lock);return eligible;}

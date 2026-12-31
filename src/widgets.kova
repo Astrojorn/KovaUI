@@ -24,6 +24,8 @@ const KIND_TAB_LIST: i32 = 9
 const KIND_TAB_ITEM: i32 = 10
 const KIND_LIST: i32 = 11
 const KIND_LIST_ITEM: i32 = 12
+const KIND_MENU: i32 = 13
+const KIND_MENU_ITEM: i32 = 14
 
 pub struct Theme {
     pub background: u32,
@@ -76,6 +78,8 @@ struct Widget {
     id: u32,
     tab_parent: u32,
     selection_multiple: bool,
+    menu_session: u32,
+    menu_submenu: bool,
     bounds: Rect,
     text: String,
     enabled: bool,
@@ -117,11 +121,17 @@ pub struct ControlState {
 pub struct Ui {
     items: List<Widget>,
     focused: u32,
+    focused_menu_session: u32,
     rich_views: List<RichAccessView>,
 }
 
 pub fn Ui.new() Ui {
-    return Ui{ items: List<Widget>.new(), focused: 0, rich_views: List<RichAccessView>.new() }
+    return Ui{
+        items: List<Widget>.new(),
+        focused: 0,
+        focused_menu_session: 0,
+        rich_views: List<RichAccessView>.new(),
+    }
 }
 
 // Keep focus by ID across layout rebuilds. IDs must be non-zero and unique for interactive
@@ -135,6 +145,7 @@ pub fn (ui: mut Ui)->focus(id: u32) bool {
     for i in 0..<ui.items.len() {
         if ui.items[i].id == id && ui.items[i].interactive() {
             ui.focused = id
+            ui.focused_menu_session = ui.items[i].menu_session
             return true
         }
     }
@@ -146,6 +157,7 @@ pub fn (ui: mut Ui)->focus(id: u32) bool {
 pub fn (ui: mut Ui)->blur() bool {
     let changed: bool = ui.focused != 0
     ui.focused = 0
+    ui.focused_menu_session = 0
     return changed
 }
 
@@ -165,6 +177,7 @@ fn (w: Widget).control_kind() bool {
         || w.kind == KIND_FIELD
         || w.kind == KIND_TAB_ITEM
         || w.kind == KIND_LIST_ITEM
+        || w.kind == KIND_MENU_ITEM
     )
 }
 
@@ -203,6 +216,8 @@ fn (ui: mut Ui)->add(
             || kind == KIND_TAB_ITEM
             || kind == KIND_LIST
             || kind == KIND_LIST_ITEM
+            || kind == KIND_MENU
+            || kind == KIND_MENU_ITEM
             || (kind == KIND_LABEL && id != 0)
         )
         && (id == 0 || ui.has_id(id))
@@ -219,6 +234,8 @@ fn (ui: mut Ui)->add(
             id: id,
             tab_parent: 0,
             selection_multiple: false,
+            menu_session: 0,
+            menu_submenu: false,
             bounds: bounds,
             text: own text,
             enabled: enabled,
@@ -490,7 +507,9 @@ pub fn (ui: Ui).control_state(id: u32) ControlState {
                     id: id,
                     bounds: w.bounds,
                     enabled: w.enabled,
-                    focused: ui.focused == id && w.interactive(),
+                    focused: ui.focused == id
+                    && ui.focused_menu_session == w.menu_session
+                    && w.interactive(),
                     checked: w.checked,
                     custom_painted: w.custom_painted,
                 }
@@ -552,6 +571,8 @@ pub fn (ui: mut Ui)->field_value(
             id: id,
             tab_parent: 0,
             selection_multiple: false,
+            menu_session: 0,
+            menu_submenu: false,
             bounds: bounds,
             text: own name,
             enabled: enabled,
@@ -594,6 +615,8 @@ pub fn (ui: mut Ui)->field_document(
             id: id,
             tab_parent: 0,
             selection_multiple: false,
+            menu_session: 0,
+            menu_submenu: false,
             bounds: bounds,
             text: own name,
             enabled: enabled,
@@ -638,6 +661,8 @@ pub fn (ui: mut Ui)->field_document_view(
             id: id,
             tab_parent: 0,
             selection_multiple: false,
+            menu_session: 0,
+            menu_submenu: false,
             bounds: bounds,
             text: own name,
             enabled: enabled,
@@ -794,15 +819,17 @@ pub fn clamp_fraction(value: f32) f32 {
 
 pub fn (ui: mut Ui)->finish_layout() {
     for w in ui.items {
-        if w.id == ui.focused && w.interactive() {
+        if w.id == ui.focused && w.menu_session == ui.focused_menu_session && w.interactive() {
             return
         }
     }
     ui.focused = 0
+    ui.focused_menu_session = 0
 }
 
 pub fn (ui: mut Ui)->focus_next(reverse: bool) bool {
     let old: u32 = ui.focused
+    let old_session: u32 = ui.focused_menu_session
     var first: u32 = 0
     var previous: u32 = 0
     var found = false
@@ -817,7 +844,7 @@ pub fn (ui: mut Ui)->focus_next(reverse: bool) bool {
         if found && !reverse && next == 0 {
             next = w.id
         }
-        if w.id == old {
+        if w.id == old && w.menu_session == ui.focused_menu_session {
             found = true
             if reverse {
                 next = previous
@@ -832,11 +859,23 @@ pub fn (ui: mut Ui)->focus_next(reverse: bool) bool {
             next = first
         }
     }
-    ui.focused = next
-    return old != next
+    if next != 0 {
+        ui->focus(next)
+    } else {
+        ui->blur()
+    }
+    return old != next || old_session != ui.focused_menu_session
 }
 
 pub fn (ui: mut Ui)->event(e: Event) Action {
+    if (
+        e.kind == EVENT_ACCESS_MENU_INVOKE
+        || e.kind == EVENT_ACCESS_MENU_EXPAND
+        || e.kind == EVENT_ACCESS_MENU_COLLAPSE
+        || e.kind == EVENT_ACCESS_MENU_FOCUS
+    ) {
+        return ui->menu_event(e)
+    }
     if (
         e.kind == EVENT_ACCESS_ACTION
         || e.kind == EVENT_ACCESS_FOCUS
@@ -845,9 +884,10 @@ pub fn (ui: mut Ui)->event(e: Event) Action {
         || e.kind == EVENT_ACCESS_SELECT_REMOVE
     ) {
         for w in ui.items {
-            if w.id == u32(e.value) && w.interactive() {
+            if w.id == u32(e.value) && w.interactive() && w.kind != KIND_MENU_ITEM {
                 if e.kind == EVENT_ACCESS_FOCUS {
                     ui.focused = w.id
+                    ui.focused_menu_session = 0
                     return Action{ redraw: true, .. }
                 }
                 if (
@@ -860,6 +900,7 @@ pub fn (ui: mut Ui)->event(e: Event) Action {
                     )
                 ) {
                     ui.focused = w.id
+                    ui.focused_menu_session = 0
                     return Action{ id: w.id, redraw: true }
                 }
             }
@@ -879,11 +920,13 @@ pub fn (ui: mut Ui)->event(e: Event) Action {
                 }
                 let id: u32 = w.id
                 ui.focused = id
+                ui.focused_menu_session = w.menu_session
                 return Action{ id: id, redraw: true }
             }
         }
         let changed: bool = ui.focused != 0
         ui.focused = 0
+        ui.focused_menu_session = 0
         return Action{ redraw: changed, .. }
     }
     if e.kind == EVENT_KEY && e.value == KEY_TAB {
@@ -891,7 +934,12 @@ pub fn (ui: mut Ui)->event(e: Event) Action {
     }
     if e.kind == EVENT_KEY && (e.value == KEY_ENTER || e.value == KEY_SPACE) {
         for w in ui.items {
-            if w.id == ui.focused && w.interactive() && w.kind != KIND_FIELD {
+            if (
+                w.id == ui.focused
+                && w.menu_session == ui.focused_menu_session
+                && w.interactive()
+                && w.kind != KIND_FIELD
+            ) {
                 return Action{ id: w.id, redraw: true }
             }
         }
@@ -906,7 +954,7 @@ pub fn (ui: Ui).draw(theme: Theme) {
 
 pub fn (ui: Ui).paint(theme: Theme) {
     for w in ui.items {
-        w.paint(theme, w.id == ui.focused && w.id != 0)
+        w.paint(theme, w.id == ui.focused && w.menu_session == ui.focused_menu_session && w.id != 0)
     }
 }
 
@@ -1022,6 +1070,8 @@ pub fn (ui: mut Ui)->field_document_slice(
             id: id,
             tab_parent: 0,
             selection_multiple: false,
+            menu_session: 0,
+            menu_submenu: false,
             bounds: visible,
             text: own name,
             enabled: enabled,

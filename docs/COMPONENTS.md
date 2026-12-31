@@ -66,3 +66,6 @@ Use `ui->compact_label(row, "Private label")` or
 normal three-DIP vertical inset. The compact variant respects the configured theme font size and muted color,
 retains the horizontal inset, and uses native vertical centering. Accessibility is opt-in exactly as before;
 choose only non-sensitive statuses for announcements. All existing label methods remain unchanged.
+
+## Popup menu accessibility
+Consumer-painted menus can use real [Menu/MenuItem semantics](MENU-ACCESSIBILITY.md), explicit menu opening session, typed UIA invoke/expand/collapse/focus and real submenu hierarchy. The host retains command and dismissal/focus restoration.

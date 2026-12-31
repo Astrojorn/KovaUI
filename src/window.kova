@@ -103,7 +103,7 @@ pub fn menu_add(group: own String, title: own String, command: u32) bool {
 
 #c(thread_bound)
 pub fn (ui: Ui).publish_accessibility() {
-    c::kui_access_begin(ui.focused)
+    c::kui_access_begin(ui.published_focus_id())
     for w in ui.items {
         if w.id != 0 && w.bounds.w > 0 && w.bounds.h > 0 {
             if w.kind == KIND_LABEL {
@@ -123,6 +123,28 @@ pub fn (ui: Ui).publish_accessibility() {
             let checked: i32 = w.checked
             if w.enabled {
                 enabled = 1
+            }
+            if w.kind == KIND_MENU || w.kind == KIND_MENU_ITEM {
+                var submenu: i32 = 0
+                if w.menu_submenu {
+                    submenu = 1
+                }
+                c::kui_access_add_menu(
+                    w.id,
+                    w.tab_parent,
+                    w.menu_session,
+                    w.kind,
+                    w.text.bytes(),
+                    w.text.len(),
+                    w.bounds.x,
+                    w.bounds.y,
+                    w.bounds.w,
+                    w.bounds.h,
+                    enabled,
+                    submenu,
+                    checked,
+                )
+                continue
             }
             if w.kind == KIND_LIST || w.kind == KIND_LIST_ITEM {
                 var multiple: i32 = 0

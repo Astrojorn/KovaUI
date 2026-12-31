@@ -25,7 +25,7 @@ typedef struct IPrintDialogServices IPrintDialogServices;
 #include "text_style.h"
 #include <uiautomation.h>
 
-enum { DRAW=1, CLICK=2, KEY=3, SCROLL=4, RESIZE=5, TEXT_INPUT=6, IME_UPDATE=7, IME_COMMIT=8, POINTER_DOWN=9, POINTER_MOVE=10, POINTER_UP=11, POINTER_CANCEL=12, WINDOW_CLOSED=13, MENU=14, ACCESS_ACTION=15, ACCESS_FOCUS=16, ACCESS_TEXT=17, CLOSE_REQUEST=18, POINTER_HOVER=19, POINTER_LEAVE=20, POINTER_DOUBLE_CLICK=21, SCROLL_HORIZONTAL=22, KEY_UP=23, KEY_CANCEL=24, ACCESS_SELECT=25, ACCESS_SELECT_ADD=26, ACCESS_SELECT_REMOVE=27 };
+enum { DRAW=1, CLICK=2, KEY=3, SCROLL=4, RESIZE=5, TEXT_INPUT=6, IME_UPDATE=7, IME_COMMIT=8, POINTER_DOWN=9, POINTER_MOVE=10, POINTER_UP=11, POINTER_CANCEL=12, WINDOW_CLOSED=13, MENU=14, ACCESS_ACTION=15, ACCESS_FOCUS=16, ACCESS_TEXT=17, CLOSE_REQUEST=18, POINTER_HOVER=19, POINTER_LEAVE=20, POINTER_DOUBLE_CLICK=21, SCROLL_HORIZONTAL=22, KEY_UP=23, KEY_CANCEL=24, ACCESS_SELECT=25, ACCESS_SELECT_ADD=26, ACCESS_SELECT_REMOVE=27, ACCESS_MENU_INVOKE=28, ACCESS_MENU_EXPAND=29, ACCESS_MENU_COLLAPSE=30, ACCESS_MENU_FOCUS=31 };
 #define WINDOW_LIMIT 8
 #define SPAN_BRUSH_LIMIT 8
 #define KUI_FRAME_TIMER ((UINT_PTR)0x4B55)
@@ -347,6 +347,13 @@ static LRESULT proc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         int mode=msg==KUI_ACCESS_SELECT_ADD?1:msg==KUI_ACCESS_SELECT_REMOVE?2:0;
         if((uint32_t)lp==current->id&&access_select_enabled(current->accessible,(uint32_t)wp,mode))signal_event(mode==1?ACCESS_SELECT_ADD:mode==2?ACCESS_SELECT_REMOVE:ACCESS_SELECT,0,0,(int)wp);
         return 0;
+    }
+    case KUI_ACCESS_MENU_REQUEST: {
+        if((uint32_t)lp==current->id){MenuRequest m=access_menu_take(current->accessible,(uint32_t)wp);if(m.id){
+            if(m.kind==4)SetFocus(h);
+            RECT r={0};GetClientRect(h,&r);int kind=m.kind==1?ACCESS_MENU_INVOKE:m.kind==2?ACCESS_MENU_EXPAND:m.kind==3?ACCESS_MENU_COLLAPSE:ACCESS_MENU_FOCUS;
+            queue_event((KuiEvent){kind,0,0,r.right*96.f/dpi,r.bottom*96.f/dpi,(int32_t)m.id,m.session,current->id});
+        }}return 0;
     }
     case KUI_ACCESS_TEXT: {
         uint32_t serial=(uint32_t)wp;
@@ -788,6 +795,7 @@ int32_t kui_access_add(uint32_t id,int32_t kind,const uint8_t *text,size_t len,f
     return native_input()?access_add(current->accessible,id,kind,text,len,x,y,w,h,enabled,checked):0;
 }
 int32_t kui_access_add_list(uint32_t id,uint32_t parent,const uint8_t *text,size_t len,float x,float y,float w,float h,int32_t enabled,int32_t selected,int32_t multiple){return native_input()?access_add_list(current->accessible,id,parent,text,len,x,y,w,h,enabled,selected,multiple):0;}
+int32_t kui_access_add_menu(uint32_t id,uint32_t parent,uint32_t session,int32_t kind,const uint8_t *text,size_t len,float x,float y,float w,float h,int32_t enabled,int32_t submenu,int32_t expanded){return native_input()?access_add_menu(current->accessible,id,parent,session,kind,text,len,x,y,w,h,enabled,submenu,expanded):0;}
 int32_t kui_access_add_tab(uint32_t id,uint32_t parent,const uint8_t *text,size_t len,float x,float y,float w,float h,int32_t enabled,int32_t selected){return native_input()?access_add_tab(current->accessible,id,parent,text,len,x,y,w,h,enabled,selected):0;}
 int32_t kui_access_add_text(uint32_t id,const uint8_t *text,size_t len,float x,float y,float w,float h,int32_t live_setting){return native_input()?access_add_text(current->accessible,id,text,len,x,y,w,h,live_setting):0;}
 int32_t kui_access_value(uint32_t id,const uint8_t *text,size_t len){return native_input()?access_value(current->accessible,id,text,len):0;}
