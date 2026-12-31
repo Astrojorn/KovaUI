@@ -59,3 +59,5 @@ Version 0.25.0 acceptance: bounded atomic replace-all over non-overlapping origi
 Version 0.26.0 acceptance: native ARGB primitives with validated finite coordinates, bounded paths, checked clip push and safe balanced legacy invalid/over-depth scopes; GPU pixel, clip depth and lifecycle QA; opaque RGB API retained.
 
 Version 0.27.0 acceptance: validated invertible affine map/composition/inverse/envelope and bounded native stack, 16 scopes, reject push/pop while clip active without mutation, reset every frame. Image source crop, opacity and interpolation with strict bounds, real GPU pixel samples and target recovery.
+
+Version 0.28.0 acceptance: constrained track and grid span layout with bounded validated tracks, weighted surplus redistribution, proportional compression when minimums cannot fit, explicit unused extent. Reusable splitter geometry and drag state, clamp and stop on tiny viewport; actual native workbench buttons, captured drag and resize. Preserve old Slot layouts.

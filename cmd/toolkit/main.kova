@@ -1,0 +1,196 @@
+import kovaui
+
+const MIN_NAV: f32 = 150
+const MIN_MAIN: f32 = 220
+const DIVIDER: f32 = 10
+
+struct Workbench {
+    split: kovaui::SplitPane,
+    body: kovaui::Rect,
+}
+
+fn Workbench.new() Workbench {
+    return Workbench{ split: kovaui::SplitPane.new(0.32), body: kovaui::Rect.new(0, 0, 0, 0) }
+}
+
+fn (w: mut Workbench)->compose(ui: mut kovaui::Ui, area: kovaui::Rect, theme: kovaui::Theme) {
+    ui->clear()
+    let layout: ?kovaui::TrackLayout = (
+        area
+        .inset(16)
+        .track_column(
+            8,
+            [3]kovaui::Track([
+                kovaui::Track.fixed(38),
+                kovaui::Track.flex(0, 0, 1000000, 1),
+                kovaui::Track.fixed(38),
+            ]),
+        )
+    )
+    if layout == null {
+        return
+    }
+    let rows: List<kovaui::Rect> = layout.rects
+    ui->label(rows[0], "KovaUI / Native workspace")
+    w.body = rows[1]
+    let panes: kovaui::SplitGeometry = w.split.geometry(w.body, true, MIN_NAV, MIN_MAIN, DIVIDER)
+    ui->panel(panes.first)
+    ui->panel(panes.second)
+    let n: List<kovaui::Rect> = (
+        panes.first
+        .inset(10)
+        .column(
+            6,
+            [3]kovaui::Slot([kovaui::Slot.fixed(28), kovaui::Slot.fixed(36), kovaui::Slot.flex(1)]),
+        )
+    )
+    ui->label(n[0], "Workspace")
+    ui->button(3, n[1], "Overview", true)
+    ui->label(n[2], "Resizable navigation pane")
+    let grid: ?kovaui::Grid = (
+        panes.second
+        .inset(14)
+        .grid(
+            [3]kovaui::Track([
+                kovaui::Track.fixed(30),
+                kovaui::Track.fixed(60),
+                kovaui::Track.flex(0, 0, 1000000, 1),
+            ]),
+            [2]kovaui::Track([
+                kovaui::Track.flex(48, 100, 180, 1),
+                kovaui::Track.flex(48, 100, 1000000, 2),
+            ]),
+            8,
+            8,
+        )
+    )
+    if grid != null {
+        let head: ?kovaui::Rect = grid.cell(0, 0, 1, 2)
+        if head != null {
+            ui->label(head, "Layout inspector")
+        }
+        let left: ?kovaui::Rect = grid.cell(1, 0, 1, 1)
+        let right: ?kovaui::Rect = grid.cell(1, 1, 1, 1)
+        let large: ?kovaui::Rect = grid.cell(2, 0, 1, 2)
+        if left != null {
+            ui->button(4, left, "Fixed cap", true)
+        }
+        if right != null {
+            ui->button(5, right, "Flexible", true)
+        }
+        if large != null {
+            ui->label(
+                large,
+                "Grid spans two tracks. Drag the divider or use the buttons to resize.",
+            )
+        }
+    }
+    let bottom: List<kovaui::Rect> = rows[2].row(
+        8,
+        [3]kovaui::Slot([kovaui::Slot.fixed(94), kovaui::Slot.fixed(94), kovaui::Slot.flex(1)]),
+    )
+    ui->button(1, bottom[0], "Narrower", true)
+    ui->button(2, bottom[1], "Wider", true)
+    ui->label(bottom[2], "Native layout / remaining space distributed by weight")
+    ui->finish_layout()
+    ui.draw(theme)
+    panes.divider.fill(2, theme.border)
+    if w.split.dragging() {
+        panes.divider.inset(2).fill(1, theme.accent)
+    }
+    var compact: i32 = 0
+    if panes.compressed {
+        compact = 1
+    }
+    var dragging: i32 = 0
+    if w.split.dragging() {
+        dragging = 1
+    }
+    kovaui::set_title(
+        "KovaUI / Toolkit - split ${i32(panes.first.w)}, divider ${i32(panes.divider.x)}:${i32(panes.divider.y)}:${i32(panes.divider.h)}, ratio ${i32(w.split.fraction()*1000)}, compressed ${compact}, dragging ${dragging}, focus ${ui.focus_id()}",
+    )
+}
+
+fn main() u8 {
+    if !kovaui::open("KovaUI / Toolkit", 1160, 740) {
+        return 2
+    }
+    var w = Workbench.new()
+    var ui = kovaui::Ui.new()
+    let theme = kovaui::Theme.dark()
+    var status: u8 = 0
+    for {
+        let e: kovaui::Event = kovaui::next_event()
+        if e.kind == kovaui::EVENT_CLOSE {
+            break
+        }
+        if e.kind == kovaui::EVENT_DRAW {
+            if w.split.dragging() && !kovaui::pointer_captured() {
+                w.split->stop()
+            }
+            if !kovaui::begin_frame(theme.background) {
+                status = 3
+                break
+            }
+            w->compose(mut ui, kovaui::Rect.new(0, 0, e.width, e.height), theme)
+            if kovaui::end_frame() < 0 {
+                status = 4
+                break
+            }
+            continue
+        }
+        if e.kind == kovaui::EVENT_POINTER_DOWN && e.value == 1 {
+            if w.split->begin(
+                w.body,
+                true,
+                MIN_NAV,
+                MIN_MAIN,
+                DIVIDER,
+                kovaui::Point{ x: e.x, y: e.y },
+            ) {
+                kovaui::invalidate()
+                continue
+            }
+        }
+        if w.split.dragging() {
+            if e.kind == kovaui::EVENT_POINTER_MOVE {
+                w.split->move(
+                    w.body,
+                    true,
+                    MIN_NAV,
+                    MIN_MAIN,
+                    DIVIDER,
+                    kovaui::Point{ x: e.x, y: e.y },
+                )
+                kovaui::invalidate()
+                continue
+            }
+            if (
+                e.kind == kovaui::EVENT_POINTER_UP
+                || e.kind == kovaui::EVENT_POINTER_CANCEL
+                || e.kind == kovaui::EVENT_CLICK
+                || (e.kind == kovaui::EVENT_KEY && e.value == 27)
+            ) {
+                w.split->stop()
+                kovaui::cancel_pointer_capture()
+                kovaui::invalidate()
+                continue
+            }
+        }
+        if e.kind == kovaui::EVENT_KEY && e.value == 27 {
+            break
+        }
+        let action: kovaui::Action = ui->event(e)
+        if action.id == 1 {
+            w.split->adjust(-0.05)
+        }
+        if action.id == 2 {
+            w.split->adjust(0.05)
+        }
+        if action.redraw {
+            kovaui::invalidate()
+        }
+    }
+    kovaui::close()
+    return status
+}

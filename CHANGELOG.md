@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.28.0 - Constrained layout and native workspace
+
+- Track min/preferred/max/weight, bounded grid spans, weighted redistribution and explicit compression/unused extent.
+- Reusable split pane geometry, captured drag and accessible size actions in the new toolkit workbench.
+- 101 unit tests, release build and GUI resize/capture evidence.
+
 ## 0.27.0 - Scoped affine composition and image regions
 
 - Pure affine map, composition, inverse and bounds, 16 checked native transform scopes reset each frame.

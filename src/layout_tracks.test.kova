@@ -1,0 +1,97 @@
+import std::testing
+
+test "constrained tracks redistribute capped surplus and preserve unused space" {
+    let a: ?TrackLayout = (
+        Rect
+        .new(10, 20, 300, 50)
+        .track_row(
+            10,
+            [3]Track([Track.fixed(50), Track.flex(20, 20, 60, 1), Track.flex(20, 20, 300, 1)]),
+        )
+    )
+    if a != null {
+        testing::expect(
+            a.rects[0].w == 50
+            && a.rects[1].w == 60
+            && a.rects[2].w == 170
+            && a.rects[2].x == 140
+            && !a.compressed,
+        )
+    } else {
+        testing::expect(false)
+    }
+    let b: ?TrackLayout = Rect.new(0, 0, 100, 50).track_row(0, [1]Track([Track.fixed(20)]))
+    if b != null {
+        testing::expect(b.unused == 80)
+    } else {
+        testing::expect(false)
+    }
+}
+
+test "track preferred shrink and minimum compression keep exact extent" {
+    let r = Rect.new(0, 0, 80, 20)
+    let a: ?TrackLayout = r.track_row(
+        0,
+        [2]Track([Track.flex(20, 50, 100, 1), Track.flex(20, 50, 100, 1)]),
+    )
+    if a != null {
+        testing::expect(a.rects[0].w == 40 && a.rects[1].w == 40 && !a.compressed)
+    } else {
+        testing::expect(false)
+    }
+    let b: ?TrackLayout = r.track_row(0, [2]Track([Track.fixed(80), Track.fixed(80)]))
+    if b != null {
+        testing::expect(
+            b.compressed && b.rects[0].w == 40 && b.rects[1].x == 40 && b.rects[1].w == 40,
+        )
+    } else {
+        testing::expect(false)
+    }
+    testing::expect(r.track_row(0, [1]Track([Track.flex(10, 0, 10, 1)])) == null)
+}
+
+test "grid spanning includes gaps and rejects invalid spans" {
+    let grid: ?Grid = (
+        Rect
+        .new(10, 20, 100, 100)
+        .grid(
+            [2]Track([Track.fixed(20), Track.flex(0, 0, 100, 1)]),
+            [2]Track([Track.fixed(30), Track.flex(0, 0, 100, 1)]),
+            5,
+            10,
+        )
+    )
+    if grid != null {
+        let cell: ?Rect = grid.cell(0, 0, 2, 2)
+        if cell != null {
+            testing::expect(cell.x == 10 && cell.y == 20 && cell.w == 100 && cell.h == 100)
+        } else {
+            testing::expect(false)
+        }
+        let last: ?Rect = grid.cell(1, 1, 1, 1)
+        if last != null {
+            testing::expect(last.x == 50 && last.y == 45 && last.w == 60 && last.h == 75)
+        } else {
+            testing::expect(false)
+        }
+        testing::expect(grid.cell(1, 1, 2, 1) == null && grid.cell(0, 0, 0, 1) == null)
+    } else {
+        testing::expect(false)
+    }
+}
+
+test "split pane drag clamps and tiny viewport cancels capture policy" {
+    var s = SplitPane.new(0.5)
+    let area = Rect.new(0, 0, 210, 100)
+    let g: SplitGeometry = s.geometry(area, true, 50, 60, 10)
+    testing::expect(g.first.w == 100 && g.divider.x == 100 && g.second.w == 100)
+    testing::expect(s->begin(area, true, 50, 60, 10, Point{ x: 105, y: 30 }))
+    testing::expect(s->move(area, true, 50, 60, 10, Point{ x: 200, y: 30 }))
+    let end: SplitGeometry = s.geometry(area, true, 50, 60, 10)
+    testing::expect(end.first.w == 140 && end.second.w == 60 && s.dragging())
+    testing::expect(
+        !s->move(Rect.new(0, 0, 70, 100), true, 50, 60, 10, Point{ x: 30, y: 30 }) && !s.dragging(),
+    )
+    let tiny: SplitGeometry = s.geometry(Rect.new(0, 0, 65, 100), true, 50, 60, 10)
+    testing::expect(tiny.compressed && tiny.first.w == 25 && tiny.second.w == 30)
+}

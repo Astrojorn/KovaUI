@@ -1,0 +1,13 @@
+{
+    "initialRatio":  320,
+    "wideRatio":  370,
+    "narrowRatio":  320,
+    "dragRatio":  389,
+    "idleSeconds":  3.0019351999999997,
+    "cpuTotalPercent":  0,
+    "workingSetMiB":  44.879,
+    "privateCommitMiB":  66.238,
+    "accessibleButtons":  "pass",
+    "capturedDrag":  "pass",
+    "compressionResize":  "pass"
+}

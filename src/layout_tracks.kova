@@ -1,0 +1,324 @@
+import std::math
+
+pub const MAX_LAYOUT_TRACKS: usize = 128
+
+pub struct Track {
+    pub minimum: f32,
+    pub preferred: f32,
+    pub maximum: f32,
+    pub weight: f32,
+}
+
+pub fn Track.fixed(size: f32) Track {
+    return Track{ minimum: size, preferred: size, maximum: size, weight: 0 }
+}
+
+pub fn Track.flex(minimum: f32, preferred: f32, maximum: f32, weight: f32) Track {
+    return Track{ minimum: minimum, preferred: preferred, maximum: maximum, weight: weight }
+}
+
+fn track_value(x: f32) bool {
+    return math::is_finite(x) && x >= 0 && x <= 1000000
+}
+
+fn (t: Track).valid() bool {
+    return (
+        track_value(t.minimum)
+        && track_value(t.preferred)
+        && track_value(t.maximum)
+        && track_value(t.weight)
+        && t.minimum <= t.preferred
+        && t.preferred <= t.maximum
+    )
+}
+
+pub struct TrackLayout {
+    pub rects: List<Rect>,
+    pub compressed: bool,
+    pub unused: f32,
+}
+
+fn (r: Rect).tracks(gap: f32, specs: []Track, horizontal: bool) ?TrackLayout {
+    if (
+        specs.len() == 0
+        || specs.len() > MAX_LAYOUT_TRACKS
+        || !track_value(gap)
+        || !track_value(r.w)
+        || !track_value(r.h)
+        || !math::is_finite(r.x)
+        || !math::is_finite(r.y)
+    ) {
+        return null
+    }
+    var extent: f32 = r.h
+    if horizontal {
+        extent = r.w
+    }
+    let intervals: f32 = f32(specs.len() - 1)
+    var spacing: f32 = gap
+    if intervals > 0 && spacing * intervals > extent {
+        spacing = extent / intervals
+    }
+    let avail: f32 = nonneg(extent - spacing * intervals)
+    var sizes = List<f32>.new()
+    var minimum: f32 = 0
+    var preferred: f32 = 0
+    for t in specs {
+        if !t.valid() {
+            return null
+        }
+        minimum += t.minimum
+        preferred += t.preferred
+        sizes->push(t.preferred)
+    }
+    let compressed: bool = minimum > avail
+    if compressed {
+        for i in 0..<specs.len() {
+            sizes[i] = specs[i].minimum * avail / minimum
+        }
+    } else if preferred > avail {
+        let factor: f32 = (avail - minimum) / (preferred - minimum)
+        for i in 0..<specs.len() {
+            sizes[i] = specs[i].minimum + (specs[i].preferred - specs[i].minimum) * factor
+        }
+    } else {
+        var remaining: f32 = avail - preferred
+        // Water-fill weighted tracks, redistributing surplus from every track that saturates.
+        for _ in 0..<specs.len() {
+            if remaining <= 0.0001 {
+                break
+            }
+            var weight: f32 = 0
+            for i in 0..<specs.len() {
+                if sizes[i] < specs[i].maximum {
+                    weight += specs[i].weight
+                }
+            }
+            if weight <= 0 {
+                break
+            }
+            var used: f32 = 0
+            for i in 0..<specs.len() {
+                let t: Track = specs[i]
+                if sizes[i] >= t.maximum || t.weight <= 0 {
+                    continue
+                }
+                var add: f32 = remaining * t.weight / weight
+                if add > t.maximum - sizes[i] {
+                    add = t.maximum - sizes[i]
+                }
+                sizes[i] += add
+                used += add
+            }
+            if used <= 0 {
+                break
+            }
+            remaining = nonneg(remaining - used)
+        }
+    }
+    var out = List<Rect>.new()
+    var pos: f32 = 0
+    var end: f32 = 0
+    for i in 0..<sizes.len() {
+        var size: f32 = sizes[i]
+        if size > extent - pos {
+            size = nonneg(extent - pos)
+        }
+        if horizontal {
+            out->push(Rect.new(r.x + pos, r.y, size, r.h))
+        } else {
+            out->push(Rect.new(r.x, r.y + pos, r.w, size))
+        }
+        end = pos + size
+        pos = end + spacing
+        if pos > extent {
+            pos = extent
+        }
+    }
+    return TrackLayout{ rects: own out, compressed: compressed, unused: nonneg(extent - end) }
+}
+
+pub fn (r: Rect).track_row(gap: f32, tracks: []Track) ?TrackLayout {
+    return r.tracks(gap, tracks, true)
+}
+
+pub fn (r: Rect).track_column(gap: f32, tracks: []Track) ?TrackLayout {
+    return r.tracks(gap, tracks, false)
+}
+
+pub struct Grid {
+    rows: List<Rect>,
+    columns: List<Rect>,
+    pub compressed: bool,
+}
+
+pub fn (r: Rect).grid(rows: []Track, columns: []Track, row_gap: f32, column_gap: f32) ?Grid {
+    let vertical: ?TrackLayout = r.track_column(row_gap, rows)
+    let horizontal: ?TrackLayout = r.track_row(column_gap, columns)
+    if vertical == null || horizontal == null {
+        return null
+    }
+    return Grid{
+        rows: vertical.rects.clone(),
+        columns: horizontal.rects.clone(),
+        compressed: vertical.compressed || horizontal.compressed,
+    }
+}
+
+pub fn (g: Grid).cell(row: usize, column: usize, row_span: usize, column_span: usize) ?Rect {
+    if (
+        row_span == 0
+        || column_span == 0
+        || row >= g.rows.len()
+        || column >= g.columns.len()
+        || row_span > g.rows.len() - row
+        || column_span > g.columns.len() - column
+    ) {
+        return null
+    }
+    let a: Rect = g.rows[row]
+    let b: Rect = g.rows[row + row_span - 1]
+    let c: Rect = g.columns[column]
+    let d: Rect = g.columns[column + column_span - 1]
+    return Rect.new(c.x, a.y, d.x + d.w - c.x, b.y + b.h - a.y)
+}
+
+pub struct SplitGeometry {
+    pub first: Rect,
+    pub divider: Rect,
+    pub second: Rect,
+    pub compressed: bool,
+}
+
+pub struct SplitPane {
+    ratio: f32,
+    drag: bool,
+    grab: f32,
+}
+
+pub fn SplitPane.new(ratio: f32) SplitPane {
+    return SplitPane{ ratio: clamp_fraction(ratio), drag: false, grab: 0 }
+}
+
+pub fn (s: SplitPane).fraction() f32 {
+    return s.ratio
+}
+
+pub fn (s: SplitPane).dragging() bool {
+    return s.drag
+}
+
+pub fn (s: SplitPane).geometry(
+    area: Rect,
+    horizontal: bool,
+    min_first: f32,
+    min_second: f32,
+    divider: f32,
+) SplitGeometry {
+    var extent: f32 = bounded_extent(area.h)
+    if horizontal {
+        extent = bounded_extent(area.w)
+    }
+    var gap: f32 = bounded_extent(divider)
+    if gap > extent {
+        gap = extent
+    }
+    let available: f32 = extent - gap
+    let a: f32 = bounded_extent(min_first)
+    let b: f32 = bounded_extent(min_second)
+    let compressed: bool = a + b > available
+    var first: f32 = available * s.ratio
+    if compressed && a + b > 0 {
+        first = available * a / (a + b)
+    } else {
+        if first < a {
+            first = a
+        }
+        if first > available - b {
+            first = available - b
+        }
+    }
+    if horizontal {
+        return SplitGeometry{
+            first: Rect.new(area.x, area.y, first, area.h),
+            divider: Rect.new(area.x + first, area.y, gap, area.h),
+            second: Rect.new(area.x + first + gap, area.y, available - first, area.h),
+            compressed: compressed,
+        }
+    }
+    return SplitGeometry{
+        first: Rect.new(area.x, area.y, area.w, first),
+        divider: Rect.new(area.x, area.y + first, area.w, gap),
+        second: Rect.new(area.x, area.y + first + gap, area.w, available - first),
+        compressed: compressed,
+    }
+}
+
+pub fn (s: mut SplitPane)->begin(
+    area: Rect,
+    horizontal: bool,
+    min_first: f32,
+    min_second: f32,
+    divider: f32,
+    p: Point,
+) bool {
+    let g: SplitGeometry = s.geometry(area, horizontal, min_first, min_second, divider)
+    if g.compressed || !g.divider.contains(p.x, p.y) {
+        return false
+    }
+    s.drag = true
+    s.grab = p.y - g.divider.y
+    if horizontal {
+        s.grab = p.x - g.divider.x
+    }
+    return true
+}
+
+pub fn (s: mut SplitPane)->move(
+    area: Rect,
+    horizontal: bool,
+    min_first: f32,
+    min_second: f32,
+    divider: f32,
+    p: Point,
+) bool {
+    if !s.drag || !math::is_finite(p.x) || !math::is_finite(p.y) {
+        return false
+    }
+    let g: SplitGeometry = s.geometry(area, horizontal, min_first, min_second, divider)
+    if g.compressed {
+        s.drag = false
+        return false
+    }
+    var available: f32 = g.first.h + g.second.h
+    var desired: f32 = p.y - area.y - s.grab
+    if horizontal {
+        available = g.first.w + g.second.w
+        desired = p.x - area.x - s.grab
+    }
+    if available <= 0 {
+        return false
+    }
+    let previous: f32 = s.ratio
+    if desired < bounded_extent(min_first) {
+        desired = bounded_extent(min_first)
+    }
+    if desired > available - bounded_extent(min_second) {
+        desired = available - bounded_extent(min_second)
+    }
+    s.ratio = clamp_fraction(desired / available)
+    return s.ratio != previous
+}
+
+pub fn (s: mut SplitPane)->stop() {
+    s.drag = false
+}
+
+pub fn (s: mut SplitPane)->adjust(delta: f32) bool {
+    if !math::is_finite(delta) {
+        return false
+    }
+    let old: f32 = s.ratio
+    s.ratio = clamp_fraction(old + delta)
+    return s.ratio != old
+}
