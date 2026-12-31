@@ -1,0 +1,10 @@
+{
+    "singleClick":  "pass",
+    "elevenVisible":  "pass",
+    "pointerMovePersistent":  "pass",
+    "stableSelection":  "pass",
+    "keyboardPreviousEnter":  "pass",
+    "otherStackDistinct":  "pass",
+    "escape":  "pass",
+    "outsideDismissOnly":  "pass"
+}

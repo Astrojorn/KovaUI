@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.29.0 - Tab stacks and persistent popup menus
+
+- Reusable TabDeck and PopupMenu, stable identities, disabled item skipping, keyboard focus/reveal and bounded viewport.
+- Native workbench shows an eleven-item and separate second stack, one-action open without selecting a different tab, explicit dismiss and no underlay click-through.
+- 104 model tests and actual UIA/keyboard/tab interaction.
+
 ## 0.28.0 - Constrained layout and native workspace
 
 - Track min/preferred/max/weight, bounded grid spans, weighted redistribution and explicit compression/unused extent.

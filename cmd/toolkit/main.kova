@@ -7,10 +7,36 @@ const DIVIDER: f32 = 10
 struct Workbench {
     split: kovaui::SplitPane,
     body: kovaui::Rect,
+    tabs: kovaui::TabDeck,
+    popup: kovaui::PopupMenu,
+    menu_group: u32,
+    menu_focus: bool,
+    menu_slots: usize,
+    group_rect: kovaui::Rect,
+    menu_rect: kovaui::Rect,
 }
 
 fn Workbench.new() Workbench {
-    return Workbench{ split: kovaui::SplitPane.new(0.32), body: kovaui::Rect.new(0, 0, 0, 0) }
+    let rect = kovaui::Rect.new(0, 0, 0, 0)
+    var tabs = kovaui::TabDeck.new()
+    tabs->add(10, 0, "Overview", true)
+    for i in 0..<11 {
+        tabs->add(100 + u32(i), 1, "Project ${i+1}", true)
+    }
+    tabs->add(200, 2, "Inspector", true)
+    tabs->add(201, 2, "Resources", true)
+    tabs->add(20, 0, "Notes", true)
+    return Workbench{
+        split: kovaui::SplitPane.new(0.32),
+        body: rect,
+        tabs: own tabs,
+        popup: kovaui::PopupMenu.new(),
+        menu_group: 0,
+        menu_focus: false,
+        menu_slots: 0,
+        group_rect: rect,
+        menu_rect: rect,
+    }
 }
 
 fn (w: mut Workbench)->compose(ui: mut kovaui::Ui, area: kovaui::Rect, theme: kovaui::Theme) {
@@ -31,7 +57,35 @@ fn (w: mut Workbench)->compose(ui: mut kovaui::Ui, area: kovaui::Rect, theme: ko
         return
     }
     let rows: List<kovaui::Rect> = layout.rects
-    ui->label(rows[0], "KovaUI / Native workspace")
+    let headers: List<kovaui::TabHeader> = w.tabs.headers()
+    let positions: List<kovaui::Rect> = rows[0].row(
+        5,
+        [4]kovaui::Slot([
+            kovaui::Slot.flex(1),
+            kovaui::Slot.flex(2),
+            kovaui::Slot.flex(1),
+            kovaui::Slot.flex(1),
+        ]),
+    )
+    for i in 0..<headers.len() {
+        if i >= positions.len() {
+            break
+        }
+        let h: kovaui::TabHeader = headers[i]
+        if h.group == 0 {
+            var state: i32 = kovaui::TOGGLE_OFF
+            if h.selected {
+                state = kovaui::TOGGLE_ON
+            }
+            ui->toggle_state(h.id, positions[i], h.label.clone(), state, h.enabled)
+        } else {
+            let title: String = "${h.label} [${h.count}]"
+            ui->compact_button(1000 + h.group, positions[i], own title, h.enabled)
+            if w.menu_group == h.group {
+                w.group_rect = positions[i]
+            }
+        }
+    }
     w.body = rows[1]
     let panes: kovaui::SplitGeometry = w.split.geometry(w.body, true, MIN_NAV, MIN_MAIN, DIVIDER)
     ui->panel(panes.first)
@@ -67,7 +121,7 @@ fn (w: mut Workbench)->compose(ui: mut kovaui::Ui, area: kovaui::Rect, theme: ko
     if grid != null {
         let head: ?kovaui::Rect = grid.cell(0, 0, 1, 2)
         if head != null {
-            ui->label(head, "Layout inspector")
+            ui->label(head, w.tabs.selected_label())
         }
         let left: ?kovaui::Rect = grid.cell(1, 0, 1, 1)
         let right: ?kovaui::Rect = grid.cell(1, 1, 1, 1)
@@ -92,12 +146,60 @@ fn (w: mut Workbench)->compose(ui: mut kovaui::Ui, area: kovaui::Rect, theme: ko
     ui->button(1, bottom[0], "Narrower", true)
     ui->button(2, bottom[1], "Wider", true)
     ui->label(bottom[2], "Native layout / remaining space distributed by weight")
+    if w.popup.is_open() {
+        var width: f32 = 240
+        if area.w <= 264 {
+            width = area.w - 24
+        }
+        let y: f32 = w.group_rect.y + w.group_rect.h + 4
+        var x: f32 = w.group_rect.x
+        if x + width > area.x + area.w - 12 {
+            x = area.x + area.w - 12 - width
+        }
+        let available: f32 = area.y + area.h - y - 12
+        var slots: usize = 0
+        if available >= 28 {
+            slots = usize(available / 28)
+        }
+        if slots > w.popup.count() {
+            slots = w.popup.count()
+        }
+        w.menu_slots = slots
+        if slots == 0 || width <= 0 {
+            w.popup->close()
+            w.menu_group = 0
+        } else {
+            if w.menu_focus {
+                w.popup->reveal(slots)
+            }
+            let items: List<kovaui::ChoiceItem> = w.popup.visible(slots)
+            w.menu_rect = kovaui::Rect.new(x, y, width, f32(items.len()) * 28)
+            ui->panel(w.menu_rect)
+            for i in 0..<items.len() {
+                let item: kovaui::ChoiceItem = items[i]
+                var title: String = item.label.clone()
+                if w.tabs.selected() == item.id {
+                    title = "> ${title}"
+                }
+                ui->compact_button(
+                    item.id,
+                    kovaui::Rect.new(x + 2, y + f32(i) * 28 + 1, width - 4, 26),
+                    own title,
+                    item.enabled,
+                )
+            }
+        }
+    }
     ui->finish_layout()
-    ui.draw(theme)
+    if w.menu_focus && w.popup.is_open() {
+        ui->focus(w.popup.focused())
+    }
+    w.menu_focus = false
     panes.divider.fill(2, theme.border)
     if w.split.dragging() {
         panes.divider.inset(2).fill(1, theme.accent)
     }
+    ui.draw(theme)
     var compact: i32 = 0
     if panes.compressed {
         compact = 1
@@ -107,7 +209,7 @@ fn (w: mut Workbench)->compose(ui: mut kovaui::Ui, area: kovaui::Rect, theme: ko
         dragging = 1
     }
     kovaui::set_title(
-        "KovaUI / Toolkit - split ${i32(panes.first.w)}, divider ${i32(panes.divider.x)}:${i32(panes.divider.y)}:${i32(panes.divider.h)}, ratio ${i32(w.split.fraction()*1000)}, compressed ${compact}, dragging ${dragging}, focus ${ui.focus_id()}",
+        "KovaUI / Toolkit - split ${i32(panes.first.w)}, divider ${i32(panes.divider.x)}:${i32(panes.divider.y)}:${i32(panes.divider.h)}, ratio ${i32(w.split.fraction()*1000)}, compressed ${compact}, dragging ${dragging}, focus ${ui.focus_id()}, tab ${w.tabs.selected()}, menu ${w.menu_group}/${w.popup.count()}/${w.popup.first_index()}, cursor ${w.popup.focused()}",
     )
 }
 
@@ -139,7 +241,47 @@ fn main() u8 {
             }
             continue
         }
-        if e.kind == kovaui::EVENT_POINTER_DOWN && e.value == 1 {
+        if w.popup.is_open() {
+            if e.kind == kovaui::EVENT_KEY && e.value == 27 {
+                w.popup->close()
+                ui->focus(1000 + w.menu_group)
+                w.menu_group = 0
+                kovaui::invalidate()
+                continue
+            }
+            if e.kind == kovaui::EVENT_KEY && (e.value == 38 || e.value == 40) {
+                w.popup->move(e.value == 38, w.menu_slots)
+                w.menu_focus = true
+                kovaui::invalidate()
+                continue
+            }
+            if e.kind == kovaui::EVENT_KEY && (e.value == 13 || e.value == 32) {
+                let id: u32 = w.popup.focused()
+                if w.popup->activate(id) {
+                    w.tabs->select(id)
+                    ui->focus(1000 + w.menu_group)
+                    w.menu_group = 0
+                    kovaui::invalidate()
+                }
+                continue
+            }
+            if e.kind == kovaui::EVENT_SCROLL && w.menu_rect.contains(e.x, e.y) {
+                w.popup->scroll(-e.value / 120, w.menu_slots)
+                kovaui::invalidate()
+                continue
+            }
+            if (
+                e.kind == kovaui::EVENT_CLICK
+                && !w.menu_rect.contains(e.x, e.y)
+                && !w.group_rect.contains(e.x, e.y)
+            ) {
+                w.popup->close()
+                w.menu_group = 0
+                kovaui::invalidate()
+                continue
+            }
+        }
+        if e.kind == kovaui::EVENT_POINTER_DOWN && e.value == 1 && !w.popup.is_open() {
             if w.split->begin(
                 w.body,
                 true,
@@ -181,6 +323,32 @@ fn main() u8 {
             break
         }
         let action: kovaui::Action = ui->event(e)
+        if action.id >= 1001 && action.id <= 1002 {
+            let group: u32 = action.id - 1000
+            if w.popup.is_open() && w.menu_group == group {
+                w.popup->close()
+                w.menu_group = 0
+            } else {
+                let items: List<kovaui::ChoiceItem> = w.tabs.group_items(group)
+                if w.popup->show(items, w.tabs.selected()) {
+                    w.menu_group = group
+                    w.menu_focus = true
+                }
+            }
+        } else if w.popup.is_open() && action.id != 0 {
+            if w.popup->activate(action.id) {
+                w.tabs->select(action.id)
+                ui->focus(1000 + w.menu_group)
+                w.menu_group = 0
+            } else {
+                w.popup->close()
+                w.menu_group = 0
+            }
+            kovaui::invalidate()
+            continue
+        } else if action.id == 10 || action.id == 20 {
+            w.tabs->select(action.id)
+        }
         if action.id == 1 {
             w.split->adjust(-0.05)
         }

@@ -1,0 +1,337 @@
+import std::utf8
+
+pub const MAX_POPUP_ITEMS: usize = 128
+
+pub struct ChoiceItem {
+    pub id: u32,
+    pub label: String,
+    pub enabled: bool,
+}
+
+pub struct PopupMenu {
+    items: List<ChoiceItem>,
+    opened: bool,
+    cursor: usize,
+    first: usize,
+}
+
+pub fn PopupMenu.new() PopupMenu {
+    return PopupMenu{ items: List<ChoiceItem>.new(), opened: false, cursor: 0, first: 0 }
+}
+
+pub fn (m: PopupMenu).is_open() bool {
+    return m.opened
+}
+
+pub fn (m: PopupMenu).count() usize {
+    return m.items.len()
+}
+
+pub fn (m: PopupMenu).first_index() usize {
+    return m.first
+}
+
+pub fn (m: mut PopupMenu)->show(items: []ChoiceItem, selected: u32) bool {
+    if items.len() == 0 || items.len() > MAX_POPUP_ITEMS {
+        return false
+    }
+    var copy_items = List<ChoiceItem>.new()
+    var first: ?usize = null
+    var desired: ?usize = null
+    for i in 0..<items.len() {
+        let item: ChoiceItem = items[i]
+        if (
+            item.id == 0
+            || item.label.len() == 0
+            || item.label.len() > 256
+            || !utf8::is_valid(item.label.bytes())
+        ) {
+            return false
+        }
+        for old in copy_items {
+            if old.id == item.id {
+                return false
+            }
+        }
+        if item.enabled {
+            if first == null {
+                first = i
+            }
+            if item.id == selected {
+                desired = i
+            }
+        }
+        copy_items->push(item.clone())
+    }
+    if first == null {
+        return false
+    }
+    var cursor: usize = first
+    if desired != null {
+        cursor = desired
+    }
+    m.items = own copy_items
+    m.opened = true
+    m.cursor = cursor
+    m.first = 0
+    return true
+}
+
+pub fn (m: mut PopupMenu)->close() {
+    m.opened = false
+    m.items->clear()
+    m.cursor = 0
+    m.first = 0
+}
+
+pub fn (m: PopupMenu).focused() u32 {
+    if !m.opened || m.cursor >= m.items.len() {
+        return 0
+    }
+    return m.items[m.cursor].id
+}
+
+pub fn (m: mut PopupMenu)->reveal(maximum: usize) {
+    if !m.opened || maximum == 0 {
+        return
+    }
+    let limit: usize = m.items.len()
+    if maximum >= limit {
+        m.first = 0
+        return
+    }
+    if m.cursor < m.first {
+        m.first = m.cursor
+    }
+    if m.cursor >= m.first + maximum {
+        m.first = m.cursor - maximum + 1
+    }
+    if m.first > limit - maximum {
+        m.first = limit - maximum
+    }
+}
+
+pub fn (m: mut PopupMenu)->move(reverse: bool, maximum: usize) bool {
+    if !m.opened {
+        return false
+    }
+    let n: usize = m.items.len()
+    let old: usize = m.cursor
+    for i in 1..<(n + 1) {
+        var j: usize = (old + i) % n
+        if reverse {
+            j = (old + n - i) % n
+        }
+        if m.items[j].enabled {
+            m.cursor = j
+            m->reveal(maximum)
+            return j != old
+        }
+    }
+    return false
+}
+
+pub fn (m: mut PopupMenu)->scroll(delta: i32, maximum: usize) bool {
+    if !m.opened || maximum == 0 || maximum >= m.items.len() {
+        return false
+    }
+    let old: usize = m.first
+    var target: i64 = i64(m.first) + i64(delta)
+    if target < 0 {
+        target = 0
+    }
+    let limit: usize = m.items.len() - maximum
+    if target > i64(limit) {
+        target = i64(limit)
+    }
+    m.first = usize(target)
+    return m.first != old
+}
+
+pub fn (m: PopupMenu).visible(maximum: usize) List<ChoiceItem> {
+    var out = List<ChoiceItem>.new()
+    if !m.opened {
+        return out
+    }
+    var end: usize = m.items.len()
+    if maximum < end - m.first {
+        end = m.first + maximum
+    }
+    for i in m.first..<end {
+        out->push(m.items[i].clone())
+    }
+    return out
+}
+
+pub fn (m: mut PopupMenu)->activate(id: u32) bool {
+    if !m.opened {
+        return false
+    }
+    for i in 0..<m.items.len() {
+        if m.items[i].id == id && m.items[i].enabled {
+            m->close()
+            return true
+        }
+    }
+    return false
+}
+
+pub struct Tab {
+    pub id: u32,
+    pub group: u32,
+    pub label: String,
+    pub enabled: bool,
+}
+
+pub struct TabHeader {
+    pub id: u32,
+    pub group: u32,
+    pub count: usize,
+    pub label: String,
+    pub selected: bool,
+    pub enabled: bool,
+}
+
+pub struct TabDeck {
+    tabs: List<Tab>,
+    active: u32,
+}
+
+pub fn TabDeck.new() TabDeck {
+    return TabDeck{ tabs: List<Tab>.new(), active: 0 }
+}
+
+pub fn (t: TabDeck).selected() u32 {
+    return t.active
+}
+
+pub fn (t: TabDeck).count() usize {
+    return t.tabs.len()
+}
+
+pub fn (t: TabDeck).selected_label() String {
+    for tab in t.tabs {
+        if tab.id == t.active {
+            return tab.label.clone()
+        }
+    }
+    return ""
+}
+
+pub fn (t: mut TabDeck)->add(id: u32, group: u32, label: own String, enabled: bool) bool {
+    if (
+        id == 0
+        || t.tabs.len() >= MAX_POPUP_ITEMS
+        || label.len() == 0
+        || label.len() > 256
+        || !utf8::is_valid(label.bytes())
+    ) {
+        return false
+    }
+    for tab in t.tabs {
+        if tab.id == id {
+            return false
+        }
+    }
+    t.tabs->push(Tab{ id: id, group: group, label: own label, enabled: enabled })
+    if t.active == 0 && enabled {
+        t.active = id
+    }
+    return true
+}
+
+pub fn (t: mut TabDeck)->select(id: u32) bool {
+    for tab in t.tabs {
+        if tab.id == id && tab.enabled {
+            t.active = id
+            return true
+        }
+    }
+    return false
+}
+
+pub fn (t: mut TabDeck)->remove(id: u32) bool {
+    var out = List<Tab>.new()
+    var found: bool = false
+    for tab in t.tabs {
+        if tab.id == id {
+            found = true
+        } else {
+            out->push(tab.clone())
+        }
+    }
+    if !found {
+        return false
+    }
+    t.tabs = own out
+    if t.active == id {
+        t.active = 0
+        for tab in t.tabs {
+            if tab.enabled {
+                t.active = tab.id
+                break
+            }
+        }
+    }
+    return true
+}
+
+// A grouped header represents the selected tab in that group, otherwise its first member. Its id
+// remains stable via group identity in the caller.
+pub fn (t: TabDeck).headers() List<TabHeader> {
+    var out = List<TabHeader>.new()
+    for tab in t.tabs {
+        var seen: bool = false
+        if tab.group != 0 {
+            for h in out {
+                if h.group == tab.group {
+                    seen = true
+                    break
+                }
+            }
+        }
+        if seen {
+            continue
+        }
+        var h = TabHeader{
+            id: tab.id,
+            group: tab.group,
+            count: 1,
+            label: tab.label.clone(),
+            selected: tab.id == t.active,
+            enabled: tab.enabled,
+        }
+        if tab.group != 0 {
+            h.count = 0
+            for member in t.tabs {
+                if member.group != tab.group {
+                    continue
+                }
+                h.count += 1
+                if member.enabled {
+                    h.enabled = true
+                }
+                if member.id == t.active {
+                    h.id = member.id
+                    h.label = member.label.clone()
+                    h.selected = true
+                }
+            }
+        }
+        out->push(own h)
+    }
+    return out
+}
+
+pub fn (t: TabDeck).group_items(group: u32) List<ChoiceItem> {
+    var out = List<ChoiceItem>.new()
+    if group == 0 {
+        return out
+    }
+    for tab in t.tabs {
+        if tab.group == group {
+            out->push(ChoiceItem{ id: tab.id, label: tab.label.clone(), enabled: tab.enabled })
+        }
+    }
+    return out
+}

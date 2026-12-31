@@ -103,6 +103,16 @@ pub fn (ui: mut Ui)->clear() {
     ui.items->clear()
 }
 
+pub fn (ui: mut Ui)->focus(id: u32) bool {
+    for i in 0..<ui.items.len() {
+        if ui.items[i].id == id && ui.items[i].interactive() {
+            ui.focused = id
+            return true
+        }
+    }
+    return false
+}
+
 pub fn (ui: Ui).focus_id() u32 {
     return ui.focused
 }

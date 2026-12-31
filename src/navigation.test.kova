@@ -1,0 +1,51 @@
+import std::testing
+
+test "persistent popup selection skip disabled and viewport reveal" {
+    var m = PopupMenu.new()
+    let items: [3]ChoiceItem = [
+        ChoiceItem{ id: 1, label: "One", enabled: true },
+        ChoiceItem{ id: 2, label: "Disabled", enabled: false },
+        ChoiceItem{ id: 3, label: "Three", enabled: true },
+    ]
+    testing::expect(m->show(items, 1) && m.is_open() && m.focused() == 1)
+    testing::expect(
+        m->move(false, 1) && m.focused() == 3 && m.first_index() == 2 && m.visible(1)[0].id == 3,
+    )
+    testing::expect(!m->activate(2) && m.is_open())
+    testing::expect(m->move(false, 1) && m.focused() == 1 && m.first_index() == 0)
+    testing::expect(m->scroll(2, 1) && m.visible(1)[0].id == 3 && m.focused() == 1)
+    testing::expect(m->activate(3) && !m.is_open() && m.count() == 0)
+}
+
+test "invalid popup does not replace an existing open menu" {
+    var m = PopupMenu.new()
+    let items: [1]ChoiceItem = [ChoiceItem{ id: 1, label: "One", enabled: true }]
+    testing::expect(m->show(items, 1))
+    let invalid: [2]ChoiceItem = [
+        ChoiceItem{ id: 2, label: "Two", enabled: true },
+        ChoiceItem{ id: 2, label: "Duplicate", enabled: true },
+    ]
+    testing::expect(!m->show(invalid, 0) && m.is_open() && m.focused() == 1)
+}
+
+test "stacked tab headers retain group membership and selected representative" {
+    var t = TabDeck.new()
+    testing::expect(t->add(10, 0, "Overview", true))
+    for i in 0..<11 {
+        testing::expect(t->add(100 + u32(i), 1, "Game", true))
+    }
+    testing::expect(t->add(200, 2, "Other", false) && t->add(201, 2, "Other enabled", true))
+    testing::expect(!t->add(100, 0, "Duplicate", true) && !t->select(200))
+    testing::expect(t->select(110))
+    let headers: List<TabHeader> = t.headers()
+    testing::expect(
+        headers.len() == 3
+        && headers[1].group == 1
+        && headers[1].count == 11
+        && headers[1].id == 110
+        && headers[1].selected
+        && headers[2].enabled,
+    )
+    testing::expect(t.group_items(1).len() == 11 && t.group_items(2).len() == 2)
+    testing::expect(t->remove(110) && t.selected() == 10 && t.group_items(1).len() == 10)
+}

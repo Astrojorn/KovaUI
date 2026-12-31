@@ -1,0 +1,3 @@
+# Validation 0.29.0
+
+104/104 Kova unit tests, native release build and actual workbench QA. One UIA invocation opens the eleven-item tab stack without switching active tab; all 11 names are published, pointer movement does not close the list. Selecting last then reopening restores representative, Up/Enter selects previous, separate two-item group remains distinct, Escape closes menu without closing app, outside click dismisses without triggering underlying splitter. [Raw](benchmarks/0.29.0-toolkit/gui-tabs.json). Popup uses existing accessible button/toggle semantics; full UIA TabItem/ExpandCollapse patterns are not yet implemented. No changes to Anvil.
