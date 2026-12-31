@@ -1,0 +1,74 @@
+import kovaui
+
+fn main() u8 {
+    if !kovaui::open("KovaUI / Graphics primitives", 760, 480) {
+        return 2
+    }
+    var status: u8 = 0
+    for {
+        let e: kovaui::Event = kovaui::next_event()
+        if e.kind == kovaui::EVENT_CLOSE || (e.kind == kovaui::EVENT_KEY && e.value == 27) {
+            break
+        }
+        if e.kind == kovaui::EVENT_DRAW {
+            if !kovaui::begin_frame(0x101419) {
+                status = 3
+                break
+            }
+            let root = kovaui::Rect.new(0, 0, e.width, e.height)
+            let r: kovaui::Rect = root.inset(24)
+            let rows: List<kovaui::Rect> = r.column(
+                16,
+                [3]kovaui::Slot([
+                    kovaui::Slot.fixed(32),
+                    kovaui::Slot.flex(1),
+                    kovaui::Slot.flex(1),
+                ]),
+            )
+            rows[0].label(
+                "Native graphics / alpha, strokes, paths and clipping",
+                18,
+                0xf0f4f8,
+                true,
+            )
+            let top: List<kovaui::Rect> = rows[1].row(
+                16,
+                [3]kovaui::Slot([kovaui::Slot.flex(1), kovaui::Slot.flex(1), kovaui::Slot.flex(1)]),
+            )
+            let low: List<kovaui::Rect> = rows[2].row(
+                16,
+                [3]kovaui::Slot([kovaui::Slot.flex(1), kovaui::Slot.flex(1), kovaui::Slot.flex(1)]),
+            )
+            top[0].gradient(0xff31678b, 0xff152438, true)
+            top[0].inset(18).fill_argb(14, 0x90ffffff)
+            top[1].stroke(12, 3, 0xff75e0ad)
+            top[1].inset(24).ellipse(0, 0xff376abe)
+            top[2].fill(12, 0x19232d)
+            top[2].inset(18).ellipse(4, 0xffffc96b)
+            low[0].fill(8, 0x19232d)
+            let a = kovaui::Point{ x: low[0].x + 12, y: low[0].y + low[0].h - 12 }
+            let b = kovaui::Point{ x: low[0].x + low[0].w - 12, y: low[0].y + 12 }
+            a.draw_line(b, 4, 0xff75e0ad)
+            let poly: [4]kovaui::Point = [
+                kovaui::Point{ x: low[1].x + 12, y: low[1].y + low[1].h - 12 },
+                kovaui::Point{ x: low[1].x + low[1].w / 2, y: low[1].y + 12 },
+                kovaui::Point{ x: low[1].x + low[1].w - 12, y: low[1].y + low[1].h - 12 },
+                kovaui::Point{ x: low[1].x + low[1].w / 2, y: low[1].y + low[1].h - 30 },
+            ]
+            if !kovaui::draw_polygon(poly, true, 0, 0xff387b8c) {
+                status = 4
+            }
+            low[2].fill(8, 0x19232d)
+            if low[2].inset(20).try_clip() {
+                low[2].gradient(0xffab69f0, 0xff2659d6, false)
+                kovaui::unclip()
+            }
+            if kovaui::end_frame() < 0 || status != 0 {
+                status = 4
+                break
+            }
+        }
+    }
+    kovaui::close()
+    return status
+}

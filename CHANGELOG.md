@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.26.0 - Native graphics primitives and balanced clipping
+
+- ARGB fill, rounded stroke, ellipse, line, gradient and bounded polygon/path via Direct2D.
+- Checked clip push and balanced legacy suppression: invalid/empty/over-depth scopes no longer pop an unrelated parent or leak drawing.
+- Actual hardware pixel, lifecycle and primitive demo validation.
+
 ## 0.25.0 - Atomic bulk replacement
 
 - Exact left-to-right non-overlapping matches in original document; no recursive match on inserted text.

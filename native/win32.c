@@ -30,6 +30,7 @@ typedef struct WindowState {
     ID2D1SolidColorBrush *pen;
     ID2D1Bitmap *bitmaps[16];
     int is_drawing, nframes, nclips, render_failed, ending, recreate_pending;
+    size_t suppressed_clips;
     UINT32 pixel_width,pixel_height;
     ULONGLONG scheduled_due;
     int frame_tick_pending;
@@ -91,6 +92,7 @@ static int event_overflow;
 #define drawing (current->is_drawing)
 #define frames (current->nframes)
 #define clips (current->nclips)
+#define suppressed (current->suppressed_clips)
 #define failed (current->render_failed)
 #define dpi (current->scale)
 #define high_surrogate (current->surrogate)
@@ -115,6 +117,7 @@ static void queue_event(KuiEvent e) {
 static void ime_read(HWND h,DWORD flag,int event);
 
 static int valid(void){return current && win && owner==GetCurrentThreadId();}
+static int visible_drawing(void){return valid()&&drawing&&!suppressed;}
 static void cancel_scheduled_for(WindowState *w){
     if(w->scheduled_due&&w->hwnd)KillTimer(w->hwnd,KUI_FRAME_TIMER);
     w->scheduled_due=0;
@@ -477,7 +480,7 @@ int32_t kui_begin(uint32_t rgb){
     if(!valid()||drawing||failed||IsIconic(win))return 0;
     if(!ensure_target()){failed=1;return 0;}
     D2D1_COLOR_F bg=color(rgb);ID2D1HwndRenderTarget_BeginDraw(target);
-    ID2D1HwndRenderTarget_Clear(target,&bg);drawing=1;clips=0;return 1;
+    ID2D1HwndRenderTarget_Clear(target,&bg);drawing=1;clips=0;suppressed=0;return 1;
 }
 #ifdef KUI_TEST_FAULTS
 int32_t kui_test_recreate_on_end(void){
@@ -489,6 +492,7 @@ int32_t kui_end(void){
     if(!valid()||!drawing||current->ending)return -1;
     WindowState *w=current;
     while(clips>0){ID2D1HwndRenderTarget_PopAxisAlignedClip(target);clips--;}
+    suppressed=0;
     // EndDraw may call COM/window machinery. Pin the target against reentrant
     // destruction and do not end the same drawing transaction twice.
     ID2D1HwndRenderTarget *pinned=w->rt;
@@ -517,11 +521,83 @@ static int geometry(float x,float y,float w,float h){return isfinite(x)&&isfinit
 static D2D1_RECT_F rect(float x,float y,float w,float h){return (D2D1_RECT_F){x,y,x+w,y+h};}
 static void tint(uint32_t rgb){D2D1_COLOR_F c=color(rgb);ID2D1SolidColorBrush_SetColor(brush,&c);}
 void kui_fill(float x,float y,float w,float h,float radius,uint32_t rgb){
-    if(!valid()||!drawing||!geometry(x,y,w,h))return;
+    if(!visible_drawing()||!geometry(x,y,w,h))return;
     tint(rgb);D2D1_RECT_F r=rect(x,y,w,h);
     if(isfinite(radius)&&radius>0){D2D1_ROUNDED_RECT rr={r,radius,radius};ID2D1HwndRenderTarget_FillRoundedRectangle(target,&rr,(ID2D1Brush*)brush);}
     else ID2D1HwndRenderTarget_FillRectangle(target,&r,(ID2D1Brush*)brush);
 }
+
+// All new colors are AARRGGBB; old RGB entry points remain fully opaque.
+static void tint_argb(uint32_t argb){D2D1_COLOR_F c=color(argb);c.a=((argb>>24)&255)/255.f;ID2D1SolidColorBrush_SetColor(brush,&c);}
+static int shape_geometry(float x,float y,float w,float h){
+    return geometry(x,y,w,h)&&fabsf(x)<=1000000.f&&fabsf(y)<=1000000.f&&w<=1000000.f&&h<=1000000.f;
+}
+static int stroke_width(float width){return isfinite(width)&&width>0.f&&width<=4096.f;}
+static float corner(float radius,float w,float h){return fminf(radius,fminf(w,h)*.5f);}
+int32_t kui_fill_argb(float x,float y,float w,float h,float radius,uint32_t argb){
+    if(!visible_drawing()||!shape_geometry(x,y,w,h)||!isfinite(radius)||radius<0)return 0;
+    if(!(argb>>24))return 1;
+    tint_argb(argb);D2D1_RECT_F r=rect(x,y,w,h);
+    if(radius>0){float a=corner(radius,w,h);D2D1_ROUNDED_RECT rr={r,a,a};ID2D1HwndRenderTarget_FillRoundedRectangle(target,&rr,(ID2D1Brush*)brush);}
+    else ID2D1HwndRenderTarget_FillRectangle(target,&r,(ID2D1Brush*)brush);
+    return 1;
+}
+int32_t kui_stroke_argb(float x,float y,float w,float h,float radius,float width,uint32_t argb){
+    if(!visible_drawing()||!shape_geometry(x,y,w,h)||!isfinite(radius)||radius<0||!stroke_width(width))return 0;
+    if(!(argb>>24))return 1;
+    tint_argb(argb);D2D1_RECT_F r=rect(x,y,w,h);
+    if(radius>0){float a=corner(radius,w,h);D2D1_ROUNDED_RECT rr={r,a,a};ID2D1HwndRenderTarget_DrawRoundedRectangle(target,&rr,(ID2D1Brush*)brush,width,NULL);}
+    else ID2D1HwndRenderTarget_DrawRectangle(target,&r,(ID2D1Brush*)brush,width,NULL);
+    return 1;
+}
+int32_t kui_ellipse_argb(float x,float y,float w,float h,float width,uint32_t argb){
+    if(!visible_drawing()||!shape_geometry(x,y,w,h)||!(width==0||stroke_width(width)))return 0;
+    if(!(argb>>24))return 1;
+    D2D1_ELLIPSE e={{x+w*.5f,y+h*.5f},w*.5f,h*.5f};tint_argb(argb);
+    if(width==0)ID2D1HwndRenderTarget_FillEllipse(target,&e,(ID2D1Brush*)brush);
+    else ID2D1HwndRenderTarget_DrawEllipse(target,&e,(ID2D1Brush*)brush,width,NULL);
+    return 1;
+}
+int32_t kui_line_argb(float x1,float y1,float x2,float y2,float width,uint32_t argb){
+    if(!visible_drawing()||!isfinite(x1)||!isfinite(y1)||!isfinite(x2)||!isfinite(y2)||
+       fabsf(x1)>1000000.f||fabsf(y1)>1000000.f||fabsf(x2)>1000000.f||fabsf(y2)>1000000.f||
+       !stroke_width(width))return 0;
+    if(!(argb>>24))return 1;
+    tint_argb(argb);D2D1_POINT_2F a={x1,y1},b={x2,y2};
+    ID2D1HwndRenderTarget_DrawLine(target,a,b,(ID2D1Brush*)brush,width,NULL);return 1;
+}
+int32_t kui_gradient_argb(float x,float y,float w,float h,uint32_t from,uint32_t to,int32_t horizontal){
+    if(!visible_drawing()||!shape_geometry(x,y,w,h)||(horizontal!=0&&horizontal!=1))return 0;
+    D2D1_GRADIENT_STOP stops[2]={{0,color(from)},{1,color(to)}};
+    stops[0].color.a=((from>>24)&255)/255.f;stops[1].color.a=((to>>24)&255)/255.f;
+    ID2D1GradientStopCollection *collection=NULL;ID2D1LinearGradientBrush *linear=NULL;
+    HRESULT hr=target->lpVtbl->Base.CreateGradientStopCollection((ID2D1RenderTarget*)target,stops,2,D2D1_GAMMA_2_2,D2D1_EXTEND_MODE_CLAMP,&collection);
+    if(FAILED(hr))return 0;
+    D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES p={{x,y},{horizontal?x+w:x,horizontal?y:y+h}};
+    hr=ID2D1HwndRenderTarget_CreateLinearGradientBrush(target,&p,NULL,collection,&linear);
+    if(SUCCEEDED(hr)){D2D1_RECT_F r=rect(x,y,w,h);ID2D1HwndRenderTarget_FillRectangle(target,&r,(ID2D1Brush*)linear);ID2D1LinearGradientBrush_Release(linear);}
+    ID2D1GradientStopCollection_Release(collection);return SUCCEEDED(hr);
+}
+int32_t kui_poly_argb(const float *xy,size_t count,int32_t closed,float width,uint32_t argb){
+    if(!visible_drawing()||!xy||count<2||count>1024||(closed!=0&&closed!=1)||
+       !(stroke_width(width)||(width==0&&closed&&count>=3)))return 0;
+    for(size_t i=0;i<count*2;i++)if(!isfinite(xy[i])||fabsf(xy[i])>1000000.f)return 0;
+    if(!(argb>>24))return 1;
+    ID2D1PathGeometry *path=NULL;ID2D1GeometrySink *sink=NULL;
+    if(FAILED(ID2D1Factory_CreatePathGeometry(factory,&path)))return 0;
+    HRESULT hr=ID2D1PathGeometry_Open(path,&sink);
+    if(SUCCEEDED(hr)){
+        ID2D1GeometrySink_SetFillMode(sink,D2D1_FILL_MODE_WINDING);
+        D2D1_POINT_2F a={xy[0],xy[1]};
+        ID2D1GeometrySink_BeginFigure(sink,a,width==0?D2D1_FIGURE_BEGIN_FILLED:D2D1_FIGURE_BEGIN_HOLLOW);
+        for(size_t i=1;i<count;i++){D2D1_POINT_2F b={xy[i*2],xy[i*2+1]};ID2D1GeometrySink_AddLine(sink,b);}
+        ID2D1GeometrySink_EndFigure(sink,closed?D2D1_FIGURE_END_CLOSED:D2D1_FIGURE_END_OPEN);
+        hr=ID2D1GeometrySink_Close(sink);ID2D1GeometrySink_Release(sink);
+        if(SUCCEEDED(hr)){tint_argb(argb);if(width==0)ID2D1HwndRenderTarget_FillGeometry(target,(ID2D1Geometry*)path,(ID2D1Brush*)brush,NULL);else ID2D1HwndRenderTarget_DrawGeometry(target,(ID2D1Geometry*)path,(ID2D1Brush*)brush,width,NULL);}
+    }
+    ID2D1PathGeometry_Release(path);return SUCCEEDED(hr);
+}
+
 static IDWriteTextFormat *format(float size,int bold){
     for(unsigned i=0;i<16;i++) if(fonts[i].format&&fonts[i].size==size&&fonts[i].bold==bold)return fonts[i].format;
     unsigned i=font_next++%16;if(fonts[i].format){IDWriteTextFormat_Release(fonts[i].format);fonts[i].format=NULL;}
@@ -573,7 +649,7 @@ int32_t kui_text_cache_clear(void){
     clear_label_layouts();return 1;
 }
 void kui_label(const uint8_t* bytes,size_t len,float x,float y,float w,float h,float size,uint32_t rgb,int32_t bold){
-    if(!valid()||!drawing||!geometry(x,y,w,h)||!isfinite(size)||size<1||size>256||!bytes||!len||len>4096)return;
+    if(!visible_drawing()||!geometry(x,y,w,h)||!isfinite(size)||size<1||size>256||!bytes||!len||len>4096)return;
     IDWriteTextLayout *layout=cached_label(bytes,len,w,h,size,bold!=0);
     if(layout){
         D2D1_POINT_2F origin={x,y};tint(rgb);
@@ -586,12 +662,26 @@ void kui_label(const uint8_t* bytes,size_t len,float x,float y,float w,float h,f
     D2D1_RECT_F r=rect(x,y,w,h);tint(rgb);
     ID2D1HwndRenderTarget_DrawText(target,buffer,(UINT32)n,f,&r,(ID2D1Brush*)brush,D2D1_DRAW_TEXT_OPTIONS_CLIP,DWRITE_MEASURING_MODE_NATURAL);
 }
-void kui_clip(float x,float y,float w,float h){
-    if(!valid()||!drawing||clips>=64||!geometry(x,y,w,h))return;
+int32_t kui_try_clip(float x,float y,float w,float h){
+    if(!visible_drawing()||clips>=64||!geometry(x,y,w,h))return 0;
     D2D1_RECT_F r=rect(x,y,w,h);
-    ID2D1HwndRenderTarget_PushAxisAlignedClip(target,&r,D2D1_ANTIALIAS_MODE_ALIASED);clips++;
+    ID2D1HwndRenderTarget_PushAxisAlignedClip(target,&r,D2D1_ANTIALIAS_MODE_ALIASED);clips++;return 1;
 }
-void kui_unclip(void){if(valid()&&drawing&&clips>0){ID2D1HwndRenderTarget_PopAxisAlignedClip(target);clips--;}}
+void kui_clip(float x,float y,float w,float h){
+    if(!valid()||!drawing)return;
+    // Legacy void API remains balanced even for empty/invalid/overdeep clips.
+    // All draws inside a suppressed scope are skipped, not leaked outside.
+    if(!kui_try_clip(x,y,w,h)&&suppressed<SIZE_MAX)suppressed++;
+}
+void kui_unclip(void){
+    if(!valid()||!drawing)return;
+    if(suppressed){suppressed--;return;}
+    if(clips>0){ID2D1HwndRenderTarget_PopAxisAlignedClip(target);clips--;}
+}
+#ifdef KUI_TEST_FAULTS
+uint32_t kui_test_clips(void){return valid()&&drawing?(uint32_t)clips:0;}
+size_t kui_test_suppressed(void){return valid()&&drawing?suppressed:0;}
+#endif
 int32_t kui_frames(void){return valid()?frames:0;}
 
 // Native Unicode/IME, DirectWrite text geometry and clipboard adapters.
@@ -931,7 +1021,7 @@ size_t kui_edit_hit(const uint8_t *text,size_t len,float size,float x){
     return kui_edit_hit_at(text,len,size,x,size/2);
 }
 void kui_edit_render_styled(const uint8_t *text,size_t len,const uint8_t *style,size_t style_len,size_t left,size_t right,size_t caret,float x,float y,float w,float h,float scroll,float scroll_y,float size,float wrap_width,uint32_t fg,uint32_t sel,uint32_t cursor,int32_t focused){
-    if(!valid()||!drawing||!geometry(x,y,w,h)||!isfinite(scroll)||scroll<0||!isfinite(scroll_y)||scroll_y<0)return;
+    if(!visible_drawing()||!geometry(x,y,w,h)||!isfinite(scroll)||scroll<0||!isfinite(scroll_y)||scroll_y<0)return;
     EditLayout ed={0};if(!edit_layout_styled(&ed,text,len,style,style_len,size,wrap_width))return;
     D2D1_RECT_F cliprect=rect(x,y,w,h);
     ID2D1HwndRenderTarget_PushAxisAlignedClip(target,&cliprect,D2D1_ANTIALIAS_MODE_ALIASED);
@@ -1036,6 +1126,7 @@ size_t kui_image_bytes(void){return valid()?image_bytes:0;}
 int32_t kui_image_draw(uint32_t id,float x,float y,float w,float h){
     if(!valid()||!drawing||!geometry(x,y,w,h))return 0;
     ImageSlot *s=image_find(id);if(!s)return 0;
+    if(suppressed)return 1;
     ID2D1Bitmap **bm=&current->bitmaps[s-images];if(!*bm){
         D2D1_SIZE_U size={s->width,s->height};
         D2D1_BITMAP_PROPERTIES p={{DXGI_FORMAT_B8G8R8A8_UNORM,D2D1_ALPHA_MODE_PREMULTIPLIED},96.f,96.f};

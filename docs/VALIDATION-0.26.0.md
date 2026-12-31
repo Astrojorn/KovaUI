@@ -1,0 +1,3 @@
+# Validation 0.26.0
+
+Windows 11 x64, Kova 0.3.3, hardware D2D, 144 DPI. 95/95 unit tests. Native smoke, image/window/cache, ten exact text pixel cases, recovery, scheduler, wrapping, accessibility, codecs and styled layout passed. Dedicated hardware primitive test passed: ARGB composite red 128 over black, exact clip green inside and black outside on own QA HWND; invalid geometry, nested suppressed scopes, 64 clip levels, checked push failure, end/reset and target recreation. Actual Kova primitives demo opened and closed with exit 0; idle 3.006 s, CPU 0.00% sampled, resident 60.172 MiB, commit 75.105 MiB (one run). No system clipboard access.

@@ -1,0 +1,7 @@
+import std::testing
+
+test "explicit argb preserves component ordering and transparency" {
+    testing::expect(argb(128, 255, 64, 0) == 0x80ff4000)
+    testing::expect(argb(0, 0, 0, 0) == 0)
+    testing::expect(argb(255, 255, 255, 255) == 0xffffffff)
+}
