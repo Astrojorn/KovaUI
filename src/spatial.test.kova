@@ -74,7 +74,7 @@ test "spatial results preserve order and match reference with scattered and larg
         )
         var previous: usize = 0
         var found: usize = 0
-        for j in s.candidate_indices(w) {
+        for j in s.spatial_indices(w, false) {
             if s.cards[j].bounds.intersects(w) {
                 if found > 0 {
                     testing::expect(j > previous)

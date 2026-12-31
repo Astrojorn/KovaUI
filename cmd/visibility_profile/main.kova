@@ -1,0 +1,203 @@
+import kovaui
+import std
+import std::time
+import std::stdout
+
+const REPEATS: usize = 2000
+
+struct ProfileCard {
+    id: u32,
+    bounds: kovaui::Rect,
+}
+
+struct ProfileScene {
+    board: kovaui::Canvas,
+    cards: List<ProfileCard>,
+}
+
+struct TimingSample {
+    micros: i64,
+    checksum: u64,
+}
+
+fn make_scene(count: usize, dense: bool) ProfileScene {
+    var board = kovaui::Canvas.new()
+    var cards = List<ProfileCard>.new()
+    board->reserve_cards(count)
+    cards->reserve(count)
+    for i in 0..<count {
+        var bounds = kovaui::Rect.new(f32(i % 100) * 180, f32(i / 100) * 120, 160, 100)
+        if dense {
+            bounds = kovaui::Rect.new(f32(i % 10) * 4, f32(i % 17) * 3, 50, 45)
+        }
+        let id: u32 = u32(count - i)
+        board->add_card(id, bounds, "", 0, 0)
+        cards->push(ProfileCard{ id: id, bounds: bounds })
+    }
+    // Put the earliest inserted card on top; both query methods preserve this order.
+    board->select_card(u32(count), kovaui::CANVAS_SELECT_REPLACE)
+    return ProfileScene{ board: own board, cards: own cards }
+}
+
+// Independent contiguous linear reference, no map lookup or per-frame allocation.
+fn linear_fill(
+    cards: []ProfileCard,
+    camera: kovaui::Camera,
+    view: kovaui::Rect,
+    primary: u32,
+    output: mut List<kovaui::CanvasVisibleCard>,
+) usize {
+    var written: usize = 0
+    let world: kovaui::Rect = camera.visible_world(view)
+    var selected: ?usize = null
+    for i in 0..<cards.len() {
+        let candidate: ProfileCard = cards[i]
+        if candidate.id == primary {
+            selected = i
+        } else if candidate.bounds.intersects(world) {
+            output[written] = kovaui::CanvasVisibleCard{ id: candidate.id, index: i }
+            written += 1
+        }
+    }
+    if selected != null && cards[selected].bounds.intersects(world) {
+        output[written] = kovaui::CanvasVisibleCard{ id: primary, index: selected }
+        written += 1
+    }
+    return written
+}
+
+fn spatial_measure(
+    board: kovaui::Canvas,
+    buffer: mut kovaui::CanvasVisibleBuffer,
+    views: []kovaui::Rect,
+    io: std::Io,
+) TimingSample {
+    let before: std::Instant = time::monotonic(io)
+    var checksum: u64 = 0
+    for i in 0..<REPEATS {
+        let result: kovaui::CanvasVisibleResult = board.visible_into(
+            views[i % views.len()],
+            mut buffer,
+        )
+        checksum += u64(result.visible)
+        if result.written > 0 {
+            let first: ?kovaui::CanvasVisibleCard = buffer.entry(0)
+            let last: ?kovaui::CanvasVisibleCard = buffer.entry(result.written - 1)
+            if first != null && last != null {
+                checksum += u64(first.id) + u64(last.id)
+            }
+        }
+    }
+    return TimingSample{ micros: (time::monotonic(io) - before) / 1us, checksum: checksum }
+}
+
+fn linear_measure(
+    cards: []ProfileCard,
+    camera: kovaui::Camera,
+    primary: u32,
+    output: mut List<kovaui::CanvasVisibleCard>,
+    views: []kovaui::Rect,
+    io: std::Io,
+) TimingSample {
+    let before: std::Instant = time::monotonic(io)
+    var checksum: u64 = 0
+    for i in 0..<REPEATS {
+        let written: usize = linear_fill(cards, camera, views[i % views.len()], primary, mut output)
+        checksum += u64(written)
+        if written > 0 {
+            checksum += u64(output[0].id) + u64(output[written - 1].id)
+        }
+    }
+    return TimingSample{ micros: (time::monotonic(io) - before) / 1us, checksum: checksum }
+}
+
+fn median_three(a: i64, b: i64, c: i64) i64 {
+    if (a <= b && b <= c) || (c <= b && b <= a) {
+        return b
+    }
+    if (b <= a && a <= c) || (c <= a && a <= b) {
+        return a
+    }
+    return c
+}
+
+fn run_profile(count: usize, dense: bool, io: std::Io) bool!std::IoError {
+    let scene: ProfileScene = make_scene(count, dense)
+    var buffer = kovaui::CanvasVisibleBuffer.new()
+    if !buffer->reserve(count) {
+        return false
+    }
+    var linear = List<kovaui::CanvasVisibleCard>.new()
+    linear->reserve(count)
+    for _ in 0..<count {
+        linear->push(kovaui::CanvasVisibleCard{ id: 0, index: 0 })
+    }
+    let views: [4]kovaui::Rect = [
+        kovaui::Rect.new(0, 0, 400, 300),
+        kovaui::Rect.new(19, 32, 600, 350),
+        kovaui::Rect.new(2, 7, 260, 220),
+        kovaui::Rect.new(0, 0, 900, 460),
+    ]
+    let camera: kovaui::Camera = scene.board.view_camera()
+    let primary: u32 = scene.board.selected_id()
+    var visible_sum: usize = 0
+    var tests_sum: usize = 0
+    // Check every returned entry independently before timing, with both buffers warmed.
+    for view in views {
+        let result: kovaui::CanvasVisibleResult = scene.board.visible_into(view, mut buffer)
+        let written: usize = linear_fill(scene.cards, camera, view, primary, mut linear)
+        if (
+            !result.valid || result.overflow || result.visible != written || buffer.len() != written
+        ) {
+            return false
+        }
+        for i in 0..<written {
+            let entry: ?kovaui::CanvasVisibleCard = buffer.entry(i)
+            if entry == null || entry.id != linear[i].id || entry.index != linear[i].index {
+                return false
+            }
+        }
+        visible_sum += result.visible
+        tests_sum += scene.board.query_stats(view).card_tests
+    }
+    // Alternate ordering, median of three independent timed passes. No scene changes or allocations
+    // in the measured buffer fill loops.
+    let spatial_a: TimingSample = spatial_measure(scene.board, mut buffer, views, io)
+    let linear_a: TimingSample = linear_measure(scene.cards, camera, primary, mut linear, views, io)
+    let linear_b: TimingSample = linear_measure(scene.cards, camera, primary, mut linear, views, io)
+    let spatial_b: TimingSample = spatial_measure(scene.board, mut buffer, views, io)
+    let spatial_c: TimingSample = spatial_measure(scene.board, mut buffer, views, io)
+    let linear_c: TimingSample = linear_measure(scene.cards, camera, primary, mut linear, views, io)
+    if (
+        spatial_a.checksum != linear_a.checksum
+        || spatial_b.checksum != linear_b.checksum
+        || spatial_c.checksum != linear_c.checksum
+        || buffer.capacity() != count
+    ) {
+        return false
+    }
+    let indexed_us: i64 = median_three(spatial_a.micros, spatial_b.micros, spatial_c.micros)
+    let linear_us: i64 = median_three(linear_a.micros, linear_b.micros, linear_c.micros)
+    try stdout::print(
+        "${count},${dense},${REPEATS},${views.len()},${visible_sum},${tests_sum},${count * views.len()},${indexed_us},${linear_us},${spatial_a.checksum}\n",
+        io,
+    )
+    return true
+}
+
+fn main(io: std::Io) u8!std::IoError {
+    try stdout::print(
+        "cards,dense,repeats,views,visible_sum,index_candidate_tests,linear_card_tests,indexed_median_us,linear_median_us,checksum\n",
+        io,
+    )
+    let counts: [3]usize = [100, 1000, 10000]
+    let patterns: [2]bool = [false, true]
+    for dense in patterns {
+        for count in counts {
+            if !try run_profile(count, dense, io) {
+                return 2
+            }
+        }
+    }
+    return 0
+}

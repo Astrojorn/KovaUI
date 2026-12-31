@@ -95,30 +95,24 @@ pub struct CanvasStats {
 // Cull using the insertion-order spatial hierarchy, then exact card bounds.
 pub fn (s: Canvas).draw(view: Rect, theme: Theme) CanvasStats {
     var stats = CanvasStats{ visible: 0, images: 0 }
-    if view.w <= 0 || view.h <= 0 {
+    let world: ?Rect = s.visible_world_checked(view)
+    if world == null {
         return stats
     }
     view.fill(theme.radius, theme.surface)
     view.clip()
-    let world: Rect = s.camera.visible_world(view)
-    for i in s.candidate_indices(world) {
+    let resize: bool = s.selected_count() == 1
+    for i in s.spatial_indices(world, true) {
         let card: Card = s.cards[i]
-        if card.id == s.selected || !card.bounds.intersects(world) {
-            continue
-        }
         stats.visible += 1
-        if card.paint(s.camera, view, theme, s.is_selected_index(i), false) {
+        if card.paint(
+            s.camera,
+            view,
+            theme,
+            s.is_selected_index(i),
+            resize && card.id == s.selected,
+        ) {
             stats.images += 1
-        }
-    }
-    let selected: ?usize = s.ids.get(s.selected)
-    if selected != null {
-        let card: Card = s.cards[selected]
-        if card.bounds.intersects(world) {
-            stats.visible += 1
-            if card.paint(s.camera, view, theme, true, s.selected_count() == 1) {
-                stats.images += 1
-            }
         }
     }
     let marquee: ?Rect = s.marquee_rect(view)

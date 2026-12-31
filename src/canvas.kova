@@ -192,6 +192,41 @@ pub fn (s: Canvas).card_bounds(id: u32) ?Rect {
     return s.cards[index].bounds
 }
 
+fn (bounds: Rect).valid_canvas_bounds() bool {
+    return (
+        bounds.w > 0
+        && bounds.h > 0
+        && math::is_finite(bounds.x)
+        && math::is_finite(bounds.y)
+        && math::is_finite(bounds.w)
+        && math::is_finite(bounds.h)
+        && bounds.w <= 1000000
+        && bounds.h <= 1000000
+        && bounds.x == bound_coord(bounds.x)
+        && bounds.y == bound_coord(bounds.y)
+    )
+}
+
+// Update indexed geometry from an external model without rebuilding or moving selection. Reject
+// invalid bounds/unknown ID/active gestures. Same bounds are a valid no-op.
+pub fn (s: mut Canvas)->update_card_bounds(id: u32, bounds: Rect) bool {
+    if s.mode != 0 || !bounds.valid_canvas_bounds() {
+        return false
+    }
+    let index: ?usize = s.ids.get(id)
+    if index == null {
+        return false
+    }
+    let before: Rect = s.cards[index].bounds
+    if (
+        before.x != bounds.x || before.y != bounds.y || before.w != bounds.w || before.h != bounds.h
+    ) {
+        s.cards[index].bounds = bounds
+        s->index_refit(index)
+    }
+    return true
+}
+
 pub fn (s: mut Canvas)->add_card(
     id: u32,
     bounds: Rect,
@@ -199,20 +234,7 @@ pub fn (s: mut Canvas)->add_card(
     color: u32,
     image: u32,
 ) bool {
-    if (
-        id == 0
-        || s.ids.get(id) != null
-        || !(bounds.w > 0)
-        || !(bounds.h > 0)
-        || !math::is_finite(bounds.x)
-        || !math::is_finite(bounds.y)
-        || !math::is_finite(bounds.w)
-        || !math::is_finite(bounds.h)
-        || bounds.w > 1000000
-        || bounds.h > 1000000
-        || bounds.x != bound_coord(bounds.x)
-        || bounds.y != bound_coord(bounds.y)
-    ) {
+    if id == 0 || s.ids.get(id) != null || !bounds.valid_canvas_bounds() {
         return false
     }
     s->index_append(s.cards.len(), bounds)
@@ -246,12 +268,13 @@ pub fn (s: Canvas).hit_test(view: Rect, p: Point) u32 {
 }
 
 pub fn (s: Canvas).visible_count(view: Rect) usize {
-    let world: Rect = s.camera.visible_world(view)
+    let world: ?Rect = s.visible_world_checked(view)
+    if world == null {
+        return 0
+    }
     var count: usize = 0
-    for i in s.candidate_indices(world) {
-        if s.cards[i].bounds.intersects(world) {
-            count += 1
-        }
+    for _ in s.spatial_indices(world, true) {
+        count += 1
     }
     return count
 }

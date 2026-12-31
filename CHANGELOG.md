@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Reusable `CanvasVisibleBuffer` and `Canvas.visible_into` expose exact spatial visibility IDs/insertion indices in painter order with explicit reserve/overflow, zero hidden query allocations, shared draw/count traversal. `Canvas.update_card_bounds` synchronizes external geometry via incremental AABB refit. Headless visibility profile compares sparse/dense scenes with an independent linear scan.
 - Opt-in Canvas multi-selection, Shift add/Ctrl toggle, clipped marquee commit/cancel, stable allocation-free selected-ID enumeration and union bounds. Explicit thresholded group drag refits each affected AABB leaf/branch once; single-select default and native drawing order retained.
 - New opt-in `window_double_click` and `EVENT_DOUBLE_CLICK` per owned native window, Windows timing/location policy, exclusive valid second terminal release and drag/cancel rejection. Generic release predicates preserve Canvas, TextEdit and widget routing; default windows keep legacy click events.
 - New opt-in `window_pointer_hover` and `EVENT_POINTER_HOVER/LEAVE`, per owned window. Native TrackMouseEvent, duplicate/coalesced positions, capture separation and lifecycle cancellation; no polling, app timer, automatic repaint or default behavior change.

@@ -1,0 +1,90 @@
+// Reusable, explicitly reserved output for external renderers. The query never grows the buffer.
+// Consumers render the complete ordered list or handle overflow.
+pub const CANVAS_VISIBLE_MAX: usize = 1000000
+
+pub struct CanvasVisibleCard {
+    pub id: u32,
+    pub index: usize,
+}
+
+pub struct CanvasVisibleResult {
+    pub visible: usize,
+    pub written: usize,
+    pub overflow: bool,
+    pub valid: bool,
+}
+
+pub struct CanvasVisibleBuffer {
+    entries: List<CanvasVisibleCard>,
+    limit: usize,
+    written: usize,
+}
+
+pub fn CanvasVisibleBuffer.new() CanvasVisibleBuffer {
+    return CanvasVisibleBuffer{ entries: List<CanvasVisibleCard>.new(), limit: 0, written: 0 }
+}
+
+// Grow and initialize slots explicitly before the query/render loop. Queries overwrite this
+// reserved array by index and reset only the logical written count. Smaller requests retain room.
+pub fn (out: mut CanvasVisibleBuffer)->reserve(limit: usize) bool {
+    if limit > CANVAS_VISIBLE_MAX {
+        return false
+    }
+    if limit > out.limit {
+        out.entries->reserve(limit - out.limit)
+        for _ in out.limit..<limit {
+            out.entries->push(CanvasVisibleCard{ id: 0, index: 0 })
+        }
+        out.limit = limit
+    }
+    return true
+}
+
+pub fn (out: CanvasVisibleBuffer).capacity() usize {
+    return out.limit
+}
+
+pub fn (out: CanvasVisibleBuffer).len() usize {
+    return out.written
+}
+
+pub fn (out: CanvasVisibleBuffer).entry(position: usize) ?CanvasVisibleCard {
+    if position >= out.written {
+        return null
+    }
+    return out.entries[position]
+}
+
+pub fn (out: mut CanvasVisibleBuffer)->clear() {
+    out.written = 0
+}
+
+// Snapshot exact, current visibility in Canvas painter order (primary is last if visible). An
+// undersized output receives the deterministic painter-order prefix, plus the exact total and
+// overflow=true. Invalid view clears stale entries and returns valid=false. No hidden allocation,
+// camera/selection changes or partial scene updates, even on overflow.
+pub fn (s: Canvas).visible_into(view: Rect, output: mut CanvasVisibleBuffer) CanvasVisibleResult {
+    output->clear()
+    let world: ?Rect = s.visible_world_checked(view)
+    if world == null {
+        return CanvasVisibleResult{ visible: 0, written: 0, overflow: false, valid: false }
+    }
+    var visible: usize = 0
+    for index in s.spatial_indices(world, true) {
+        if visible < output.limit {
+            output.entries[visible] = CanvasVisibleCard{ id: s.cards[index].id, index: index }
+        }
+        visible += 1
+    }
+    output.written = visible
+    if output.written > output.limit {
+        output.written = output.limit
+    }
+    let written: usize = output.written
+    return CanvasVisibleResult{
+        visible: visible,
+        written: written,
+        overflow: visible > written,
+        valid: true,
+    }
+}

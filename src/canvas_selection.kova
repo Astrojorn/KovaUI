@@ -267,7 +267,7 @@ pub fn (s: mut Canvas)->select_rect(view: Rect, area: Rect, operation: i32) bool
             clipped.w / s.camera.scale(),
             clipped.h / s.camera.scale(),
         )
-        for index in s.candidate_indices(world) {
+        for index in s.spatial_indices(world, false) {
             if s.cards[index].bounds.intersects(world) {
                 hits->push(index)
             }

@@ -41,6 +41,10 @@ DirectWrite layouts for short blocks (up to 256 UTF-8 bytes) use the existing bo
 
 `Canvas.set_multi_selection(enabled)`, `multi_selection_enabled()`, `select_card(id, operation)`, `select_at(view, p, operation)`, `select_rect(view, area, operation)`, `selected_count()`, `selected_id_at(index)`, `selected_ids()`, `is_selected(id)`, `selected_world_bounds()` and `marquee_rect(view)`. `CANVAS_SELECT_REPLACE/ADD/TOGGLE` select without moving geometry. Existing hit-test, primary ID, bounds, single selection, pan/drag/resize APIs remain compatible. See the [full Canvas contract](CANVAS.md#opt-in-multi-selection-and-marquee-unreleased).
 
+### Canvas visibility buffers (unreleased)
+
+`CanvasVisibleBuffer.new()`, `reserve(max_entries)`, `capacity()`, `len()`, `entry(i)`, `clear()`; `Canvas.visible_into(view, mut output)` returns `CanvasVisibleResult { visible, written, overflow, valid }` with `{id,index}` entries in exact painter order (visible primary last). Reserve explicitly outside hot frames; query never grows the buffer or allocates, even when truncated. `Canvas.update_card_bounds(id,bounds)` refits indexed geometry for external model synchronization. See [Canvas visibility and overflow contract](CANVAS.md#reusable-visibility-enumeration-for-external-renderers-unreleased).
+
 ## Version 0.2.0
 
 The drawing API remains available. Event now has a defaulted mods field (Shift bit); explicit literals must include mods or defaults (..) when constructed by users. See [components and layout](COMPONENTS.md) for the additional UI API.

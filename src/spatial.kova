@@ -1,3 +1,5 @@
+import std::math
+
 // Insertion-order AABB hierarchy: 16 cards per leaf, 16 leaves per branch. Store endpoints, not
 // width/height, to avoid union rounding shrinking a bound. No query allocations; insertion,
 // selection and painter order remain stable.
@@ -9,10 +11,19 @@ struct Bounds {
     top: f32,
     right: f32,
     bottom: f32,
+    nondegenerate: bool,
 }
 
 fn Bounds.from(r: Rect) Bounds {
-    return Bounds{ left: r.x, top: r.y, right: r.x + r.w, bottom: r.y + r.h }
+    let right: f32 = r.x + r.w
+    let bottom: f32 = r.y + r.h
+    return Bounds{
+        left: r.x,
+        top: r.y,
+        right: right,
+        bottom: bottom,
+        nondegenerate: right > r.x && bottom > r.y,
+    }
 }
 
 fn (a: Bounds).union(b: Bounds) Bounds {
@@ -29,6 +40,7 @@ fn (a: Bounds).union(b: Bounds) Bounds {
     if b.bottom > c.bottom {
         c.bottom = b.bottom
     }
+    c.nondegenerate = a.nondegenerate && b.nondegenerate
     return c
 }
 
@@ -41,6 +53,19 @@ fn (b: Bounds).overlaps(r: Rect) bool {
         && b.top < r.y + r.h
         && b.bottom > r.y
     )
+}
+
+// A covered node skips exact tests. Very small positive card extents can round to identical f32
+// endpoints; such a card touching a viewport edge is not visible by the exact test. Aggregate a
+// flag for nondegenerate endpoints; otherwise require strictly interior coverage.
+fn (b: Bounds).covered_by(r: Rect) bool {
+    if !(r.w > 0) || !(r.h > 0) {
+        return false
+    }
+    if b.nondegenerate {
+        return b.left >= r.x && b.top >= r.y && b.right <= r.x + r.w && b.bottom <= r.y + r.h
+    }
+    return b.left > r.x && b.top > r.y && b.right < r.x + r.w && b.bottom < r.y + r.h
 }
 
 fn (b: Bounds).contains_point(p: Point) bool {
@@ -99,9 +124,22 @@ fn (s: mut Canvas)->index_refit(index: usize) {
     s->index_refit_branch(leaf / SPATIAL_BRANCH)
 }
 
-iterator (s: Canvas).candidate_indices(world: Rect) usize {
+// One spatial traversal supports broad-phase marquee and exact painter-ordered visibility. Totally
+// covered nodes can yield their contiguous card range without leaf/exact tests. The primary is
+// skipped in insertion traversal and emitted once at the end when visible.
+iterator (s: Canvas).spatial_indices(world: Rect, painter_order: bool) usize {
     for branch in 0..<s.branches.len() {
         if !s.branches[branch].overlaps(world) {
+            continue
+        }
+        if painter_order && s.branches[branch].covered_by(world) {
+            let first: usize = branch * SPATIAL_BRANCH * SPATIAL_LEAF
+            let end: usize = bounded_end(first, SPATIAL_BRANCH * SPATIAL_LEAF, s.cards.len())
+            for i in first..<end {
+                if s.cards[i].id != s.selected {
+                    yield i
+                }
+            }
             continue
         }
         let first_leaf: usize = branch * SPATIAL_BRANCH
@@ -110,13 +148,55 @@ iterator (s: Canvas).candidate_indices(world: Rect) usize {
             if !s.leaves[leaf].overlaps(world) {
                 continue
             }
+            let covered: bool = painter_order && s.leaves[leaf].covered_by(world)
             let first: usize = leaf * SPATIAL_LEAF
             let end: usize = bounded_end(first, SPATIAL_LEAF, s.cards.len())
             for i in first..<end {
-                yield i
+                if (
+                    !painter_order
+                    || (
+                        s.cards[i].id != s.selected
+                        && (covered || s.cards[i].bounds.intersects(world))
+                    )
+                ) {
+                    yield i
+                }
             }
         }
     }
+    if painter_order {
+        let primary: ?usize = s.ids.get(s.selected)
+        if primary != null && s.cards[primary].bounds.intersects(world) {
+            yield primary
+        }
+    }
+}
+
+// Render and external visibility enumeration share one checked viewport and exact traversal. Reject
+// degenerate/non-finite screen and world rectangles instead of emitting stale entries.
+fn (s: Canvas).visible_world_checked(view: Rect) ?Rect {
+    if (
+        !(view.w > 0)
+        || !(view.h > 0)
+        || !math::is_finite(view.x)
+        || !math::is_finite(view.y)
+        || !math::is_finite(view.x + view.w)
+        || !math::is_finite(view.y + view.h)
+    ) {
+        return null
+    }
+    let world: Rect = s.camera.visible_world(view)
+    if (
+        !(world.w > 0)
+        || !(world.h > 0)
+        || !math::is_finite(world.x)
+        || !math::is_finite(world.y)
+        || !math::is_finite(world.x + world.w)
+        || !math::is_finite(world.y + world.h)
+    ) {
+        return null
+    }
+    return world
 }
 
 fn (s: Canvas).topmost(world: Point) u32 {
@@ -158,7 +238,10 @@ pub struct CanvasQueryStats {
 // allocate, and is not called as part of ordinary draw().
 pub fn (s: Canvas).query_stats(view: Rect) CanvasQueryStats {
     var stats = CanvasQueryStats{ branches: 0, leaves: 0, card_tests: 0, visible: 0 }
-    let world: Rect = s.camera.visible_world(view)
+    let world: ?Rect = s.visible_world_checked(view)
+    if world == null {
+        return stats
+    }
     for b in 0..<s.branches.len() {
         stats.branches += 1
         if !s.branches[b].overlaps(world) {

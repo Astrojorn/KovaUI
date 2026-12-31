@@ -53,3 +53,45 @@ for i in 0..<board.selected_count() {
 ```
 
 Implementation allocates a byte membership flag per card only in opt-in mode, plus a stable list of selected indices. Draw membership is O(1) for visible candidates; no new per-frame allocation, hit-test scan or polling. Region commit uses the existing AABB traversal and an explicit temporary list of hit indices; additive/toggle commits rebuild the stable order from flags once (O(total cards), no geometry rescan). Group drag refits affected leaves/branches once per movement, not once per card. The gallery toggles this behavior with M; `qa/canvas-multi-interaction.ps1` uses the generated 10,000-card scene to verify actual marquee drawing, stable membership, no geometry change from selection/cancel, explicit group movement, clearing and default restoration. Unit tests cover Shift/Ctrl, world/screen coordinates, half-open bounds, 10,000 selections, new card insertion and spatial refit across branches.
+
+## Reusable visibility enumeration for external renderers (unreleased)
+
+The built-in Canvas renderer, `visible_count(view)` and external `visible_into(view, mut output)` now share one checked viewport and exact spatial iterator. Entire AABB nodes fully contained by the viewport can yield contiguous ranges without narrow-phase card tests. The order is the insertion Z order of intersecting cards, except the current selected primary is emitted last if visible, just as it is painted last and prioritized by hit-test. All other selected cards remain in insertion order. Rectangles are half-open: touching viewport edges alone is not visibility. `view` is screen-space DIP and the camera determines the world rectangle; translating the screen viewport alone is not a world pan.
+
+`CanvasVisibleBuffer.new()` starts with no allocation. `buffer->reserve(max_entries)` explicitly grows the logical capacity (up to `CANVAS_VISIBLE_MAX = 1,000,000`); call during scene setup/structural changes, outside hot render loops. A smaller request retains the existing room; a larger than maximum request returns false without changing the buffer. Reserve initializes fixed slots; queries overwrite those slots by index and reset only the logical written count, while clear retains all storage. No query can grow or allocate. `capacity()` is the logical bound, not a report of allocator bytes.
+
+`Canvas.visible_into(view, mut buffer)` returns `CanvasVisibleResult { visible, written, overflow, valid }`. `visible` is the exact total, even when truncated; `written` is how many entries are available via `buffer.len()` and `buffer.entry(i)`. Each `CanvasVisibleCard { id, index }` contains its stable ID and insertion index (zero-based). Out-of-range `entry()` returns null. The buffer contains an immutable-by-interface snapshot of references for this query; recompute after camera/selection/scene changes. No new allocation or unconditional full-scene scan is required, including overflow; dense views naturally emit every visible entry. If the buffer is insufficient, it contains the deterministic ordered **prefix**, possibly omitting the last (primary) entry. Do not mistake partial results for full rendering; use `visible` to reserve enough room outside a hot frame or use another fallback. Invalid/degenerate/nonfinite viewport or world geometry clears old entries, sets `valid=false`, and returns zero counts without mutation. An empty valid viewport query returns valid=true, zero counts.
+
+```kova
+var visible = kovaui::CanvasVisibleBuffer.new()
+// Once when scene data changes; never required during ordinary frame queries.
+visible->reserve(board.count())
+let result = board.visible_into(view, mut visible)
+if result.valid && !result.overflow {
+    for i in 0..<visible.len() {
+        let card: ?kovaui::CanvasVisibleCard = visible.entry(i)
+        if card != null {
+            // Use card.index to look up matching external scene data and paint in order.
+        }
+    }
+}
+```
+
+`Canvas.update_card_bounds(id, bounds) bool` lets an external model synchronize a card's world geometry without rebuilding the index. It validates the same limits as `add_card`, rejects an unknown ID or an active Canvas pointer gesture, and refits the affected leaf and branch only when geometry changes. It preserves ID, insertion order, selection, camera and title/image metadata. No scene allocation is required for the update. Existing move/resize/group drag paths continue refitting automatically. The Canvas currently has no public removal/reordering API: rebuild/replace its index on structural deletion/reordering; additions preserve earlier indices.
+
+Six deterministic Kova regression groups compare full ordered results against a separately scanned linear reference in sparse and fully dense 100/1,000/10,000 card scenes; they cover multi-selection primary order, viewport/camera zoom/pan extremes, move/resize/cancel, external bound refit, half-open edges, limits, invalid view, exact count under overflow, buffer reuse, and rounded positive extents collapsing to equal f32 endpoints exactly on viewport edges. `cmd/visibility_profile` is a headless Windows CLI: equally pre-reserved and initialized indexed/linear buffers, four deterministic view sizes, 2,000 queries per timed pass, three independent passes (median), alternating traversal order. It validates each entry against a contiguous independent linear reference before timing and checks output checksums. `index_candidate_tests` counts broad-phase candidates (an upper bound on exact tests; fully covered nodes can bypass them), not GPU time; dense scenes intentionally defeat spatial pruning. Run `dist/v0.36.0/visibility_profile.exe` after the normal build to reproduce a CSV. The tool opens no window, reads no user data, and measures only CPU visibility enumeration, not frame time or the consumer app.
+
+### Headless comparison on Windows x64 (Kova 0.3.3, 2026-12-31)
+
+Each time is the median microseconds per 2,000 visibility queries across four view sizes, not milliseconds per rendered frame. Two independent CLI runs used identical synthetic scene geometry, ordered output and checksum; the host load was not controlled. Candidate counts are the diagnostic sum across four views (upper bound on exact narrow-phase work). No comparison with PKMS actual workload, GPU or RAM is implied.
+
+| Cards | Visible distribution | Index candidates / linear cards (4 views) | Run A index / linear (µs) | Run B index / linear (µs) | Observed speedup |
+|---:|---|---:|---:|---:|---:|
+| 100 | Sparse | 64 / 400 | 207 / 650 | 226 / 743 | 3.14–3.29x |
+| 1,000 | Sparse | 256 / 4,000 | 619 / 6,158 | 551 / 7,189 | 9.95–13.05x |
+| 10,000 | Sparse | 256 / 40,000 | 531 / 56,893 | 505 / 41,021 | 81.23–107.14x |
+| 100 | Fully dense | 400 / 400 | 438 / 645 | 419 / 563 | 1.34–1.47x |
+| 1,000 | Fully dense | 4,000 / 4,000 | 5,003 / 8,542 | 3,974 / 5,610 | 1.41–1.71x |
+| 10,000 | Fully dense | 40,000 / 40,000 | 48,790 / 69,070 | 41,600 / 56,224 | 1.35–1.42x |
+
+Sparse fixtures exploit spatial pruning; all-visible dense fixtures cannot prune cards but covered nodes avoid individual rectangle intersection checks. Arbitrarily scattered/overlapping content and partially covered nodes may yield different relative costs; the linear fallback remains a useful baseline. Reserved output size depends on the explicitly chosen maximum entries, not visibility density; neither query loop allocates.

@@ -1,0 +1,284 @@
+import std::testing
+
+// Independent exact linear reference; compare ordered entries, not just visible counts.
+fn (s: Canvas).visible_matches_linear(view: Rect, buffer: mut CanvasVisibleBuffer) bool {
+    let result: CanvasVisibleResult = s.visible_into(view, mut buffer)
+    if !result.valid {
+        return false
+    }
+    let world: Rect = s.camera.visible_world(view)
+    var ordinal: usize = 0
+    for i in 0..<s.cards.len() {
+        let candidate: Card = s.cards[i]
+        if candidate.id == s.selected || !candidate.bounds.intersects(world) {
+            continue
+        }
+        if ordinal < buffer.capacity() {
+            let item: ?CanvasVisibleCard = buffer.entry(ordinal)
+            if item == null || item.id != candidate.id || item.index != i {
+                return false
+            }
+        }
+        ordinal += 1
+    }
+    let primary: ?usize = s.ids.get(s.selected)
+    if primary != null && s.cards[primary].bounds.intersects(world) {
+        if ordinal < buffer.capacity() {
+            let item: ?CanvasVisibleCard = buffer.entry(ordinal)
+            if item == null || item.id != s.selected || item.index != primary {
+                return false
+            }
+        }
+        ordinal += 1
+    }
+    var written: usize = ordinal
+    if written > buffer.capacity() {
+        written = buffer.capacity()
+    }
+    return (
+        result.visible == ordinal
+        && result.written == written
+        && result.overflow == (ordinal > written)
+        && buffer.len() == written
+        && buffer.entry(written) == null
+        && s.visible_count(view) == ordinal
+        && s.query_stats(view).visible == ordinal
+    )
+}
+
+fn visibility_grid(count: usize, dense: bool) Canvas {
+    var scene = Canvas.new()
+    scene->reserve_cards(count)
+    for i in 0..<count {
+        var bounds = Rect.new(f32(i % 100) * 180, f32(i / 100) * 120, 160, 100)
+        if dense {
+            bounds = Rect.new(f32(i % 10) * 4, f32(i % 17) * 3, 50, 45)
+        }
+        // Descending IDs prove order is by insertion index rather than numeric ID.
+        scene->add_card(u32(count - i), bounds, "card", 0, 0)
+    }
+    return scene
+}
+
+test "visible buffer matches exact linear ordering at 100 1000 10000 sparse cards" {
+    let counts: [3]usize = [100, 1000, 10000]
+    for count in counts {
+        var scene: Canvas = visibility_grid(count, false)
+        var buffer = CanvasVisibleBuffer.new()
+        testing::expect(buffer->reserve(count))
+        let first_view = Rect.new(0, 0, 400, 300)
+        testing::expect(scene->select_card(u32(count), CANVAS_SELECT_REPLACE))
+        testing::expect(scene.visible_matches_linear(first_view, mut buffer))
+        let primary: ?CanvasVisibleCard = buffer.entry(buffer.len() - 1)
+        testing::expect(primary != null && primary.id == u32(count) && primary.index == 0)
+        testing::expect(scene.query_stats(first_view).card_tests <= 96)
+        // Varied camera origin and zoom, including clamped extremes and off-screen primary.
+        for i in 0..<40 {
+            scene->home()
+            scene.camera->pan(-f32(i % 9) * 1800, -f32(i % 7) * 1200)
+            scene.camera->zoom_at(first_view, Point{ x: 30, y: 70 }, f32(i % 7 + 1) / 2)
+            testing::expect(scene.visible_matches_linear(Rect.new(19, 31, 510, 290), mut buffer))
+        }
+        scene->home()
+        scene.camera->zoom_at(first_view, Point{ x: 12, y: 17 }, 100)
+        testing::expect(
+            scene.camera.scale() == CANVAS_MAX_ZOOM
+            && scene.visible_matches_linear(first_view, mut buffer),
+        )
+        scene.camera->zoom_at(first_view, Point{ x: 12, y: 17 }, 0.0001)
+        testing::expect(
+            scene.camera.scale() == CANVAS_MIN_ZOOM
+            && scene.visible_matches_linear(first_view, mut buffer),
+        )
+        testing::expect(buffer.capacity() == count)
+    }
+}
+
+test "dense all-visible buffers preserve primary last even with multi selection" {
+    let counts: [3]usize = [100, 1000, 10000]
+    let viewport = Rect.new(0, 0, 400, 300)
+    for count in counts {
+        var scene: Canvas = visibility_grid(count, true)
+        scene->set_multi_selection(true)
+        scene->select_card(u32(count - 2), CANVAS_SELECT_REPLACE)
+        scene->select_card(u32(count), CANVAS_SELECT_ADD)
+        var buffer = CanvasVisibleBuffer.new()
+        testing::expect(
+            buffer->reserve(count) && scene.visible_matches_linear(viewport, mut buffer),
+        )
+        testing::expect(buffer.len() == count && scene.selected_count() == 2)
+        let first: ?CanvasVisibleCard = buffer.entry(0)
+        let second: ?CanvasVisibleCard = buffer.entry(1)
+        let last: ?CanvasVisibleCard = buffer.entry(count - 1)
+        testing::expect(
+            first != null
+            && first.index == 1
+            && second != null
+            && second.index == 2
+            && last != null
+            && last.index == 0,
+        )
+        testing::expect(scene.query_stats(viewport).card_tests == count)
+        scene->update_card_bounds(u32(count), Rect.new(99999, 99999, 50, 45))
+        testing::expect(
+            scene.visible_matches_linear(viewport, mut buffer) && buffer.len() == count - 1,
+        )
+        let ordinary_last: ?CanvasVisibleCard = buffer.entry(buffer.len() - 1)
+        testing::expect(
+            ordinary_last != null
+            && ordinary_last.index == count - 1
+            && scene.selected_id() == u32(count),
+        )
+    }
+}
+
+test "buffer overflow is exact prefix, grow only explicitly, reset stale results" {
+    var scene: Canvas = visibility_grid(100, true)
+    scene->select_card(100, CANVAS_SELECT_REPLACE)
+    let viewport = Rect.new(0, 0, 400, 300)
+    var buffer = CanvasVisibleBuffer.new()
+    testing::expect(
+        buffer.capacity() == 0
+        && scene.visible_matches_linear(viewport, mut buffer)
+        && buffer.len() == 0,
+    )
+    let zero: CanvasVisibleResult = scene.visible_into(viewport, mut buffer)
+    testing::expect(zero.valid && zero.overflow && zero.visible == 100 && zero.written == 0)
+    testing::expect(buffer->reserve(2) && scene.visible_matches_linear(viewport, mut buffer))
+    let partial: CanvasVisibleResult = scene.visible_into(viewport, mut buffer)
+    testing::expect(
+        partial.overflow
+        && partial.visible == 100
+        && partial.written == 2
+        && buffer.capacity() == 2,
+    )
+    let first: ?CanvasVisibleCard = buffer.entry(0)
+    let next: ?CanvasVisibleCard = buffer.entry(1)
+    testing::expect(
+        first != null
+        && first.index == 1
+        && next != null
+        && next.index == 2
+        && buffer.entry(2) == null,
+    )
+    testing::expect(
+        !buffer->reserve(CANVAS_VISIBLE_MAX + 1) && buffer.capacity() == 2 && buffer.len() == 2,
+    )
+    testing::expect(buffer->reserve(1) && buffer.capacity() == 2)
+    testing::expect(
+        buffer->reserve(100)
+        && scene.visible_matches_linear(viewport, mut buffer)
+        && buffer.len() == 100,
+    )
+    let complete: CanvasVisibleResult = scene.visible_into(viewport, mut buffer)
+    testing::expect(!complete.overflow && complete.written == 100 && complete.visible == 100)
+    scene.camera->pan(-100000, -100000)
+    let empty: CanvasVisibleResult = scene.visible_into(viewport, mut buffer)
+    testing::expect(
+        empty.valid
+        && !empty.overflow
+        && empty.visible == 0
+        && buffer.entry(0) == null
+        && buffer.capacity() == 100,
+    )
+    scene->home()
+    scene.visible_into(viewport, mut buffer)
+    let invalid: CanvasVisibleResult = scene.visible_into(Rect.new(0, 0, 0, 10), mut buffer)
+    testing::expect(
+        !invalid.valid
+        && invalid.visible == 0
+        && invalid.written == 0
+        && !invalid.overflow
+        && buffer.len() == 0,
+    )
+    let invalid_world: CanvasVisibleResult = scene.visible_into(
+        Rect.new(f32.INF, 0, 10, 10),
+        mut buffer,
+    )
+    testing::expect(!invalid_world.valid && buffer.len() == 0 && buffer.capacity() == 100)
+    scene.visible_into(viewport, mut buffer)
+    buffer->clear()
+    testing::expect(buffer.len() == 0 && buffer.capacity() == 100)
+}
+
+test "visibility index follows moved resized cancelled and external synced geometry" {
+    var scene = Canvas.new()
+    scene->add_card(9000, Rect.new(10, 10, 80, 60), "primary", 0, 0)
+    for i in 0..<600 {
+        scene->add_card(u32(i) + 1, Rect.new(10000 + f32(i) * 10, 10000, 100, 80), "other", 0, 0)
+    }
+    var buffer = CanvasVisibleBuffer.new()
+    buffer->reserve(601)
+    let viewport = Rect.new(0, 0, 5000, 5000)
+    let old = Rect.new(0, 0, 400, 300)
+    scene->event(pointer(EVENT_POINTER_DOWN, 20, 20, POINTER_LEFT), viewport)
+    testing::expect(!scene->update_card_bounds(9000, Rect.new(0, 0, 20, 20)))
+    scene->event(pointer(EVENT_POINTER_MOVE, 3000, 2000, POINTER_LEFT), viewport)
+    testing::expect(scene.visible_matches_linear(old, mut buffer) && buffer.len() == 0)
+    scene->event(pointer(EVENT_POINTER_CANCEL, 3000, 2000, 0), viewport)
+    testing::expect(scene.visible_matches_linear(viewport, mut buffer) && buffer.len() == 1)
+    scene->event(pointer(EVENT_POINTER_DOWN, 3060, 2040, POINTER_LEFT), viewport)
+    scene->event(pointer(EVENT_POINTER_MOVE, 4300, 4200, POINTER_LEFT), viewport)
+    scene->event(pointer(EVENT_CLICK, 4300, 4200, 0), viewport)
+    scene.camera->pan(-4200, -4100)
+    testing::expect(
+        scene.visible_matches_linear(Rect.new(0, 0, 90, 90), mut buffer) && buffer.len() == 1,
+    )
+    scene->home()
+    testing::expect(scene->update_card_bounds(9000, Rect.new(30, 30, 80, 60)))
+    testing::expect(
+        scene.visible_matches_linear(old, mut buffer)
+        && buffer.len() == 1
+        && scene.selected_id() == 9000,
+    )
+    scene.camera->pan(-4200, -4100)
+    testing::expect(
+        scene.visible_matches_linear(Rect.new(0, 0, 90, 90), mut buffer) && buffer.len() == 0,
+    )
+    scene->home()
+    testing::expect(
+        !scene->update_card_bounds(0, Rect.new(30, 30, 80, 60))
+        && !scene->update_card_bounds(9000, Rect.new(30, 30, 0, 60)),
+    )
+    testing::expect(scene->update_card_bounds(9000, Rect.new(30, 30, 80, 60)))
+    testing::expect(scene.visible_matches_linear(old, mut buffer) && buffer.len() == 1)
+}
+
+test "visibility exact half-open world limits and edge cards" {
+    var scene = Canvas.new()
+    scene->add_card(1, Rect.new(-1000000, -1000000, 1000000, 1000000), "giant", 0, 0)
+    scene->add_card(2, Rect.new(10, 0, 5, 5), "right edge", 0, 0)
+    scene->add_card(3, Rect.new(0, 10, 5, 5), "bottom edge", 0, 0)
+    scene->add_card(4, Rect.new(9, 9, 1, 1), "interior", 0, 0)
+    scene->add_card(5, Rect.new(1000000, 1000000, 10, 10), "limit", 0, 0)
+    let viewport = Rect.new(0, 0, 10, 10)
+    var buffer = CanvasVisibleBuffer.new()
+    buffer->reserve(5)
+    testing::expect(scene.visible_matches_linear(viewport, mut buffer) && buffer.len() == 1)
+    let interior: ?CanvasVisibleCard = buffer.entry(0)
+    testing::expect(interior != null && interior.id == 4 && interior.index == 3)
+    scene.camera->pan(1000000, 1000000)
+    testing::expect(scene.visible_matches_linear(viewport, mut buffer) && buffer.len() == 1)
+    scene->home()
+    scene.camera->pan(-1000000, -1000000)
+    testing::expect(scene.visible_matches_linear(viewport, mut buffer) && buffer.len() == 1)
+    let limit: ?CanvasVisibleCard = buffer.entry(0)
+    testing::expect(limit != null && limit.id == 5)
+}
+
+test "covered spatial nodes still reject rounded zero-width edge cards" {
+    var scene = Canvas.new()
+    // A positive tiny width at 1e6 can round both f32 endpoints to the same number.
+    scene->add_card(1, Rect.new(999995, 2, 2, 2), "interior", 0, 0)
+    testing::expect(scene->add_card(2, Rect.new(1000000, 2, 0.001, 2), "rounded right edge", 0, 0))
+    testing::expect(scene->add_card(3, Rect.new(999990, 2, 0.001, 2), "rounded left edge", 0, 0))
+    scene.camera->pan(-999990, 0)
+    let viewport = Rect.new(0, 0, 10, 10)
+    var buffer = CanvasVisibleBuffer.new()
+    buffer->reserve(3)
+    testing::expect(scene.visible_matches_linear(viewport, mut buffer) && buffer.len() == 1)
+    let interior: ?CanvasVisibleCard = buffer.entry(0)
+    testing::expect(interior != null && interior.id == 1)
+    testing::expect(scene->update_card_bounds(2, Rect.new(999998, 2, 2, 2)))
+    testing::expect(scene.visible_matches_linear(viewport, mut buffer) && buffer.len() == 2)
+}
