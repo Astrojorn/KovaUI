@@ -179,6 +179,15 @@ pub fn (r: Rect).label(text: String, size: f32, color: u32, bold: bool) {
     }
 }
 
+// Static compact labels have no control border: retain three DIP lateral padding but allow the full
+// row height for the actual DirectWrite line metrics. Use only for single-line labels.
+pub fn (r: Rect).compact_label_bounds() Rect {
+    if r.w <= 6 || r.h <= 0 {
+        return Rect.new(r.x, r.y, 0, 0)
+    }
+    return Rect.new(r.x + 3, r.y, r.w - 6, r.h)
+}
+
 // Preserve horizontal padding and the control border, but don't consume a short control's vertical
 // line box with two full theme insets.
 pub fn (r: Rect).control_label_bounds(padding: f32, reserved_left: f32) Rect {

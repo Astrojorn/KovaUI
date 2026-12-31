@@ -58,3 +58,11 @@ The Widgets demo uses this API for its custom counter button. `qa/custom-control
 The preview uses an immediate construction pass, layout by row/column rather than a constraint solver, simple activation on mouse release/key-down, fixed line-height text and no accessibility tree. It has no hover/press-state capture, text input or focus restoration across OS windows. Shift+Tab behavior is unit-tested; native Shift modifier integration is not separately tested by the GUI script. One native window per process, Windows x64. No API stability promise.
 
 Version 0.3 adds field(id, rect, enabled) registration and special focus routing; see [TextEdit](EDITOR.md). The field owns no text itself; the consumer preserves a TextEdit instance.
+
+### Compact static status rows
+
+Use `ui->compact_label(row, "Private label")` or
+`ui->accessible_compact_status(101, row, "Index ready", LIVE_POLITE)` when a one-line row is too short for the
+normal three-DIP vertical inset. The compact variant respects the configured theme font size and muted color,
+retains the horizontal inset, and uses native vertical centering. Accessibility is opt-in exactly as before;
+choose only non-sensitive statuses for announcements. All existing label methods remain unchanged.

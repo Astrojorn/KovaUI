@@ -136,3 +136,18 @@ RichDocument exposes block-size/query methods, bounded document-level undo/redo 
 ## Versions 0.26.0–0.32.0
 
 See [GRAPHICS.md](GRAPHICS.md) for ARGB primitives, checked clips, affine composition and image regions; [TOOLKIT.md](TOOLKIT.md) for constrained tracks, Grid, SplitPane, TabDeck, PopupMenu, ScrollModel, VirtualTable, Slider, ChoiceSelect, ConfirmDialog, FileChoice and WorkspaceState. These APIs are additive and retain existing RGB/Slot/editor/document contracts.
+
+### Compact static labels (unreleased)
+
+Use `Ui.compact_label(bounds,text)` for a private single-line label in a short row, or
+`Ui.accessible_compact_label(id,bounds,text)` / `Ui.accessible_compact_status(id,bounds,text,live_setting)` for explicit
+UI Automation Text roles. The latter retain the same ID, full row accessibility bounds, no focus/click behavior,
+and coalesced Name/LiveRegion semantics as ordinary accessible labels. The existing APIs keep their exact old paint.
+
+`Rect.compact_label_bounds()` is available to custom paint consumers: three DIP left/right inset, no vertical inset;
+`label_centered(text,size,color,bold)` then measures the actual DirectWrite line and centers vertically if it fits.
+Overwide / multiline / taller content is clipped to the rectangle and not shrunk. Font sizes are **DIP**, not physical
+points. An 18-DIP row at a 14-DIP Segoe UI font was tested at 96/144 DPI; complete line metrics here are 18.62 DIP.
+Use at least 19 DIP row height for this font when complete line coverage is required (more for larger font or
+other scripts/font fallbacks). A 14-point font corresponds to 18.67 DIP and a 24.83-DIP line in this fixture,
+so it cannot be fully accommodated by an 18-DIP row.

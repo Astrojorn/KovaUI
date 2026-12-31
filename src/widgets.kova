@@ -444,6 +444,13 @@ pub fn (ui: mut Ui)->label(bounds: Rect, text: own String) {
     ui->add(KIND_LABEL, 0, bounds, own text, false, false, 0)
 }
 
+// Single-line compact label, with no vertical inset. Ordinary/private label semantics are intact.
+pub fn (ui: mut Ui)->compact_label(bounds: Rect, text: own String) {
+    if ui->add(KIND_LABEL, 0, bounds, own text, false, false, 0) {
+        ui.items[ui.items.len() - 1].compact = true
+    }
+}
+
 // Native UIA Name uses a bounded, NUL-free 255 UTF-16-unit snapshot. Validate explicitly here so
 // registration cannot silently omit a long or malformed name.
 fn static_text_name_valid(text: String) bool {
@@ -509,6 +516,24 @@ pub fn (ui: mut Ui)->accessible_status(
     live_setting: i32,
 ) bool {
     return ui->register_accessible_text(id, bounds, own text, live_setting, false)
+}
+
+// Same static UIA Text role as accessible_label/status, with compact vertically-centered paint.
+pub fn (ui: mut Ui)->accessible_compact_label(id: u32, bounds: Rect, text: own String) bool {
+    return ui->accessible_compact_status(id, bounds, own text, LIVE_OFF)
+}
+
+pub fn (ui: mut Ui)->accessible_compact_status(
+    id: u32,
+    bounds: Rect,
+    text: own String,
+    live_setting: i32,
+) bool {
+    if !ui->register_accessible_text(id, bounds, own text, live_setting, false) {
+        return false
+    }
+    ui.items[ui.items.len() - 1].compact = true
+    return true
 }
 
 // Semantic-only Text for a consumer-painted label/status. No generic label paint. Like all static
@@ -661,7 +686,11 @@ fn (w: Widget).paint(t: Theme, focus: bool) {
         return
     }
     if w.kind == KIND_LABEL {
-        r.inset(3).label(w.text, t.text_size, t.muted, false)
+        if w.compact {
+            r.compact_label_bounds().label_centered(w.text, t.text_size, t.muted, false)
+        } else {
+            r.inset(3).label(w.text, t.text_size, t.muted, false)
+        }
         return
     }
     if w.kind == KIND_DIVIDER {

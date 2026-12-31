@@ -29,6 +29,11 @@ if(!$SkipGpu){
   & "$PSScriptRoot/dist/v0.36.0/text-block-center-test.exe"
   if($LASTEXITCODE){throw 'Centered text block QA failed'}
   Write-Host 'Centered text block pixel QA passed'
+  & clang.exe -std=c17 -Wall -Wextra -O2 "$PSScriptRoot/qa/compact-label-test.c" "$PSScriptRoot/native/accessibility.c" -o "$PSScriptRoot/dist/v0.36.0/compact-label-test.exe" -ld2d1 -ldwrite -ldxguid -lole32 -luser32 -lgdi32 -limm32 -lcomdlg32 -lwindowscodecs -luiautomationcore -loleaut32
+  if($LASTEXITCODE){throw 'Compact static label QA compilation failed'}
+  & "$PSScriptRoot/dist/v0.36.0/compact-label-test.exe"
+  if($LASTEXITCODE){throw 'Compact static label QA failed'}
+  Write-Host 'Compact static labels passed'
   & clang.exe -std=c17 -Wall -Wextra -O2 "$PSScriptRoot/qa/rich-spans-test.c" "$PSScriptRoot/native/accessibility.c" -o "$PSScriptRoot/dist/v0.36.0/rich-spans-test.exe" -ld2d1 -ldwrite -ldxguid -lole32 -luser32 -lgdi32 -limm32 -lcomdlg32 -lwindowscodecs -luiautomationcore -loleaut32
   if($LASTEXITCODE){throw 'Rich spans QA compilation failed'}
   & "$PSScriptRoot/dist/v0.36.0/rich-spans-test.exe"

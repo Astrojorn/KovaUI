@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Opt-in single-line compact static labels and UIA statuses preserve full row height and use native DirectWrite vertical centering. Legacy labels retain original 3-DIP inset on all sides; no semantic or accessibility event changes. Offscreen 96/144 DPI short-row pixel QA.
+
 - Explicit UIA Text/LiveRegion labels, statuses and consumer-painted semantic text (`Ui.accessible_label/status/text`, LIVE_OFF/POLITE/ASSERTIVE). Enabled and nonfocusable, stable runtime IDs, no fake button/actions or private-label exposure; coalesced Name or LiveRegion notification after changed snapshots.
 - Opt-in literal rich-span DirectWrite layouts with bold/italic/underline/strike/monospace code, optional RGB foreground, UTF-8 grapheme caret/hit/selection geometry and reusable selection output. CPU handles and per-target palettes preserve legacy editor/document/UIA serialization and label cache; offscreen native pixel/geometry QA.
 - Reusable `CanvasVisibleBuffer` and `Canvas.visible_into` expose exact spatial visibility IDs/insertion indices in painter order with explicit reserve/overflow, zero hidden query allocations, shared draw/count traversal. `Canvas.update_card_bounds` synchronizes external geometry via incremental AABB refit. Headless visibility profile compares sparse/dense scenes with an independent linear scan.

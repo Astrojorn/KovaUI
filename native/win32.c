@@ -967,6 +967,7 @@ void kui_label(const uint8_t* bytes,size_t len,float x,float y,float w,float h,f
     D2D1_RECT_F r=rect(x,y,w,h);tint(rgb);
     ID2D1HwndRenderTarget_DrawText(target,buffer,(UINT32)n,f,&r,(ID2D1Brush*)brush,D2D1_DRAW_TEXT_OPTIONS_CLIP,DWRITE_MEASURING_MODE_NATURAL);
 }
+static int draw_centered_block(ID2D1RenderTarget *rt,ID2D1Brush *pen,IDWriteTextLayout *layout,float x,float y,float w,float h);
 // Single-line controls need their actual DirectWrite line height, not font-size
 // as a substitute. Preserve the immutable cached layout and clip to content area.
 int32_t kui_label_centered(const uint8_t* bytes,size_t len,float x,float y,float w,float h,float size,uint32_t rgb,int32_t bold){
@@ -980,17 +981,10 @@ int32_t kui_label_centered(const uint8_t* bytes,size_t len,float x,float y,float
         if(FAILED(IDWriteFactory_CreateTextLayout(writer,wide,(UINT32)n,f,w,h,&layout)))return 0;
         temporary=1;
     }
-    DWRITE_TEXT_METRICS m;HRESULT hr=IDWriteTextLayout_GetMetrics(layout,&m);
-    if(SUCCEEDED(hr)&&isfinite(m.height)&&m.height>=0){
-        float offset=fmaxf(0,(h-m.height)*.5f);
-        D2D1_RECT_F clip=rect(x,y,w,h);
-        ID2D1HwndRenderTarget_PushAxisAlignedClip(target,&clip,D2D1_ANTIALIAS_MODE_ALIASED);
-        D2D1_POINT_2F origin={x,y+offset};tint(rgb);
-        ID2D1HwndRenderTarget_DrawTextLayout(target,origin,layout,(ID2D1Brush*)brush,D2D1_DRAW_TEXT_OPTIONS_CLIP);
-        ID2D1HwndRenderTarget_PopAxisAlignedClip(target);
-    }
+    tint(rgb);
+    int result=draw_centered_block((ID2D1RenderTarget*)target,(ID2D1Brush*)brush,layout,x,y,w,h);
     if(temporary)IDWriteTextLayout_Release(layout);
-    return SUCCEEDED(hr);
+    return result;
 }
 // Center each wrapped line horizontally. Center the full paragraph vertically
 // when it fits; for overflow keep the first line visible and clip excess below.

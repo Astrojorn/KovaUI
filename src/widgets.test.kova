@@ -298,3 +298,27 @@ test "static text opt-in validates stable IDs, live setting and NUL-free UTF16 n
     testing::expect(ui->accessible_label(7, bounds, "Text over disabled"))
     testing::expect(ui->event(click(5, 5)).id == 0 && ui.focus_id() == 0)
 }
+
+test "compact labels are opt-in and preserve accessible static semantics and full bounds" {
+    var ui = Ui.new()
+    let bounds = Rect.new(0, 0, 100, 18)
+    ui->label(bounds, "Legacy")
+    ui->compact_label(bounds, "Private")
+    testing::expect(!ui.items[0].compact && ui.items[0].id == 0)
+    testing::expect(ui.items[1].compact && ui.items[1].id == 0)
+    testing::expect(ui->button(1, bounds, "Button", true))
+    testing::expect(ui->accessible_label(2, bounds, "Regular"))
+    testing::expect(ui->accessible_compact_label(3, bounds, "Compact"))
+    testing::expect(ui->accessible_compact_status(4, bounds, "Status", LIVE_POLITE))
+    testing::expect(!ui.items[3].compact && ui.items[4].compact && ui.items[5].compact)
+    testing::expect(ui.items[4].live_setting == LIVE_OFF && ui.items[5].live_setting == LIVE_POLITE)
+    testing::expect(
+        ui.items[5].enabled && !ui.items[5].custom_painted && !ui.items[5].interactive(),
+    )
+    testing::expect(ui.control_state(4).bounds.h == 18 && !ui->focus(4))
+    testing::expect(!ui->accessible_compact_status(4, bounds, "Duplicate", LIVE_OFF))
+    testing::expect(!ui->accessible_compact_status(5, bounds, "Bad live", 3))
+    testing::expect(!ui->accessible_compact_label(6, bounds, ""))
+    testing::expect(ui.count() == 6)
+    testing::expect(ui->event(click(5, 5)).id == 1)
+}

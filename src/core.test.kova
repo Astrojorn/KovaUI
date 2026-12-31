@@ -83,3 +83,14 @@ test "pointer release predicates preserve legacy and exclusive double terminal e
     testing::expect(right_double.is_pointer_release() && !right_double.is_left_release())
     testing::expect(!down.is_pointer_release() && !down.is_left_release())
 }
+
+test "compact label bounds retain horizontal padding and the full short row height" {
+    let row = Rect.new(10, 20, 160, 18)
+    let compact: Rect = row.compact_label_bounds()
+    let old: Rect = row.inset(3)
+    testing::expect(compact.x == old.x && compact.w == old.w)
+    testing::expect(compact.y == 20 && compact.h == 18 && old.y == 23 && old.h == 12)
+    let too_narrow = Rect.new(0, 0, 6, 18).compact_label_bounds()
+    testing::expect(too_narrow.w == 0 && too_narrow.h == 0)
+    testing::expect(Rect.new(0, 0, 100, 0).compact_label_bounds().h == 0)
+}
