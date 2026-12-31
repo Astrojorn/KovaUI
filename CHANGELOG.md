@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- Development checkpoint KUI-25 76b66a3, source version 0.36.0: one focused release test of 158 registered on branch ab16eba, 160 after integration (159 KUI-24 +1), check/build and native hidden selectable list provider. KUI-24 main check/2 focal and KUI-23 2/2 focal; prior KUI-22 155/155 full not re-run. [Validation](docs/VALIDATION-UNRELEASED.md) and [panel](painel-tecnico/index.html); no new release or performance claim.
+- Development checkpoint KUI-26 c690998, source version 0.36.0: 2/2 focused release of 162 registered (160 +2) on branch 74ceb03, check, native hidden COM provider and C17 Werror. Prior full KUI-22 155/155 not re-run; native Tab/List focal regressions pass. [Validation](docs/VALIDATION-UNRELEASED.md) and [panel](painel-tecnico/index.html); no new release or performance claim.
+
+- Native consumer-painted UIA Menu/MenuItem, actual Invoke or ExpandCollapse only when appropriate, session-bound runtime identity/typed requests/focus and stale dismissal revocation. [Contract](docs/MENU-ACCESSIBILITY.md).
 
 - Native consumer-painted UIA List/ListItem with Selection/SelectionItem, empty/single/multi selection, immutable replace/add/remove actions, actual fragment hierarchy and shared 128-node budget. [Contract](docs/canvas-selection-accessibility.md).
 

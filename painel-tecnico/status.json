@@ -4,12 +4,12 @@
   "subtitle": "Toolkit nativo 2D • Windows x64 • Kova",
   "date": "31/12/2026",
   "sourceVersion": "0.36.0",
-  "checkpoint": "Unreleased; KUI-25 integrado, 1/1 focal branch; suite integral anterior KUI-22",
-  "validatedRevision": "76b66a35bd796be73b1e2f9e7a0cb7c1b00c13be",
+  "checkpoint": "Unreleased; KUI-26 integrado, 2/2 focais branch; suite integral anterior KUI-22",
+  "validatedRevision": "c690998d2d5acce4975aaa3512300baae7f3797f",
   "publication": "Local; não é release nem novo pacote publicado",
-  "modelPassed": 1,
-  "modelTotal": 1,
-  "nativeChecks": 13,
+  "modelPassed": 2,
+  "modelTotal": 2,
+  "nativeChecks": 14,
   "milestones": [
     {
       "id": "KUI-15",
@@ -123,6 +123,17 @@
       "proof": "Branch ab16eba: 1/1 focal de 158 cadastrados, check/build widgets, COM hidden multiselect/stale/disabled/no Invoke. PKMS ce35054 check/build: L1 visible/clip/chrome, focus ring, revisao/path guard; sem GUI.",
       "limit": "Somente cards visiveis dentro do orcamento, sem inventar selecao fora do viewport. Host publica modelo; nenhum editor/arquivo muda. Cliente UIA externo/Narrator e custo real ainda nao medidos.",
       "link": "../docs/canvas-selection-accessibility.md"
+    },
+    {
+      "id": "KUI-26",
+      "title": "Menu/MenuItem nativos",
+      "commit": "c690998d2d5acce4975aaa3512300baae7f3797f",
+      "tests": 2,
+      "testScope": "2/2 focais de 162 cadastrados",
+      "description": "UIA Menu/MenuItem semânticos, Invoke em folha, ExpandCollapse somente submenu real; sessão, foco e ações tipadas.",
+      "proof": "Branch 74ceb03: check, 2/2 release, provider COM hidden C17 Werror; regressões Tab/List; PKMS cb0d092 build e 15/15 foco observados.",
+      "limit": "Sem MenuOpened/MenuClosed automático, sem trap modal automático neste marco; cliente externo/Narrator não testado, 128 nós compartilhados.",
+      "link": "../docs/MENU-ACCESSIBILITY.md"
     }
   ],
   "validation": [
@@ -215,7 +226,11 @@
     {
       "label": "UIA rich geometry (opt-in)",
       "href": "../docs/RICH-ACCESS-GEOMETRY.md"
+    },
+    {
+      "label": "Menu/MenuItem nativos",
+      "href": "../docs/MENU-ACCESSIBILITY.md"
     }
   ],
-  "modelScope": "KUI-25: 1/1 focal de 158 cadastrados na branch; 160 integrados (159 KUI-24 +1). 155/155 anterior KUI-22."
+  "modelScope": "KUI-26: 2/2 focais de 162 cadastrados na branch e integração (160 KUI-25 +2). 155/155 integral anterior KUI-22."
 }
