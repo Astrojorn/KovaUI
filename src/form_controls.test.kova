@@ -1,0 +1,41 @@
+import std::testing
+
+test "slider snaps signed range, clamps, capture and invalid config" {
+    let candidate: ?Slider = Slider.new(-10, 10, 5, -3)
+    testing::expect(candidate != null && Slider.new(0, 10, 3, 0) == null)
+    if candidate != null {
+        var s: Slider = candidate
+        testing::expect(s.value() == -5 && s->adjust(1) && s.value() == 0)
+        testing::expect(s->set_fraction(0.9) && s.value() == 10)
+        testing::expect(s->begin(Rect.new(0, 0, 100, 20), Point{ x: 20, y: 10 }) && s.value() == -5)
+        testing::expect(
+            s->drag(Rect.new(0, 0, 100, 20), Point{ x: -50, y: 10 }) && s.value() == -10,
+        )
+        s->stop()
+        testing::expect(!s->drag(Rect.new(0, 0, 100, 20), Point{ x: 100, y: 10 }))
+    }
+}
+
+test "choice selector validates options, keeps old selection on rejection" {
+    var s = ChoiceSelect.new()
+    let options: [3]ChoiceItem = [
+        ChoiceItem{ id: 1, label: "Compact", enabled: true },
+        ChoiceItem{ id: 2, label: "Normal", enabled: true },
+        ChoiceItem{ id: 3, label: "Disabled", enabled: false },
+    ]
+    testing::expect(s->configure(options, 2) && s.selected() == 2 && s.label() == "Normal")
+    testing::expect(!s->choose(3) && s.selected() == 2 && s->choose(1))
+    testing::expect(
+        !s->configure([1]ChoiceItem([ChoiceItem{ id: 3, label: "No", enabled: false }]), 3)
+        && s.selected() == 1,
+    )
+}
+
+test "confirmation result is explicit single-use and cancel never confirms" {
+    var d = ConfirmDialog.new()
+    testing::expect(d->show() && !d->show() && d.is_open())
+    testing::expect(
+        d->resolve(false) && !d.is_open() && d->take_result() == 2 && d->take_result() == 0,
+    )
+    testing::expect(d->show() && d->resolve(true) && d->take_result() == 1 && !d->resolve(true))
+}

@@ -18,6 +18,13 @@ struct Workbench {
     table_area: kovaui::Rect,
     table_track: kovaui::Rect,
     table_focus: bool,
+    slider: kovaui::Slider,
+    slider_track: kovaui::Rect,
+    density: kovaui::ChoiceSelect,
+    dialog: kovaui::ConfirmDialog,
+    dialog_focus: bool,
+    restore_focus: bool,
+    dialog_status: i32,
 }
 
 fn Workbench.new() Workbench {
@@ -30,6 +37,15 @@ fn Workbench.new() Workbench {
     tabs->add(200, 2, "Inspector", true)
     tabs->add(201, 2, "Resources", true)
     tabs->add(20, 0, "Notes", true)
+    var density = kovaui::ChoiceSelect.new()
+    density->configure(
+        [3]kovaui::ChoiceItem([
+            kovaui::ChoiceItem{ id: 300, label: "Compact", enabled: true },
+            kovaui::ChoiceItem{ id: 301, label: "Normal", enabled: true },
+            kovaui::ChoiceItem{ id: 302, label: "Comfortable", enabled: true },
+        ]),
+        301,
+    )
     return Workbench{
         split: kovaui::SplitPane.new(0.32),
         body: rect,
@@ -44,7 +60,36 @@ fn Workbench.new() Workbench {
         table_area: rect,
         table_track: rect,
         table_focus: false,
+        slider: kovaui::Slider.percent(),
+        slider_track: rect,
+        density: own density,
+        dialog: kovaui::ConfirmDialog.new(),
+        dialog_focus: false,
+        restore_focus: false,
+        dialog_status: 0,
     }
+}
+
+fn (w: mut Workbench)->pick(id: u32) {
+    if w.menu_group == 3 {
+        w.density->choose(id)
+    } else {
+        w.tabs->select(id)
+    }
+}
+
+fn (w: mut Workbench)->resolve_dialog(confirm: bool) {
+    if !w.dialog->resolve(confirm) {
+        return
+    }
+    w.dialog_status = w.dialog->take_result()
+    if confirm {
+        w.split = kovaui::SplitPane.new(0.32)
+        w.slider = kovaui::Slider.percent()
+        w.density->choose(301)
+        w.table = kovaui::VirtualTable.new()
+    }
+    w.restore_focus = true
 }
 
 fn (w: mut Workbench)->compose(ui: mut kovaui::Ui, area: kovaui::Rect, theme: kovaui::Theme) {
@@ -103,12 +148,34 @@ fn (w: mut Workbench)->compose(ui: mut kovaui::Ui, area: kovaui::Rect, theme: ko
         .inset(10)
         .column(
             6,
-            [3]kovaui::Slot([kovaui::Slot.fixed(28), kovaui::Slot.fixed(36), kovaui::Slot.flex(1)]),
+            [7]kovaui::Slot([
+                kovaui::Slot.fixed(28),
+                kovaui::Slot.fixed(36),
+                kovaui::Slot.fixed(24),
+                kovaui::Slot.fixed(18),
+                kovaui::Slot.fixed(32),
+                kovaui::Slot.fixed(36),
+                kovaui::Slot.flex(1),
+            ]),
         )
     )
     ui->label(n[0], "Workspace")
-    ui->button(3, n[1], "Overview", true)
-    ui->label(n[2], "Resizable navigation pane")
+    ui->compact_button(1003, n[1], "Density: ${w.density.label()}", true)
+    if w.menu_group == 3 {
+        w.group_rect = n[1]
+    }
+    ui->label(n[2], "Row scale ${w.slider.value()}%")
+    w.slider_track = n[3]
+    ui->panel(n[3])
+    ui->divider(kovaui::Rect.new(n[3].x, n[3].y, n[3].w * w.slider.fraction(), n[3].h))
+    let controls: List<kovaui::Rect> = n[4].row(
+        4,
+        [2]kovaui::Slot([kovaui::Slot.flex(1), kovaui::Slot.flex(1)]),
+    )
+    ui->compact_button(6, controls[0], "Decrease", true)
+    ui->compact_button(7, controls[1], "Increase", true)
+    ui->button(8, n[5], "Reset view", true)
+    ui->label(n[6], "Resizable navigation pane")
     let grid: ?kovaui::Grid = (
         panes.second
         .inset(14)
@@ -147,7 +214,14 @@ fn (w: mut Workbench)->compose(ui: mut kovaui::Ui, area: kovaui::Rect, theme: ko
             )
             w.table_area = sections[0]
             w.table_track = sections[1]
-            w.table->configure(10000, 28, w.table_area.h)
+            var base: f32 = 28
+            if w.density.selected() == 300 {
+                base = 22
+            }
+            if w.density.selected() == 302 {
+                base = 36
+            }
+            w.table->configure(10000, base + f32(w.slider.value() - 50) / 10, w.table_area.h)
             let visible: kovaui::Range = w.table.visible()
             for i in visible.first..<visible.end {
                 let r: ?kovaui::Rect = w.table.row(w.table_area, i)
@@ -233,7 +307,60 @@ fn (w: mut Workbench)->compose(ui: mut kovaui::Ui, area: kovaui::Rect, theme: ko
     if w.split.dragging() {
         panes.divider.inset(2).fill(1, theme.accent)
     }
-    ui.draw(theme)
+    if w.dialog.is_open() {
+        // Paint but do not publish the underlying controls. Modal provider contains only dialog
+        // controls.
+        ui.paint(theme)
+        area.fill_argb(0, 0x90000000)
+        var width: f32 = 400
+        if area.w - 24 < width {
+            width = area.w - 24
+        }
+        var height: f32 = 156
+        if area.h - 24 < height {
+            height = area.h - 24
+        }
+        let card = kovaui::Rect.new(
+            area.x + (area.w - width) / 2,
+            area.y + (area.h - height) / 2,
+            width,
+            height,
+        )
+        ui->clear()
+        ui->panel(card)
+        let lines: List<kovaui::Rect> = (
+            card
+            .inset(12)
+            .column(
+                6,
+                [3]kovaui::Slot([
+                    kovaui::Slot.fixed(30),
+                    kovaui::Slot.flex(1),
+                    kovaui::Slot.fixed(36),
+                ]),
+            )
+        )
+        ui->label(lines[0], "Reset workspace view?")
+        ui->label(lines[1], "Reset split, row settings and selected record. No file changes.")
+        let buttons: List<kovaui::Rect> = lines[2].row(
+            8,
+            [2]kovaui::Slot([kovaui::Slot.flex(1), kovaui::Slot.flex(1)]),
+        )
+        ui->button(9001, buttons[0], "Cancel", true)
+        ui->button(9002, buttons[1], "Reset", true)
+        ui->finish_layout()
+        if w.dialog_focus {
+            ui->focus(9001)
+        }
+        w.dialog_focus = false
+        ui.draw(theme)
+    } else {
+        if w.restore_focus {
+            ui->focus(8)
+        }
+        w.restore_focus = false
+        ui.draw(theme)
+    }
     var compact: i32 = 0
     if panes.compressed {
         compact = 1
@@ -248,7 +375,7 @@ fn (w: mut Workbench)->compose(ui: mut kovaui::Ui, area: kovaui::Rect, theme: ko
         scrolling = 1
     }
     kovaui::set_title(
-        "KovaUI / Toolkit - split ${i32(panes.first.w)}, divider ${i32(panes.divider.x)}:${i32(panes.divider.y)}:${i32(panes.divider.h)}, ratio ${i32(w.split.fraction()*1000)}, compressed ${compact}, dragging ${dragging}, focus ${ui.focus_id()}, tab ${w.tabs.selected()}, menu ${w.menu_group}/${w.popup.count()}/${w.popup.first_index()}, table ${visible.first}:${visible.end}/${w.table.row_count()}, row ${w.table.selected_index()}, offset ${i64(w.table.scroll.offset())}, track ${i32(w.table_track.x)}:${i32(w.table_track.y)}:${i32(w.table_track.h)}, scrolling ${scrolling}, cursor ${w.popup.focused()}",
+        "KovaUI / Toolkit - split ${i32(panes.first.w)}, divider ${i32(panes.divider.x)}:${i32(panes.divider.y)}:${i32(panes.divider.h)}, ratio ${i32(w.split.fraction()*1000)}, compressed ${compact}, dragging ${dragging}, focus ${ui.focus_id()}, tab ${w.tabs.selected()}, menu ${w.menu_group}/${w.popup.count()}/${w.popup.first_index()}, table ${visible.first}:${visible.end}/${w.table.row_count()}, row ${w.table.selected_index()}, offset ${i64(w.table.scroll.offset())}, track ${i32(w.table_track.x)}:${i32(w.table_track.y)}:${i32(w.table_track.h)}, scrolling ${scrolling}, density ${w.density.selected()}, slider ${w.slider.value()}, slidertrack ${i32(w.slider_track.x)}:${i32(w.slider_track.y)}:${i32(w.slider_track.w)}, dialog ${w.dialog.is_open()}/${w.dialog_status}, cursor ${w.popup.focused()}",
     )
 }
 
@@ -266,6 +393,9 @@ fn main() u8 {
             break
         }
         if e.kind == kovaui::EVENT_DRAW {
+            if w.slider.dragging() && !kovaui::pointer_captured() {
+                w.slider->stop()
+            }
             if w.table.scroll.dragging() && !kovaui::pointer_captured() {
                 w.table.scroll->stop()
             }
@@ -282,6 +412,49 @@ fn main() u8 {
                 break
             }
             continue
+        }
+        if w.dialog.is_open() {
+            if e.kind == kovaui::EVENT_KEY && e.value == 27 {
+                w->resolve_dialog(false)
+                kovaui::invalidate()
+                continue
+            }
+            let dialog_action: kovaui::Action = ui->event(e)
+            if dialog_action.id == 9001 || dialog_action.id == 9002 {
+                w->resolve_dialog(dialog_action.id == 9002)
+            }
+            if dialog_action.redraw {
+                kovaui::invalidate()
+            }
+            continue
+        }
+        if !w.popup.is_open() {
+            if (
+                e.kind == kovaui::EVENT_POINTER_DOWN
+                && e.value == 1
+                && w.slider->begin(w.slider_track, kovaui::Point{ x: e.x, y: e.y })
+            ) {
+                kovaui::invalidate()
+                continue
+            }
+            if w.slider.dragging() {
+                if e.kind == kovaui::EVENT_POINTER_MOVE {
+                    w.slider->drag(w.slider_track, kovaui::Point{ x: e.x, y: e.y })
+                    kovaui::invalidate()
+                    continue
+                }
+                if (
+                    e.kind == kovaui::EVENT_POINTER_UP
+                    || e.kind == kovaui::EVENT_POINTER_CANCEL
+                    || e.kind == kovaui::EVENT_CLICK
+                    || (e.kind == kovaui::EVENT_KEY && e.value == 27)
+                ) {
+                    w.slider->stop()
+                    kovaui::cancel_pointer_capture()
+                    kovaui::invalidate()
+                    continue
+                }
+            }
         }
         if w.popup.is_open() {
             if e.kind == kovaui::EVENT_KEY && e.value == 27 {
@@ -300,7 +473,7 @@ fn main() u8 {
             if e.kind == kovaui::EVENT_KEY && (e.value == 13 || e.value == 32) {
                 let id: u32 = w.popup.focused()
                 if w.popup->activate(id) {
-                    w.tabs->select(id)
+                    w->pick(id)
                     ui->focus(1000 + w.menu_group)
                     w.menu_group = 0
                     kovaui::invalidate()
@@ -415,21 +588,26 @@ fn main() u8 {
             break
         }
         let action: kovaui::Action = ui->event(e)
-        if action.id >= 1001 && action.id <= 1002 {
+        if action.id >= 1001 && action.id <= 1003 {
             let group: u32 = action.id - 1000
             if w.popup.is_open() && w.menu_group == group {
                 w.popup->close()
                 w.menu_group = 0
             } else {
-                let items: List<kovaui::ChoiceItem> = w.tabs.group_items(group)
-                if w.popup->show(items, w.tabs.selected()) {
+                var items: List<kovaui::ChoiceItem> = w.tabs.group_items(group)
+                var selection: u32 = w.tabs.selected()
+                if group == 3 {
+                    items = w.density.options()
+                    selection = w.density.selected()
+                }
+                if w.popup->show(items, selection) {
                     w.menu_group = group
                     w.menu_focus = true
                 }
             }
         } else if w.popup.is_open() && action.id != 0 {
             if w.popup->activate(action.id) {
-                w.tabs->select(action.id)
+                w->pick(action.id)
                 ui->focus(1000 + w.menu_group)
                 w.menu_group = 0
             } else {
@@ -447,6 +625,18 @@ fn main() u8 {
         }
         if action.id == 4 || action.id == 5 {
             w.table->page(action.id == 5)
+        }
+        if action.id == 6 || action.id == 7 {
+            var step: i32 = 1
+            if action.id == 6 {
+                step = -1
+            }
+            w.slider->adjust(step)
+        }
+        if action.id == 8 {
+            w.dialog->show()
+            w.dialog_status = 0
+            w.dialog_focus = true
         }
         if action.id == 1 {
             w.split->adjust(-0.05)

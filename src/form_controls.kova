@@ -1,0 +1,183 @@
+import std::math
+
+pub struct Slider {
+    lower: i32,
+    upper: i32,
+    increment: i32,
+    current: i32,
+    captured: bool,
+}
+
+pub fn Slider.percent() Slider {
+    return Slider{ lower: 0, upper: 100, increment: 5, current: 50, captured: false }
+}
+
+pub fn Slider.new(lower: i32, upper: i32, step: i32, value: i32) ?Slider {
+    let width: i64 = i64(upper) - i64(lower)
+    if width <= 0 || width > 1000000 || step <= 0 || width % i64(step) != 0 {
+        return null
+    }
+    var s = Slider{ lower: lower, upper: upper, increment: step, current: lower, captured: false }
+    s->set_value(value)
+    return s
+}
+
+pub fn (s: Slider).value() i32 {
+    return s.current
+}
+
+pub fn (s: Slider).fraction() f32 {
+    return f32(i64(s.current) - i64(s.lower)) / f32(i64(s.upper) - i64(s.lower))
+}
+
+pub fn (s: Slider).dragging() bool {
+    return s.captured
+}
+
+pub fn (s: mut Slider)->set_value(value: i32) bool {
+    var v: i64 = i64(value)
+    if v < i64(s.lower) {
+        v = i64(s.lower)
+    }
+    if v > i64(s.upper) {
+        v = i64(s.upper)
+    }
+    let offset: i64 = v - i64(s.lower)
+    let snap: i64 = (
+        (offset + i64(s.increment) / 2) / i64(s.increment) * i64(s.increment) + i64(s.lower)
+    )
+    let next: i32 = i32(snap)
+    let changed: bool = next != s.current
+    s.current = next
+    return changed
+}
+
+pub fn (s: mut Slider)->adjust(steps: i32) bool {
+    var target: i64 = i64(s.current) + i64(steps) * i64(s.increment)
+    if target < i64(s.lower) {
+        target = i64(s.lower)
+    }
+    if target > i64(s.upper) {
+        target = i64(s.upper)
+    }
+    return s->set_value(i32(target))
+}
+
+pub fn (s: mut Slider)->set_fraction(fraction: f32) bool {
+    if !math::is_finite(fraction) {
+        return false
+    }
+    let t: f64 = f64(clamp_fraction(fraction))
+    let n: i64 = i64(t * f64(i64(s.upper) - i64(s.lower)) + 0.5) + i64(s.lower)
+    return s->set_value(i32(n))
+}
+
+pub fn (s: mut Slider)->begin(track: Rect, p: Point) bool {
+    if !track.contains(p.x, p.y) || track.w <= 0 {
+        return false
+    }
+    s.captured = true
+    s->set_fraction((p.x - track.x) / track.w)
+    return true
+}
+
+pub fn (s: mut Slider)->drag(track: Rect, p: Point) bool {
+    if !s.captured || track.w <= 0 {
+        return false
+    }
+    return s->set_fraction((p.x - track.x) / track.w)
+}
+
+pub fn (s: mut Slider)->stop() {
+    s.captured = false
+}
+
+pub struct ChoiceSelect {
+    items: List<ChoiceItem>,
+    active: u32,
+}
+
+pub fn ChoiceSelect.new() ChoiceSelect {
+    return ChoiceSelect{ items: List<ChoiceItem>.new(), active: 0 }
+}
+
+pub fn (s: ChoiceSelect).selected() u32 {
+    return s.active
+}
+
+pub fn (s: ChoiceSelect).label() String {
+    for item in s.items {
+        if item.id == s.active {
+            return item.label.clone()
+        }
+    }
+    return ""
+}
+
+pub fn (s: ChoiceSelect).options() List<ChoiceItem> {
+    return s.items.clone()
+}
+
+pub fn (s: mut ChoiceSelect)->configure(items: []ChoiceItem, preferred: u32) bool {
+    var check = PopupMenu.new()
+    if !check->show(items, preferred) {
+        return false
+    }
+    var copy_items = List<ChoiceItem>.new()
+    for item in items {
+        copy_items->push(item.clone())
+    }
+    s.items = own copy_items
+    s.active = check.focused()
+    return true
+}
+
+pub fn (s: mut ChoiceSelect)->choose(id: u32) bool {
+    for item in s.items {
+        if item.id == id && item.enabled {
+            s.active = id
+            return true
+        }
+    }
+    return false
+}
+
+pub struct ConfirmDialog {
+    opened: bool,
+    result: i32,
+}
+
+pub fn ConfirmDialog.new() ConfirmDialog {
+    return ConfirmDialog{ opened: false, result: 0 }
+}
+
+pub fn (d: ConfirmDialog).is_open() bool {
+    return d.opened
+}
+
+pub fn (d: mut ConfirmDialog)->show() bool {
+    if d.opened {
+        return false
+    }
+    d.opened = true
+    d.result = 0
+    return true
+}
+
+pub fn (d: mut ConfirmDialog)->resolve(confirm: bool) bool {
+    if !d.opened {
+        return false
+    }
+    d.opened = false
+    d.result = 2
+    if confirm {
+        d.result = 1
+    }
+    return true
+}
+
+pub fn (d: mut ConfirmDialog)->take_result() i32 {
+    let result: i32 = d.result
+    d.result = 0
+    return result
+}

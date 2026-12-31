@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.31.0 - Form controls and modal confirmation
+
+- Reusable bounded slider, choice selector and single-use confirmation model with explicit outcomes.
+- Workbench combobox and slider adjust real row layout; Reset view modal isolates UIA and accepts/cancels explicitly.
+- 110 tests, release build and real UIA/GUI form integration.
+
 ## 0.30.0 - Virtual table and scrollbar
 
 - High precision bounded scroll, capture, thumb geometry and virtual row selection/reveal. Up to a million addressable rows, at most 80 visible rows.
