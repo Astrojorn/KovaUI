@@ -1,0 +1,66 @@
+import std::testing
+
+test "explicit blur clears widget focus without action and preserves registered identities" {
+    var ui = Ui.new()
+    testing::expect(ui->button(1, Rect.new(0, 0, 60, 30), "existing", true))
+    testing::expect(ui->focus(1) && ui.focus_id() == 1)
+    testing::expect(ui->blur() && ui.focus_id() == 0 && ui.count() == 1)
+    testing::expect(!ui->blur())
+    testing::expect(ui->focus(1))
+    ui->clear()
+    testing::expect(ui->button(1, Rect.new(0, 0, 60, 30), "existing", true))
+    ui->finish_layout()
+    testing::expect(ui.focus_id() == 1)
+    testing::expect(ui->blur() && ui.focus_id() == 0)
+}
+
+test "semantic tabs are hierarchical single selection and typed access requests stay immutable" {
+    var ui = Ui.new()
+    let area: Rect = Rect.new(0, 0, 300, 40)
+    testing::expect(ui->custom_tab_list(10, area, "Tabs", true))
+    testing::expect(!ui->custom_tab_item(11, 9, Rect.new(0, 0, 80, 30), "Missing", true, true))
+    testing::expect(ui->custom_tab_item(11, 10, Rect.new(0, 0, 80, 30), "One", true, true))
+    testing::expect(!ui->custom_tab_item(12, 10, Rect.new(80, 0, 80, 30), "Two", true, true))
+    testing::expect(ui->custom_tab_item(12, 10, Rect.new(80, 0, 80, 30), "Two", true, false))
+    testing::expect(ui->button(20, Rect.new(200, 0, 80, 30), "Button", true))
+    testing::expect(!ui->focus(10))
+    testing::expect(ui->focus_next(false) && ui.focus_id() == 11)
+    testing::expect(ui->focus_next(false) && ui.focus_id() == 12)
+    testing::expect(ui.control_state(11).checked == 1 && ui.control_state(12).checked == 0)
+    testing::expect(
+        ui->event(
+            Event{ kind: EVENT_ACCESS_SELECT_ADD, x: 0, y: 0, width: 0, height: 0, value: 12, .. },
+        ).id
+        == 0,
+    )
+    let request = Event{ kind: EVENT_ACCESS_SELECT, x: 0, y: 0, width: 0, height: 0, value: 12, .. }
+    testing::expect(ui->event(request).id == 12 && ui.focus_id() == 12)
+    testing::expect(ui.control_state(11).checked == 1 && ui.control_state(12).checked == 0)
+    testing::expect(
+        ui->event(
+            Event{ kind: EVENT_ACCESS_ACTION, x: 0, y: 0, width: 0, height: 0, value: 12, .. },
+        ).id
+        == 0,
+    )
+    testing::expect(
+        ui->event(
+            Event{ kind: EVENT_ACCESS_SELECT, x: 0, y: 0, width: 0, height: 0, value: 20, .. },
+        ).id
+        == 0,
+    )
+    testing::expect(
+        ui->event(
+            Event{ kind: EVENT_ACCESS_ACTION, x: 0, y: 0, width: 0, height: 0, value: 20, .. },
+        ).id
+        == 20,
+    )
+    testing::expect(ui->custom_tab_list(30, area, "Disabled tabs", false))
+    testing::expect(ui->custom_tab_item(31, 30, Rect.new(0, 0, 80, 30), "Disabled", true, true))
+    testing::expect(!ui.control_state(31).enabled && !ui->focus(31))
+    testing::expect(
+        ui->event(
+            Event{ kind: EVENT_ACCESS_SELECT, x: 0, y: 0, width: 0, height: 0, value: 31, .. },
+        ).id
+        == 0,
+    )
+}

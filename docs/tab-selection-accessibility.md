@@ -1,0 +1,24 @@
+# Explicit UI focus and native single-selection tabs
+
+## Consumer API
+
+- `ui->blur() -> bool` explicitly clears logical widget focus. It returns true only when focus changed; invalidate/repaint and publish accessibility as normal. It does not synthesize mouse input, activate another widget, transfer OS-window focus or disable the application's text/IME state. The host owns the last two decisions. Stable nonzero widget IDs are unchanged.
+- `ui->custom_tab_list(id, bounds, accessible_name, enabled)` registers a consumer-painted semantic UIA Tab container (not a keyboard focus stop). Register before its TabItem children.
+- `ui->custom_tab_item(id, parent, bounds, accessible_name, enabled, selected)` registers a consumer-painted TabItem. IDs must be unique positive 31-bit values, name valid and at most 255 UTF-16 units, finite positive bounds; parent must be a registered Tab list. Group disabled implies child disabled. At most one selected child per group is accepted. A visible list with no currently selected item is valid, e.g. when active item is outside a virtualized viewport. Keep the ID for the same logical item across renders. `control_state(id).checked` is 1 for selected tabs.
+- Paint labels and visible keyboard focus yourself, just as for custom buttons. Host navigation, rendering, placement, clipping, model revisions and reflow remain the host's responsibility.
+
+## Windows UI Automation
+
+Real server-side provider roles:
+- Tab: `UIA_TabControlTypeId`, `ISelectionProvider` (single-selection, reports the currently published child or an empty SAFEARRAY; IsSelectionRequired is true while a selected child is present).
+- TabItem: `UIA_TabItemControlTypeId`, `ISelectionItemProvider` (IsSelected, SelectionContainer, Select, AddToSelection and RemoveFromSelection). No false Invoke or Toggle interface. Selected TabItem removal fails with invalid operation; its host must choose a replacement/current tab. AddToSelection fails when another child is selected.
+- Parent/children/sibling fragment navigation respects the Tab container instead of the flat root. TabItem's SelectionContainer returns that same provider ID. RuntimeId remains [append, window ID, widget ID]; AutomationId remains kui-&lt;id&gt;.
+- Selection requests are asynchronous and typed: `EVENT_ACCESS_SELECT=25`, `EVENT_ACCESS_SELECT_ADD=26`. Pass both to `Ui.event` and apply the resulting Action through the same guarded application logic as a normal tab click. Select does not set a selected bit at the native or KovaUI layer; that is visible only after the host commits and registers the new selection. Disabled, stale-role and already-selected targets are rejected/no-op; additive requests are rechecked at both Win32 dispatch and Ui event processing. An old Invoke request cannot activate a TabItem that replaced a button ID.
+- Native property changed notifications are boolean SelectionItemIsSelected on retained children and SelectionIsSelectionRequired on retained groups; a retained child becoming selected raises UIA SelectionItem_ElementSelected. Initial registration/removal is silent, consistent with existing static Text policy. Blur publishes zero widget focus; when the HWND owns keyboard focus, GetFocus returns the root and a root focus event is emitted for an actual blur. Invalid/missing/disabled/noninteractive registered focus is cleared.
+- Existing Button, CheckBox, Text and Edit roles/patterns remain unchanged for existing registration methods. UIA snapshot stays bounded to 128 published elements; no changes to drawing or allocation strategy. Offscreen virtualization remains host responsibility; absent registered selection is reported empty rather than fabricated.
+
+## Evidence and limits
+
+Kova check, release build of widgets example, two focused Kova unit tests (blur and semantic tab routing) passed. A hidden synthetic HWND white-box COM test verifies actual ControlType, QueryInterface/GetPatternProvider, parent/sibling navigation, Selection SAFEARRAY and container, selected/disabled state, immutable typed request, additive conflict, focus normalization, stale/removed role and destroyed provider rejection. Existing native TextPattern action queue regression also passes. No displayed window or real application/user data was accessed. Real assistive technology integration (e.g. Narrator and external UIA client event subscription) and consumer app adoption require separate coordinated GUI QA.
+
+Example integration: render one container with a stable ID, register each visible tab title as a TabItem instead of a custom_button, and register auxiliary buttons (count badge, close or pin, icon) normally with their existing IDs. Route select event IDs to the host's existing tab activation action; do not infer group selection from focus. If the app currently fakes a click on the background to clear focus, replace only that behavior with ui.blur(), and let its own text/IME policy remain unchanged.

@@ -124,6 +124,21 @@ pub fn (ui: Ui).publish_accessibility() {
             if w.enabled {
                 enabled = 1
             }
+            if w.kind == KIND_TAB_LIST || w.kind == KIND_TAB_ITEM {
+                c::kui_access_add_tab(
+                    w.id,
+                    w.tab_parent,
+                    w.text.bytes(),
+                    w.text.len(),
+                    w.bounds.x,
+                    w.bounds.y,
+                    w.bounds.w,
+                    w.bounds.h,
+                    enabled,
+                    checked,
+                )
+                continue
+            }
             c::kui_access_add(
                 w.id,
                 w.kind,

@@ -23,6 +23,7 @@ int32_t kui_window_resolve_close(uint32_t id,uint32_t serial,int32_t accept);
 int32_t kui_menu_add(const char *group,const char *name,uint32_t command);
 void kui_access_begin(uint32_t focused);
 int32_t kui_access_add(uint32_t id,int32_t kind,const uint8_t *text,size_t len,float x,float y,float w,float h,int32_t enabled,int32_t checked);
+int32_t kui_access_add_tab(uint32_t id,uint32_t parent,const uint8_t *text,size_t len,float x,float y,float w,float h,int32_t enabled,int32_t selected);
 int32_t kui_access_add_text(uint32_t id,const uint8_t *text,size_t len,float x,float y,float w,float h,int32_t live_setting);
 int32_t kui_access_value(uint32_t id,const uint8_t *text,size_t len);
 int32_t kui_access_document(uint32_t id,const uint8_t *text,size_t len,const uint8_t *boundary,size_t left,size_t right);

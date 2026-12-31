@@ -20,6 +20,8 @@ const KIND_PROGRESS: i32 = 5
 const KIND_PANEL: i32 = 6
 const KIND_DIVIDER: i32 = 7
 const KIND_FIELD: i32 = 8
+const KIND_TAB_LIST: i32 = 9
+const KIND_TAB_ITEM: i32 = 10
 
 pub struct Theme {
     pub background: u32,
@@ -70,6 +72,7 @@ pub fn Theme.light() Theme {
 struct Widget {
     kind: i32,
     id: u32,
+    tab_parent: u32,
     bounds: Rect,
     text: String,
     enabled: bool,
@@ -133,6 +136,14 @@ pub fn (ui: mut Ui)->focus(id: u32) bool {
     return false
 }
 
+// Explicitly release widget focus without a fake pointer click or OS-window focus transfer. Next
+// publish_accessibility() exposes the current root focus; callers may invalidate on true.
+pub fn (ui: mut Ui)->blur() bool {
+    let changed: bool = ui.focused != 0
+    ui.focused = 0
+    return changed
+}
+
 pub fn (ui: Ui).focus_id() u32 {
     return ui.focused
 }
@@ -147,6 +158,7 @@ fn (w: Widget).control_kind() bool {
         || w.kind == KIND_CHECK
         || w.kind == KIND_TOGGLE
         || w.kind == KIND_FIELD
+        || w.kind == KIND_TAB_ITEM
     )
 }
 
@@ -181,6 +193,8 @@ fn (ui: mut Ui)->add(
             || kind == KIND_CHECK
             || kind == KIND_TOGGLE
             || kind == KIND_FIELD
+            || kind == KIND_TAB_LIST
+            || kind == KIND_TAB_ITEM
             || (kind == KIND_LABEL && id != 0)
         )
         && (id == 0 || ui.has_id(id))
@@ -195,6 +209,7 @@ fn (ui: mut Ui)->add(
         Widget{
             kind: kind,
             id: id,
+            tab_parent: 0,
             bounds: bounds,
             text: own text,
             enabled: enabled,
@@ -237,6 +252,82 @@ pub fn (ui: mut Ui)->custom_button(
         return false
     }
     ui.items[ui.items.len() - 1].custom_painted = true
+    return true
+}
+
+// Native semantic group for consumer-painted single-selection tabs. Register before items.
+// Container is not a focusable control; its child items are independently actionable.
+pub fn (ui: mut Ui)->custom_tab_list(
+    id: u32,
+    bounds: Rect,
+    accessible_name: own String,
+    enabled: bool,
+) bool {
+    if (
+        !tab_access_bounds(id, bounds)
+        || !static_text_name_valid(accessible_name)
+        || !ui->add(KIND_TAB_LIST, id, bounds, own accessible_name, enabled, false, 0)
+    ) {
+        return false
+    }
+    ui.items[ui.items.len() - 1].custom_painted = true
+    return true
+}
+
+fn tab_access_bounds(id: u32, bounds: Rect) bool {
+    return (
+        id > 0
+        && id <= 0x7fffffff
+        && bounds.w > 0
+        && bounds.h > 0
+        && math::is_finite(bounds.x)
+        && math::is_finite(bounds.y)
+        && math::is_finite(bounds.x + bounds.w)
+        && math::is_finite(bounds.y + bounds.h)
+    )
+}
+
+// The caller supplies selected from its own committed model. A Select request emits an Action; it
+// never changes the published selected state on its own. Parent must exist and only one registered
+// child may be selected. An empty selection is allowed for clipped/virtual lists.
+pub fn (ui: mut Ui)->custom_tab_item(
+    id: u32,
+    parent: u32,
+    bounds: Rect,
+    accessible_name: own String,
+    enabled: bool,
+    selected: bool,
+) bool {
+    if !tab_access_bounds(id, bounds) || !static_text_name_valid(accessible_name) {
+        return false
+    }
+    var parent_enabled = false
+    var found = false
+    for w in ui.items {
+        if w.id == parent && w.kind == KIND_TAB_LIST {
+            found = true
+            parent_enabled = w.enabled
+        }
+        if selected && w.kind == KIND_TAB_ITEM && w.tab_parent == parent && w.checked == 1 {
+            return false
+        }
+    }
+    if (
+        !found
+        || !ui->add(
+            KIND_TAB_ITEM,
+            id,
+            bounds,
+            own accessible_name,
+            enabled && parent_enabled,
+            selected,
+            0,
+        )
+    ) {
+        return false
+    }
+    ui.items[ui.items.len() - 1].custom_painted = true
+    ui.items[ui.items.len() - 1].tab_parent = parent
     return true
 }
 
@@ -333,6 +424,7 @@ pub fn (ui: mut Ui)->field_value(
         Widget{
             kind: KIND_FIELD,
             id: id,
+            tab_parent: 0,
             bounds: bounds,
             text: own name,
             enabled: enabled,
@@ -373,6 +465,7 @@ pub fn (ui: mut Ui)->field_document(
         Widget{
             kind: KIND_FIELD,
             id: id,
+            tab_parent: 0,
             bounds: bounds,
             text: own name,
             enabled: enabled,
@@ -415,6 +508,7 @@ pub fn (ui: mut Ui)->field_document_view(
         Widget{
             kind: KIND_FIELD,
             id: id,
+            tab_parent: 0,
             bounds: bounds,
             text: own name,
             enabled: enabled,
@@ -614,14 +708,41 @@ pub fn (ui: mut Ui)->focus_next(reverse: bool) bool {
 }
 
 pub fn (ui: mut Ui)->event(e: Event) Action {
-    if e.kind == EVENT_ACCESS_ACTION || e.kind == EVENT_ACCESS_FOCUS {
+    if (
+        e.kind == EVENT_ACCESS_ACTION
+        || e.kind == EVENT_ACCESS_FOCUS
+        || e.kind == EVENT_ACCESS_SELECT
+        || e.kind == EVENT_ACCESS_SELECT_ADD
+    ) {
         for w in ui.items {
             if w.id == u32(e.value) && w.interactive() {
                 if e.kind == EVENT_ACCESS_FOCUS {
                     ui.focused = w.id
                     return Action{ redraw: true, .. }
                 }
-                if w.kind != KIND_FIELD {
+                if (
+                    (
+                        (e.kind == EVENT_ACCESS_SELECT || e.kind == EVENT_ACCESS_SELECT_ADD)
+                        && w.kind == KIND_TAB_ITEM
+                        && w.checked == 0
+                    )
+                    || (
+                        e.kind == EVENT_ACCESS_ACTION
+                        && w.kind != KIND_FIELD
+                        && w.kind != KIND_TAB_ITEM
+                    )
+                ) {
+                    if e.kind == EVENT_ACCESS_SELECT_ADD {
+                        for other in ui.items {
+                            if (
+                                other.kind == KIND_TAB_ITEM
+                                && other.tab_parent == w.tab_parent
+                                && other.checked == 1
+                            ) {
+                                return Action{ .. }
+                            }
+                        }
+                    }
                     ui.focused = w.id
                     return Action{ id: w.id, redraw: true }
                 }
@@ -783,6 +904,7 @@ pub fn (ui: mut Ui)->field_document_slice(
         Widget{
             kind: KIND_FIELD,
             id: id,
+            tab_parent: 0,
             bounds: visible,
             text: own name,
             enabled: enabled,
