@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- Development checkpoint KUI-24 9f08c33, source version 0.36.0: main check exit0, two focused release tests on branch bcb6bfd, 159 registered after integration; native hidden real rich snapshot and legacy action queue passed. KUI-23 2/2 focal; prior KUI-22 155/155 full not re-run. [Validation](docs/VALIDATION-UNRELEASED.md) and [panel](painel-tecnico/index.html); no new release or performance claim.
+- Development checkpoint KUI-25 76b66a3, source version 0.36.0: one focused release test of 158 registered on branch ab16eba, 160 after integration (159 KUI-24 +1), check/build and native hidden selectable list provider. KUI-24 main check/2 focal and KUI-23 2/2 focal; prior KUI-22 155/155 full not re-run. [Validation](docs/VALIDATION-UNRELEASED.md) and [panel](painel-tecnico/index.html); no new release or performance claim.
+
+- Native consumer-painted UIA List/ListItem with Selection/SelectionItem, empty/single/multi selection, immutable replace/add/remove actions, actual fragment hierarchy and shared 128-node budget. [Contract](docs/canvas-selection-accessibility.md).
 
 - Actual opt-in rich UI Automation geometry snapshot from real DWrite spans/paragraphs, UTF8/UTF16 mapped caret/rect/hit, clipping/scroll, visible ranges and current-layout revision-bound actions. Text-only fallback on unsupported geometry; no fake format attrs. External visible UIA client and Narrator still pending. [Contract](docs/RICH-ACCESS-GEOMETRY.md).
 

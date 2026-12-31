@@ -4,12 +4,12 @@
   "subtitle": "Toolkit nativo 2D • Windows x64 • Kova",
   "date": "31/12/2026",
   "sourceVersion": "0.36.0",
-  "checkpoint": "Unreleased; KUI-24 main check, 2/2 focais branch; suite integral anterior KUI-22",
-  "validatedRevision": "9f08c33312ab673bffac7e31b3f0a9a0c8787e6e",
+  "checkpoint": "Unreleased; KUI-25 integrado, 1/1 focal branch; suite integral anterior KUI-22",
+  "validatedRevision": "76b66a35bd796be73b1e2f9e7a0cb7c1b00c13be",
   "publication": "Local; não é release nem novo pacote publicado",
-  "modelPassed": 2,
-  "modelTotal": 2,
-  "nativeChecks": 12,
+  "modelPassed": 1,
+  "modelTotal": 1,
+  "nativeChecks": 13,
   "milestones": [
     {
       "id": "KUI-15",
@@ -112,10 +112,21 @@
       "proof": "Branch bcb6bfd check + 2/2 focais release, C Werror hidden provider real e legacy action queue; main 9f08c33 check. PKMS 18d9017: 14/14 focais, build desktop e hidden borrowed app exit0.",
       "limit": "Sem GUI visivel/cliente externo/Narrator; viewport visivel simulado apenas nos helpers focal hidden. 2 rich views/128 nodes, 4096 bytes/4097 cells, nenhuma geometria falsa ou estilo UIA inventado.",
       "link": "../docs/RICH-ACCESS-GEOMETRY.md"
+    },
+    {
+      "id": "KUI-25",
+      "title": "Canvas ListItem e multisselecao UIA",
+      "commit": "76b66a35bd796be73b1e2f9e7a0cb7c1b00c13be",
+      "tests": 1,
+      "testScope": "focal (160 integrados)",
+      "description": "List/ListItem + Selection/SelectionItem reais com multisselecao, IDs estaveis, replace/add/remove distintos, orcamento compartilhado de 128 nos, sem Invoke falso.",
+      "proof": "Branch ab16eba: 1/1 focal de 158 cadastrados, check/build widgets, COM hidden multiselect/stale/disabled/no Invoke. PKMS ce35054 check/build: L1 visible/clip/chrome, focus ring, revisao/path guard; sem GUI.",
+      "limit": "Somente cards visiveis dentro do orcamento, sem inventar selecao fora do viewport. Host publica modelo; nenhum editor/arquivo muda. Cliente UIA externo/Narrator e custo real ainda nao medidos.",
+      "link": "../docs/canvas-selection-accessibility.md"
     }
   ],
   "validation": [
-    "KUI-24 main check exit0, 2/2 focais release branch bcb6bfd; 159 testes cadastrados na integracao 9f08c33, suite integral nao repetida",
+    "KUI-25 main fonte integrada; branch ab16eba check/build + 1/1 focal de 158 cadastrados (160 integrados). KUI-24 main check e 2/2 focais anterior; KUI-22 155/155 integral, nao repetido.",
     "Rich spans WIC/DirectWrite offscreen",
     "Compact labels WIC 96/144 DPI",
     "Provider UIA estático headless",
@@ -126,7 +137,8 @@
     "KUI-21: native key lifecycle 14 checks hidden HWND A/B (branch)",
     "KUI-22: WIC real backgrounds/selection/glyph e legacy equivalence; hidden consumer mixed paragraph geometry/slot rollback (branch)",
     "KUI-23: provider COM hidden Tab/TabItem, single-selection, parent/siblings, foco claro, AddToSelection conflito/stale e TextPattern action regression.",
-    "KUI-24: hidden provider snapshot real mixed Unicode, clip/hit/visible math, reuse/action identity/text-only fallback; legacy action queue PASS; PKMS hidden borrowed app path PASS."
+    "KUI-24: hidden provider snapshot real mixed Unicode, clip/hit/visible math, reuse/action identity/text-only fallback; legacy action queue PASS; PKMS hidden borrowed app path PASS.",
+    "KUI-25: provider COM List/ListItem hidden real com SAFEARRAY multisselecao, replace/add/remove, disabled/stale, no Invoke. PKMS adocao check/build sem GUI."
   ],
   "comparative": [
     {
@@ -150,7 +162,7 @@
   ],
   "next": [
     "UIA rich real: cliente externo/Narrator, focus/scroll, reflow e limites em editor PKMS; habilitar somente geometria e acoes comprovadas.",
-    "Adotar e validar TabItem com cliente UIA/Narrator real no PKMS; expandir semantica UIA Canvas/documento, multi-DPI e testes de foco.",
+    "Validar TabItem e Canvas ListItem, multisselecao e foco com cliente UIA/Narrator real, multi-DPI e clipping; expandir semantica do documento conforme evidencias.",
     "Robustez: input, capture, cancelamento, recovery, soak e métricas de falhas.",
     "Benchmark ativo pareado 100/1000/4096 cards e frame presentation; separar toolkit/app.",
     "Layout/docking responsivo, caminho para 1.0 e pacote somente após revisão."
@@ -205,5 +217,5 @@
       "href": "../docs/RICH-ACCESS-GEOMETRY.md"
     }
   ],
-  "modelScope": "KUI-24: 2/2 focais release branch (157 cadastrados naquela base; 159 integrados KUI-24). 155/155 anterior KUI-22."
+  "modelScope": "KUI-25: 1/1 focal de 158 cadastrados na branch; 160 integrados (159 KUI-24 +1). 155/155 anterior KUI-22."
 }

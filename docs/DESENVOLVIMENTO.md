@@ -1,6 +1,6 @@
 # KovaUI — painel de desenvolvimento, 31/12/2026
 
-**Checkpoint local v0.36.0 + Unreleased KUI-24 (9f08c33): main check exit0; 2/2 focais release na branch, 159 testes cadastrados na integracao.** KUI-23 2/2 focais; KUI-22 155/155 release anterior (suite completa nao repetida). KUI-24 snapshot UIA rich, 12 verificacoes nativas acumuladas; nenhum cliente externo/Narrator, GUI visivel ou input global. Nao e pacote/release publicada.
+**Checkpoint local v0.36.0 + Unreleased KUI-25 (76b66a3): 1/1 focal release de 158 cadastrados na branch, 160 integrados (159 KUI-24 +1).** KUI-24 main check e 2/2 focais, KUI-23 2/2 focais; KUI-22 155/155 release anterior (suite completa nao repetida). KUI-25 List/ListItem e multisselecao; 13 verificacoes nativas acumuladas; nenhum cliente externo/Narrator, GUI visivel ou input global. Nao e pacote/release publicada.
 
 [Abrir painel técnico local](../painel-tecnico/index.html) · [Histórico e roadmap](ROADMAP.md) · [Changelog](../CHANGELOG.md) · [Validação atual](VALIDATION-UNRELEASED.md)
 
@@ -18,6 +18,7 @@
 | KUI-22 fundo/alinhamento | 155/155 release (branch) | WIC red441/blue1345, selection278/glyph225, clip745; alinhamento x0/3.99/7.98. Hidden consumer mixed/64-slot rollback exit0; 48 LF/64 slots globais, UIA rich ainda pendente. [Contrato](SPAN-DECORATION.md). |
 | KUI-23 TabItem + blur | 2/2 focais de 157 cadastrados (branch) | UIA Tab/TabItem + Selection/SelectionItem reais, foco explicito, COM hidden e regressao TextPattern. Main fonte 6d2b211 integrada, PKMS 7073170 check/build; sem cliente UIA externo/Narrator. [Contrato](tab-selection-accessibility.md). |
 | KUI-24 UIA rich geometry | 2/2 focais de 159 integrados | Branch bcb6bfd C Werror hidden provider actual mixed/UTF16/range/hit/clip/reuse/action identity; main 9f08c33 check. PKMS 18d9017 14/14 focal/build/hidden borrowed. Sem GUI/cliente externo/Narrator; viewport visivel simulado so em helper hidden. [Contrato](RICH-ACCESS-GEOMETRY.md). |
+| KUI-25 UIA Canvas ListItem | 1/1 focal de 158 (branch); 160 integrados | List/ListItem/Selection real e multisselecao, 128 nodes, replace/add/remove, COM hidden; PKMS ce35054 check/build, L1 culling/clip, foco e revisao guardados. Cliente externo/Narrator e custo real pendentes. [Contrato](canvas-selection-accessibility.md). |
 
 No checkpoint KUI-18 anterior, o provider à base de snapshots passou stress 128 slots (129 Name/130 live/257 setting eventos no conjunto), 10/10 equivalências de pixels legadas sem divergência; rich spans offscreen 3 linhas/3 retângulos. Veja documentação [dos pilotos](UPSTREAM-PILOTS.md) e [validation](VALIDATION-UNRELEASED.md).
 
