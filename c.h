@@ -14,6 +14,8 @@ int32_t kui_trim_resources(void);
 int32_t kui_reset_window_graphics(uint32_t id);
 int32_t kui_window_select(uint32_t id);
 int32_t kui_window_close(uint32_t id);
+int32_t kui_window_defer_close(uint32_t id,int32_t enabled);
+int32_t kui_window_resolve_close(uint32_t id,uint32_t serial,int32_t accept);
 int32_t kui_menu_add(const char *group,const char *name,uint32_t command);
 void kui_access_begin(uint32_t focused);
 int32_t kui_access_add(uint32_t id,int32_t kind,const uint8_t *text,size_t len,float x,float y,float w,float h,int32_t enabled,int32_t checked);

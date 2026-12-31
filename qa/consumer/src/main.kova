@@ -1,8 +1,20 @@
 import kovaui
 
 fn main() u8 {
+    if kovaui::host_attach(0) || kovaui::host_detach() {
+        return 28
+    }
     if !kovaui::open("KovaUI consumer v0.4", 320, 240) {
         return 1
+    }
+    let main_id: u32 = kovaui::current_window()
+    if (
+        !kovaui::window_defer_close(main_id, true)
+        || kovaui::window_resolve_close(main_id, 0, true)
+        || !kovaui::window_defer_close(main_id, false)
+    ) {
+        kovaui::close()
+        return 29
     }
     let pixels: [16]u8 = [255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 0, 255]
     let image: u32 = kovaui::image_rgba(2, 2, pixels)

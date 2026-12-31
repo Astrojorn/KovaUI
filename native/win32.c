@@ -24,7 +24,7 @@ typedef struct IPrintDialogServices IPrintDialogServices;
 #include "text_style.h"
 #include <uiautomation.h>
 
-enum { DRAW=1, CLICK=2, KEY=3, SCROLL=4, RESIZE=5, TEXT_INPUT=6, IME_UPDATE=7, IME_COMMIT=8, POINTER_DOWN=9, POINTER_MOVE=10, POINTER_UP=11, POINTER_CANCEL=12, WINDOW_CLOSED=13, MENU=14, ACCESS_ACTION=15, ACCESS_FOCUS=16, ACCESS_TEXT=17 };
+enum { DRAW=1, CLICK=2, KEY=3, SCROLL=4, RESIZE=5, TEXT_INPUT=6, IME_UPDATE=7, IME_COMMIT=8, POINTER_DOWN=9, POINTER_MOVE=10, POINTER_UP=11, POINTER_CANCEL=12, WINDOW_CLOSED=13, MENU=14, ACCESS_ACTION=15, ACCESS_FOCUS=16, ACCESS_TEXT=17, CLOSE_REQUEST=18 };
 #define WINDOW_LIMIT 8
 #define KUI_FRAME_TIMER ((UINT_PTR)0x4B55)
 typedef struct AccessibleState AccessibleState;
@@ -49,12 +49,13 @@ typedef struct WindowState {
     int ime_active;
     uint8_t composition[4096];
     size_t composition_len;
-    int capture_button, opened;
+    int capture_button, opened, close_deferred;
+    uint32_t close_pending;
     HMENU menu;
     AccessibleState *accessible;
 } WindowState;
 static WindowState windows[WINDOW_LIMIT], *current;
-static uint32_t next_window_id;
+static uint32_t next_window_id,next_close_serial;
 static unsigned live_windows;
 static KuiResourceStats resource_counts;
 static DWORD owner;
@@ -320,13 +321,22 @@ static LRESULT proc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         if(ime_enabled){ime_len=0;signal_event(IME_UPDATE,0,0,0);return 0;}break;
     case WM_MOUSEWHEEL: {POINT pt={GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};ScreenToClient(h,&pt);
         signal_event(SCROLL,pt.x*96.f/dpi,pt.y*96.f/dpi,GET_WHEEL_DELTA_WPARAM(wp));return 0;}
-    case WM_CLOSE: DestroyWindow(h);return 0;
+    case WM_CLOSE:
+        if(current->close_deferred){
+            if(!current->close_pending&&next_close_serial<INT32_MAX){
+                current->close_pending=++next_close_serial;
+                signal_event(CLOSE_REQUEST,0,0,(int32_t)current->close_pending);
+            }
+            return 0;
+        }
+        DestroyWindow(h);return 0;
     case WM_COMMAND:
         if(lp==0&&HIWORD(wp)==0&&LOWORD(wp)!=0&&current->menu){
             for(int j=0;j<GetMenuItemCount(current->menu);j++){HMENU sub=GetSubMenu(current->menu,j);if(sub&&GetMenuState(sub,LOWORD(wp),MF_BYCOMMAND)!=(UINT)-1){signal_event(MENU,0,0,LOWORD(wp));return 0;}}
         }
         break;
     case WM_DESTROY:
+        current->close_pending=0;
         cancel_scheduled_for(current);
         pointer_button=0;
         if(drawing&&!current->ending){while(clips>0){ID2D1HwndRenderTarget_PopAxisAlignedClip(target);clips--;}ID2D1HwndRenderTarget_EndDraw(target,NULL,NULL);drawing=0;}
@@ -459,6 +469,23 @@ int32_t kui_window_close(uint32_t id){
     if(hosted||owner!=GetCurrentThreadId()||(current&&drawing))return 0;
     WindowState *w=find_window(id);if(!w)return 0;return DestroyWindow(w->hwnd)!=0;
 }
+// Opt-in close request: leave the owned HWND alive until the application decides.
+// A process-monotonic serial prevents stale or cross-window confirmation.
+int32_t kui_window_defer_close(uint32_t id,int32_t enabled){
+    if(hosted||!no_active_draw()||(enabled!=0&&enabled!=1))return 0;
+    WindowState *w=find_window(id);
+    if(!w||w->close_pending)return 0;
+    w->close_deferred=enabled;return 1;
+}
+int32_t kui_window_resolve_close(uint32_t id,uint32_t serial,int32_t accept){
+    if(hosted||!no_active_draw()||!serial||(accept!=0&&accept!=1))return 0;
+    WindowState *w=find_window(id);
+    if(!w||w->close_pending!=serial)return 0;
+    if(!accept){w->close_pending=0;return 1;}
+    // WM_DESTROY clears the pending state. If destruction fails, leave
+    // the request pending for an explicit retry or cancel.
+    return DestroyWindow(w->hwnd)!=0;
+}
 void kui_close(void){
     if(owner!=GetCurrentThreadId())return;
     if(hosted){kui_host_detach();return;}
@@ -474,6 +501,7 @@ KuiEvent kui_next(void){
             KuiEvent e=events[event_head];event_head=(event_head+1)%EVENT_LIMIT;event_count--;
             if(e.kind==WINDOW_CLOSED||e.kind==0)return e;
             WindowState *w=find_window(e.window);if(!w||(e.kind==DRAW&&(IsIconic(w->hwnd)||!IsWindowVisible(w->hwnd))))continue;
+            if(e.kind==CLOSE_REQUEST&&w->close_pending!=(uint32_t)e.value)continue;
             current=w;if(failed)return (KuiEvent){0};return e;
         }
         if(!live_windows)return (KuiEvent){0};

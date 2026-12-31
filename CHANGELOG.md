@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.35.0 - Cancelable close request for real editors
+
+- Owned window opt-in: UI close produces a stable window ID and positive request serial; application chooses to cancel or accept after its own draft/save decision.
+- Coalesced duplicate requests, stale/wrong-window resolution rejection, force-close and default legacy behavior retained.
+
 ## 0.34.0 - Real application feedback: host windows and control labels
 
 - Opt-in render-only integration for a same-thread, same-process opaque Win32 HWND, without taking ownership of the window or message loop.

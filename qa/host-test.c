@@ -40,13 +40,24 @@ static int pixels(int light){
     kui_label(label,sizeof label,10,12,120,46,15,fg,1);
     kui_label(label,sizeof label,150,12,120,12,15,fg,1);
     if(!kui_label_centered(label,sizeof label,290,12,120,32,15,fg,1))return -1;
+    // Fiducials below each sample detect externally occluded/invalid surface reads.
+    kui_fill(10,63,10,10,0,0xff00ff);kui_fill(150,63,10,10,0,0xff00ff);kui_fill(290,63,10,10,0,0xff00ff);
     if(kui_end()!=1)return -1;
     Sleep(70);
     HDC dc=GetDC(h);if(!dc)return -1;
-    float f=GetDpiForWindow(h)/96.f;
-    Ink reference=ink(dc,10,12,120,46,light,f),old=ink(dc,150,12,120,46,light,f),fixed=ink(dc,290,12,120,46,light,f);
+    float f=GetDpiForWindow(h)/96.f;int width=(int)(410*f+2),height=(int)(74*f+2);
+    HDC snap=CreateCompatibleDC(dc);HBITMAP bm=snap?CreateCompatibleBitmap(dc,width,height):NULL;
+    if(!snap||!bm){if(bm)DeleteObject(bm);if(snap)DeleteDC(snap);ReleaseDC(h,dc);return -1;}
+    HGDIOBJ old_bm=SelectObject(snap,bm);
+    BOOL copied=BitBlt(snap,0,0,width,height,dc,0,0,SRCCOPY);
     ReleaseDC(h,dc);
-    if(!reference.count||!fixed.count||!reference.valid)return 0;
+    COLORREF magenta=RGB(255,0,255);
+    int valid=copied&&GetPixel(snap,(int)(15*f),(int)(68*f))==magenta&&GetPixel(snap,(int)(155*f),(int)(68*f))==magenta&&GetPixel(snap,(int)(295*f),(int)(68*f))==magenta;
+    Ink reference={0},old={0},fixed={0};
+    if(valid){reference=ink(snap,10,12,120,46,light,f);old=ink(snap,150,12,120,46,light,f);fixed=ink(snap,290,12,120,46,light,f);}
+    SelectObject(snap,old_bm);DeleteObject(bm);DeleteDC(snap);
+    if(!valid)return 0;
+    if(!reference.count||!fixed.count||!reference.valid)return -1;
     int ra=reference.max_y-reference.min_y+1,oa=old.count?old.max_y-old.min_y+1:0,fa=fixed.max_y-fixed.min_y+1;
     printf("%s label glyph spans: reference %d, old %d, centered %d; pixels %d/%d/%d\n",light?"light":"dark",ra,oa,fa,reference.count,old.count,fixed.count);
     if(ra<oa||fa<ra-1||fixed.count<reference.count*85/100)return -1;

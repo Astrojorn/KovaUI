@@ -19,6 +19,7 @@ pub const EVENT_MENU: i32 = 14
 pub const EVENT_ACCESS_ACTION: i32 = 15
 pub const EVENT_ACCESS_FOCUS: i32 = 16
 pub const EVENT_ACCESS_TEXT: i32 = 17
+pub const EVENT_CLOSE_REQUEST: i32 = 18
 
 pub struct Rect {
     pub x: f32,

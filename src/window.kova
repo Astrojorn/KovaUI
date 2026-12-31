@@ -26,6 +26,27 @@ pub fn close_window(id: u32) bool {
     return c::kui_window_close(id) == 1
 }
 
+// Opt in per owned window. A normal user close raises EVENT_CLOSE_REQUEST rather than destroying
+// the HWND. Resolve the event's positive value as a serial.
+#c(thread_bound)
+pub fn window_defer_close(id: u32, enabled: bool) bool {
+    var flag: i32 = 0
+    if enabled {
+        flag = 1
+    }
+    return c::kui_window_defer_close(id, flag) == 1
+}
+
+// Reject stale serials and wrong-window resolutions. False leaves the window alive.
+#c(thread_bound)
+pub fn window_resolve_close(id: u32, serial: u32, accept: bool) bool {
+    var flag: i32 = 0
+    if accept {
+        flag = 1
+    }
+    return c::kui_window_resolve_close(id, serial, flag) == 1
+}
+
 #c(thread_bound)
 pub fn menu_add(group: own String, title: own String, command: u32) bool {
     let g: ?ptr::CString = ptr::CString.from(own group)

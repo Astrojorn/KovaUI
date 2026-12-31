@@ -74,3 +74,6 @@ Version 0.33.0 acceptance: integrated Windows technical-preview gate: previous m
 
 
 Version 0.34 acceptance: opt-in opaque host HWND render-only integration, same process and thread, no window ownership or process policy changes; no host input/event/menu/clipboard/IME/UIA side effects; resize/DPI refresh, target recovery and detach, including a destroyed host. Control labels preserve hit bounds/horizontal padding, clip to available vertical region and center by measured DirectWrite content height. Native pixel and lifecycle QA plus all existing tests. No per-pixel layered overlay support, memory reduction claim or change to either pilot app.
+
+
+Version 0.35 acceptance: opt-in cancelable close request per owned HWND, process-monotonic positive serial and stable window ID, coalesce repeated WM_CLOSE, deliver one request with a live window, reject stale/wrong-window/while-drawing resolutions, cancel keeps HWND and state, accept executes normal close, default legacy and forced programmatic close unchanged. No automatic save or modification of application workspaces. Native two-window and last-window QA plus regression suite.
