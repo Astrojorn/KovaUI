@@ -68,6 +68,7 @@ struct Widget {
     enabled: bool,
     checked: i32,
     compact: bool,
+    custom_painted: bool,
     fraction: f32,
     value: String,
     expose_value: bool,
@@ -86,6 +87,17 @@ struct Widget {
 pub struct Action {
     pub id: u32 = 0,
     pub redraw: bool = false,
+}
+
+// A copy of the current semantic control state, for native consumer-painted controls.
+// id == 0 means the requested ID is not registered. checked uses the TOGGLE_* values.
+pub struct ControlState {
+    pub id: u32,
+    pub bounds: Rect,
+    pub enabled: bool,
+    pub focused: bool,
+    pub checked: i32,
+    pub custom_painted: bool,
 }
 
 pub struct Ui {
@@ -165,6 +177,7 @@ fn (ui: mut Ui)->add(
             enabled: enabled,
             checked: state,
             compact: false,
+            custom_painted: false,
             fraction: fraction,
             value: "",
             expose_value: false,
@@ -185,6 +198,72 @@ fn (ui: mut Ui)->add(
 
 pub fn (ui: mut Ui)->button(id: u32, bounds: Rect, text: own String, enabled: bool) bool {
     return ui->add(KIND_BUTTON, id, bounds, own text, enabled, false, 0)
+}
+
+// Register a normal accessible button without the generic theme paint. The consumer draws it
+// (including a visible keyboard focus indication) inside the frame using control_state(id). A
+// non-empty accessible name is required even if the visible affordance is an icon.
+pub fn (ui: mut Ui)->custom_button(
+    id: u32,
+    bounds: Rect,
+    accessible_name: own String,
+    enabled: bool,
+) bool {
+    if accessible_name.len() == 0 || !ui->button(id, bounds, own accessible_name, enabled) {
+        return false
+    }
+    ui.items[ui.items.len() - 1].custom_painted = true
+    return true
+}
+
+// Opt a registered button, checkbox or toggle in/out of the default painting. Semantics stay
+// unchanged; the accessible name comes from its normal registration. Fields own no widget paint.
+pub fn (ui: mut Ui)->set_custom_paint(id: u32, custom: bool) bool {
+    if id == 0 {
+        return false
+    }
+    for i in 0..<ui.items.len() {
+        if (
+            ui.items[i].id == id
+            && (
+                ui.items[i].kind == KIND_BUTTON
+                || ui.items[i].kind == KIND_CHECK
+                || ui.items[i].kind == KIND_TOGGLE
+            )
+        ) {
+            if custom && ui.items[i].text.len() == 0 {
+                return false
+            }
+            ui.items[i].custom_painted = custom
+            return true
+        }
+    }
+    return false
+}
+
+pub fn (ui: Ui).control_state(id: u32) ControlState {
+    if id != 0 {
+        for w in ui.items {
+            if w.id == id {
+                return ControlState{
+                    id: id,
+                    bounds: w.bounds,
+                    enabled: w.enabled,
+                    focused: ui.focused == id && w.interactive(),
+                    checked: w.checked,
+                    custom_painted: w.custom_painted,
+                }
+            }
+        }
+    }
+    return ControlState{
+        id: 0,
+        bounds: Rect.new(0, 0, 0, 0),
+        enabled: false,
+        focused: false,
+        checked: 0,
+        custom_painted: false,
+    }
 }
 
 pub fn (ui: mut Ui)->checkbox(
@@ -235,6 +314,7 @@ pub fn (ui: mut Ui)->field_value(
             enabled: enabled,
             checked: 0,
             compact: false,
+            custom_painted: false,
             fraction: 0,
             value: own value,
             expose_value: true,
@@ -273,6 +353,7 @@ pub fn (ui: mut Ui)->field_document(
             enabled: enabled,
             checked: 0,
             compact: false,
+            custom_painted: false,
             fraction: 0,
             value: editor.value(),
             expose_value: true,
@@ -313,6 +394,7 @@ pub fn (ui: mut Ui)->field_document_view(
             enabled: enabled,
             checked: 0,
             compact: false,
+            custom_painted: false,
             fraction: 0,
             value: editor.value(),
             expose_value: true,
@@ -466,7 +548,7 @@ fn (w: Widget).paint(t: Theme, focus: bool) {
     if r.w <= 0 || r.h <= 0 {
         return
     }
-    if w.kind == KIND_FIELD {
+    if w.kind == KIND_FIELD || w.custom_painted {
         return
     }
     if w.kind == KIND_PANEL {
@@ -572,6 +654,7 @@ pub fn (ui: mut Ui)->field_document_slice(
             enabled: enabled,
             checked: 0,
             compact: false,
+            custom_painted: false,
             fraction: 0,
             value: editor.value(),
             expose_value: true,

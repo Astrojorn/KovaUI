@@ -20,6 +20,35 @@ Control IDs must be unique and non-zero; insertion returns false for duplicates 
 
 `Theme.dark()` and `Theme.light()` return a plain customizable Theme record for background, surfaces, text, accent, border, radius and padding. Focus is drawn as an accent outline. Progress fractions are clamped to [0, 1]. Labels are single-line and clipped; larger text editing belongs to a later release. For thousands of rows keep using the v0.1 virtual-list helpers rather than creating thousands of widget records.
 
+## Consumer-painted controls
+
+`Ui.custom_button(id, bounds, accessible_name, enabled)` registers a normal button without painting the toolkit's generic frame or label. Its nonempty name, ID, bounds, enabled state, Windows UIA Button/Invoke semantics, click routing and keyboard focus/activation use the same pipeline as `button`. It is suitable for native toolbars, icon buttons and tabs whose exact chrome is owned by the app. No native ABI or platform change is required. It is not a new accessibility role (e.g. tabs still expose Button semantics unless a future API supplies a selected tab role).
+
+For an already registered button, checkbox or toggle, `Ui.set_custom_paint(id, true)` opts out of standard drawing; pass `false` to opt back in. Fields and decorative items are unsupported, and opt-in requires a nonempty accessible name. This is a per-layout flag: register/configure it again after `clear()`. A normal `ui.draw(theme)` still publishes accessibility; only default paint is skipped.
+
+Inside the frame after layout, `ui.control_state(id)` supplies `id`, `bounds`, `enabled`, `focused`, `checked` (`TOGGLE_OFF`, `TOGGLE_ON` or `TOGGLE_MIXED`) and `custom_painted`. An unknown ID returns zero. The consumer owns appearance, painter ordering, clipping, hover/press and a visible keyboard-focus cue, disabled appearance, and check-state indication; do not paint over the generic button. For multiple controls or large lists, use the same registered bounds for drawing and layout; querying state currently scans the registered widgets by ID. Preserve the order of hit testing for overlapping interactive controls.
+
+```kova
+ui->custom_button(17, toolbar_slot, "New workspace", enabled)
+ui->finish_layout()
+// Inside begin_frame/end_frame:
+ui.draw(theme)
+let item = ui.control_state(17)
+if item.id != 0 {
+    if item.focused {
+        item.bounds.fill(6, theme.accent)
+    }
+    item.bounds.inset(2).fill(5, theme.surface)
+    var color: u32 = theme.text
+    if !item.enabled {
+        color = theme.muted
+    }
+    item.bounds.label_centered("+", 20, color, true)
+}
+```
+
+The Widgets demo uses this API for its custom counter button. `qa/custom-control-interaction.ps1` tests the actual Windows UIA name, role, Invoke, focus/action, disabled state and restoration in the demo. `qa/widgets-interaction.ps1` tests pointer, keyboard/Tab, disabled and resize behaviors for the same registration.
+
 ## Limits
 
 The preview uses an immediate construction pass, layout by row/column rather than a constraint solver, simple activation on mouse release/key-down, fixed line-height text and no accessibility tree. It has no hover/press-state capture, text input or focus restoration across OS windows. Shift+Tab behavior is unit-tested; native Shift modifier integration is not separately tested by the GUI script. One native window per process, Windows x64. No API stability promise.

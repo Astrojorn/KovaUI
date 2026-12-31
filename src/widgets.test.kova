@@ -90,3 +90,67 @@ test "short controls reserve a full vertical line box without changing outer hit
     testing::expect(Rect.new(0, 0, 8, 3).control_label_bounds(12, 0).w == 0)
     testing::expect(Rect.new(0, 0, 100, 36).inset(12).h == 12)
 }
+
+test "custom painted controls retain button semantics and distinct visual policy" {
+    var ui = Ui.new()
+    let left = Rect.new(0, 0, 40, 40)
+    let right = Rect.new(50, 0, 40, 40)
+    testing::expect(ui->custom_button(1, left, "Add tab", true))
+    testing::expect(ui->button(2, right, "Regular", true))
+    testing::expect(!ui->custom_button(1, right, "Duplicate", true))
+    testing::expect(!ui->custom_button(0, right, "Reserved", true))
+    testing::expect(!ui->custom_button(3, right, "", true))
+    testing::expect(ui.items[0].kind == KIND_BUTTON && ui.items[0].text == "Add tab")
+    testing::expect(ui.control_state(1).custom_painted && !ui.control_state(2).custom_painted)
+    testing::expect(ui.control_state(1).bounds.w == 40 && ui.control_state(1).enabled)
+    testing::expect(ui.control_state(99).id == 0 && ui.control_state(0).id == 0)
+    testing::expect(ui->event(key(KEY_TAB, 0)).redraw && ui.control_state(1).focused)
+    testing::expect(ui->event(key(KEY_SPACE, 0)).id == 1)
+    testing::expect(ui->event(key(KEY_TAB, 0)).redraw && ui.control_state(2).focused)
+    testing::expect(ui->event(click(5, 5)).id == 1 && ui.control_state(1).focused)
+    let automation: Action = ui->event(
+        Event{ kind: EVENT_ACCESS_ACTION, x: 0, y: 0, width: 0, height: 0, value: 1, .. },
+    )
+    testing::expect(automation.id == 1 && automation.redraw)
+    ui->clear()
+    testing::expect(ui->custom_button(1, right, "Moved", true))
+    ui->finish_layout()
+    testing::expect(ui.control_state(1).focused && ui.control_state(1).bounds.x == 50)
+    ui->clear()
+    testing::expect(ui->custom_button(1, right, "Disabled", false))
+    ui->finish_layout()
+    testing::expect(!ui.control_state(1).enabled && !ui.control_state(1).focused)
+    testing::expect(ui->event(click(55, 5)).id == 0)
+    testing::expect(ui->event(key(KEY_ENTER, 0)).id == 0)
+    testing::expect(
+        ui->event(
+            Event{ kind: EVENT_ACCESS_ACTION, x: 0, y: 0, width: 0, height: 0, value: 1, .. },
+        ).id
+        == 0,
+    )
+    testing::expect(
+        !ui->event(
+            Event{ kind: EVENT_ACCESS_FOCUS, x: 0, y: 0, width: 0, height: 0, value: 1, .. },
+        ).redraw,
+    )
+}
+
+test "custom paint opt in and reset preserve checkbox and toggle states" {
+    var ui = Ui.new()
+    let area = Rect.new(0, 0, 40, 40)
+    testing::expect(ui->toggle_state(1, area, "Mixed", TOGGLE_MIXED, true))
+    testing::expect(ui->checkbox(2, area, "Checked", true, false))
+    testing::expect(ui->field_named(3, area, "Editor", true))
+    testing::expect(ui->button(4, area, "", true))
+    testing::expect(ui->set_custom_paint(1, true) && ui.control_state(1).checked == TOGGLE_MIXED)
+    testing::expect(ui->set_custom_paint(2, true) && ui.control_state(2).checked == TOGGLE_ON)
+    testing::expect(!ui->set_custom_paint(3, true) && !ui->set_custom_paint(0, true))
+    testing::expect(!ui->set_custom_paint(4, true) && !ui->set_custom_paint(9, true))
+    testing::expect(ui->set_custom_paint(1, false) && !ui.control_state(1).custom_painted)
+    testing::expect(
+        ui->event(
+            Event{ kind: EVENT_ACCESS_FOCUS, x: 0, y: 0, width: 0, height: 0, value: 1, .. },
+        ).redraw,
+    )
+    testing::expect(ui.control_state(1).focused && ui->event(key(KEY_ENTER, 0)).id == 1)
+}

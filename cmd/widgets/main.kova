@@ -30,7 +30,7 @@ fn compose(ui: mut kovaui::Ui, bounds: kovaui::Rect, state: State) {
         10,
         [2]kovaui::Slot([kovaui::Slot.flex(2), kovaui::Slot.flex(1)]),
     )
-    ui->button(1, buttons[0], "Add one  /  ${state.clicks}", state.enabled)
+    ui->custom_button(1, buttons[0], "Add one  /  ${state.clicks}", state.enabled)
     ui->button(2, buttons[1], "Reset", true)
     let toggles: List<kovaui::Rect> = rows[3].row(
         10,
@@ -56,6 +56,37 @@ fn compose(ui: mut kovaui::Ui, bounds: kovaui::Rect, state: State) {
         "This gallery uses the same public Ui, Theme and Slot APIs available to consumers.",
     )
     ui->finish_layout()
+}
+
+// The same registered semantic control can have completely different consumer visuals.
+fn paint_counter(ui: kovaui::Ui, theme: kovaui::Theme, state: State) {
+    let button: kovaui::ControlState = ui.control_state(1)
+    if button.id == 0 || !button.custom_painted {
+        return
+    }
+    let r: kovaui::Rect = button.bounds
+    if button.focused {
+        r.fill(12, theme.accent)
+    }
+    let surface: kovaui::Rect = r.inset(3)
+    var foreground: u32 = theme.text
+    if !button.enabled {
+        foreground = theme.muted
+    }
+    surface.fill(9, theme.surface)
+    kovaui::Rect.new(surface.x + 6, surface.y + 4, 36, surface.h - 8).fill(18, theme.control)
+    kovaui::Rect.new(surface.x + 6, surface.y + 4, 36, surface.h - 8).label_centered(
+        "+",
+        21,
+        foreground,
+        true,
+    )
+    kovaui::Rect.new(surface.x + 48, surface.y, surface.w - 54, surface.h).label_centered(
+        "${state.clicks}",
+        19,
+        foreground,
+        true,
+    )
 }
 
 fn report(ui: kovaui::Ui, state: State) {
@@ -99,6 +130,7 @@ fn main() u8 {
                 break
             }
             ui.draw(theme)
+            paint_counter(ui, theme, state)
             if kovaui::end_frame() < 0 {
                 status = 4
                 break
