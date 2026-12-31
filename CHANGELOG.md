@@ -2,7 +2,11 @@
 
 ## Unreleased
 
-- Development checkpoint 9b80147, still source version 0.36.0: 152/152 release model tests confirmed on integrated main after benchmark (kova check/test exit 0); 19 executables and hidden native wheel QA remain KUI-20 branch evidence. Prior KUI-19 148/148 debug/release and deny-only clipboard evidence retained. See [current validation](docs/VALIDATION-UNRELEASED.md) and [panel](painel-tecnico/index.html). No release or performance claim.
+- Development checkpoint 12a3d85, source version 0.36.0: 155/155 model tests release in KUI-22 branch, KUI-21 native hidden lifecycle and KUI-22 offscreen/hidden paragraph QA; combined integrated main kova check exit 0; full release suite not repeated. KUI-20 152/152 main already confirmed. [Current validation](docs/VALIDATION-UNRELEASED.md) and [panel](painel-tecnico/index.html); no new release or performance claim.
+
+- Opt-in owned-window KEY_UP/CANCEL and native repeat modifier; hide/focus/cancel, per-window revoke and legacy down/text preserved. [Contract](docs/KEY-LIFECYCLE.md).
+
+- Native span backgrounds and alignment with separate background/selection/glyph layers, immutable geometry, mixed LF ParagraphSpanLayout with global offset/caret/hit/selection. Legacy API intact; 48 paragraphs/64 shared handles. UIA rich geometry publication not yet integrated. [Contract](docs/SPAN-DECORATION.md).
 
 - Opt-in direct camera endpoint and configurable zoom floor for large scenes, guarded idle mutations preserving geometry/selection and legacy .125..4 default. Owned-window EVENT_SCROLL_HORIZONTAL preserves raw signed ticks, DIP anchor and modifiers with per-window queue purge. Native hidden-window branch QA. Host owns routing/calibration; no matched hardware/WebView2 or FPS claim. [API](docs/direct-camera.md).
 

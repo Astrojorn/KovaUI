@@ -4,12 +4,12 @@
   "subtitle": "Toolkit nativo 2D • Windows x64 • Kova",
   "date": "31/12/2026",
   "sourceVersion": "0.36.0",
-  "checkpoint": "Unreleased; suite release main confirmada",
-  "validatedRevision": "9b80147237628166b32e7bc1816959ad4774f256",
+  "checkpoint": "Unreleased; main check confirmado, release 155/155 na branch",
+  "validatedRevision": "12a3d85caf9b54c62da714dc0bb3862f4ecccb56",
   "publication": "Local; não é release nem novo pacote publicado",
-  "modelPassed": 152,
-  "modelTotal": 152,
-  "nativeChecks": 7,
+  "modelPassed": 155,
+  "modelTotal": 155,
+  "nativeChecks": 10,
   "milestones": [
     {
       "id": "KUI-15",
@@ -70,17 +70,39 @@
       "proof": "Main check e 152/152 release exit 0 apos benchmark; branch 19 EXEs, 4096 cards/oracle, hidden HWND 96/144 DPI + 8 masks.",
       "limit": "Sem GUI visivel, hardware input, movimento automatico, ajuste WebView2, nem alegacao FPS. Host controla invalidacao, gestos e politicas.",
       "link": "../docs/direct-camera.md"
+    },
+    {
+      "id": "KUI-21",
+      "title": "Key lifecycle por janela",
+      "commit": "b2d8b14950de4e8bc66dffbff19b30c3d4219717",
+      "tests": 152,
+      "description": "EVENT_KEY_UP/CANCEL e MOD_KEY_REPEAT opt-in, janela propria, sem polling ou hook; preserva texto/IME/legado.",
+      "proof": "Branch 5f1f18a: kova check e 14/14 native hidden A/B. Base Kova 152; sem novos testes model, input global ou GUI visivel.",
+      "limit": "Host controla foco/estado de tecla e prioriza editor; sistema e borrowed HWND mantem legado.",
+      "link": "../docs/KEY-LIFECYCLE.md"
+    },
+    {
+      "id": "KUI-22",
+      "title": "Fundo nativo e alinhamento de paragrafos",
+      "commit": "12a3d85caf9b54c62da714dc0bb3862f4ecccb56",
+      "tests": 155,
+      "description": "Background independente via DirectWrite HitTestTextRange; alinhamento real por linha, geometry/hit/selection/caret compartilhados.",
+      "proof": "Branch 72877a8: 155/155 release, WIC red441/blue1345, selection278/glyph225, clip745, x0/3.99/7.98; hidden mixed/rollback exit0. Main check combinado exit0.",
+      "limit": "4096 bytes, 256 ranges, 48 paragrafos mistos/64 slots globais; sem GUI visivel, UIA rica ainda nao integrada.",
+      "link": "../docs/SPAN-DECORATION.md"
     }
   ],
   "validation": [
-    "152/152 testes Kova release confirmados na main e branch KUI-20; KUI-19 148/148 debug e release",
+    "Main combinada kova check exit0; 155/155 release na branch KUI-22; suite main completa nao repetida",
     "Rich spans WIC/DirectWrite offscreen",
     "Compact labels WIC 96/144 DPI",
     "Provider UIA estático headless",
     "Native Shift/Ctrl/Alt 8 máscaras, HWND oculto",
     "10/10 equivalências legadas de pixels",
     "KUI-19: ABI nativa deny-only e Clang Werror; nenhum acesso ao clipboard real",
-    "KUI-20: hidden HWND wheel horizontal/vertical, 96/144 DPI e 19 EXEs compilados na branch; sem GUI visivel ou input real"
+    "KUI-20: hidden HWND wheel horizontal/vertical, 96/144 DPI e 19 EXEs compilados na branch; sem GUI visivel ou input real",
+    "KUI-21: native key lifecycle 14 checks hidden HWND A/B (branch)",
+    "KUI-22: WIC real backgrounds/selection/glyph e legacy equivalence; hidden consumer mixed paragraph geometry/slot rollback (branch)"
   ],
   "comparative": [
     {
@@ -103,7 +125,7 @@
     }
   ],
   "next": [
-    "Editor rico: drawer/paletas/IME e clipboard Win32 autorizado apenas em desktop sintetico isolado; mapeamento sem perda, revisao e close guard.",
+    "Editor rico: fundo/alinhamento native real e UIA TextPattern com snapshot geometry, popup/selecoes, foco e IME/clipboard isolados.",
     "UIA semântica de Canvas/documento, Narrator real, multi-DPI e testes de foco.",
     "Robustez: input, capture, cancelamento, recovery, soak e métricas de falhas.",
     "Benchmark ativo pareado 100/1000/4096 cards e frame presentation; separar toolkit/app.",
@@ -145,6 +167,14 @@
     {
       "label": "Camera direta e wheel horizontal",
       "href": "../docs/direct-camera.md"
+    },
+    {
+      "label": "Key lifecycle opt-in",
+      "href": "../docs/KEY-LIFECYCLE.md"
+    },
+    {
+      "label": "Fundo e paragrafos nativos",
+      "href": "../docs/SPAN-DECORATION.md"
     }
   ]
 }

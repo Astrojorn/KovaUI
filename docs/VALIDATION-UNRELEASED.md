@@ -1,4 +1,4 @@
-# Validation — unreleased local checkpoint (0.36.0 source, 9b80147; main release suite verified)
+# Validation — unreleased local checkpoint (0.36.0 source, 12a3d85; main check confirmed, branch/focal release evidence)
 
 2026-12-31, Windows x64, Kova 0.3.3, LLVM-MinGW. This is the source checkpoint after the 0.36.0 local package, **not a new version/release**, nor a rerun of all native/interactive examples. No publish, no real clipboard, no visible GUI opened. Earlier KUI-18 revalidation used a fresh ignored test-output directory; KUI-19 used its separate source worktree, preserving release artifacts.
 
@@ -12,6 +12,8 @@
 | KUI-18 additive Alt and single cancel rollback | 8db86fc55d1344154f371a6226ed95ef6430bb38 | 144/144 |
 | KUI-19 local-first plain clipboard | 9d0f0907dec5b0deedbbb2bb90753a86fccb2da0 | 148/148 |
 | KUI-20 direct camera and horizontal wheel | 9b80147237628166b32e7bc1816959ad4774f256 | 152/152 release (branch + main) |
+| KUI-21 key lifecycle opt-in | b2d8b14950de4e8bc66dffbff19b30c3d4219717 | 152 baseline, check branch |
+| KUI-22 native span backgrounds/mixed paragraphs | 12a3d85caf9b54c62da714dc0bb3862f4ecccb56 | 155/155 release (branch) |
 
 Earlier native/model revalidation at 8db86fc (not rerun at KUI-19):
 - Kova release model suite: 144/144, exit 0.
@@ -34,6 +36,11 @@ KUI-20 branch evidence (integrated main model rerun after benchmark: kova check 
 - Synthetic 4096-card scene direct endpoint (x=220.034843, y=110.452962, zoom=.104529617), viewport origin and fit padding checked f32 against independent f64 oracle; visible IDs compared with linear scan. Geometry/selection/rollback state, idle guard, legacy floor/limits and signed wheel calibration covered.
 - Native hidden, noninteracting owned HWND wheel regression at simulated 96/144 DPI: signed fractional horizontal events, vertical compatibility, opt-in, per-window purge, invalid ID/argument and draw guard; existing eight modifier masks also passed. No visible GUI, hardware/user input or clipboard access.
 - Host still decides camera policy and wheel calibration. No app parity or performance claim, nor confirmed physical/matched WebView2 input. [API/evidence](direct-camera.md).
+
+KUI-21/22 branch/focal evidence (combined integrated main kova check exit 0 at 09:06 BRT; full 155-test release suite not repeated by request):
+- KUI-21 native hidden two-window fixture `qa/key-lifecycle-test.c`: branch 5f1f18a check and 14/14 native checks for KEY_UP/CANCEL, additive repeat, focus/hide/cancel and disable purge, invalid/active draw guard. No global input/focus changes; no new Kova model test. [Contract](KEY-LIFECYCLE.md).
+- KUI-22 implementation branch 72877a8: check and 155/155 release (+3), actual offscreen WIC span decoration background red441/blue1345, selection278/glyph225, clip745, native caret x0/3.99/7.98, legacy rich WIC unaffected. External Kova hidden borrowed consumer release build + exit0: mixed align, empty/wrap, global byte/y caret/hit/selection and 63-slot exhaustion rollback. No visible GUI, clipboard or physical input. [Contract](SPAN-DECORATION.md).
+- 48 mixed LF paragraphs / 64 shared native slots and 4096 bytes bound. Geometry is real but rich TextPattern geometry/screen mapping/provider integration is a separate pending consumer task. No app parity, performance or production/accessibility claim.
 ## Limits and next checks
 
 The standalone native 0.33 fixture comparison remains historical; app measurements from PKMS 2 are independent workloads. No new toolkit-wide FPS, CPU/GPU, VRAM, build-time or memory superiority claim. Real screen-reader announcements, styled editor IME/clipboard, live multi-DPI native UI, high-load interaction and sustained soak still need dedicated matching procedures. The native APIs remain opt-in with legacy defaults; lossless Markdown, revision/undo, snap/save, focus routing and non-sensitive UIA exposure are consumer responsibilities. Windows x64 only in these results; do not assert other targets or production readiness.
