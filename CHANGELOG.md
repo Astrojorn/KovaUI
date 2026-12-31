@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- Development checkpoint KUI-26 c690998, source version 0.36.0: 2/2 focused release of 162 registered (160 +2) on branch 74ceb03, check, native hidden COM provider and C17 Werror. Prior full KUI-22 155/155 not re-run; native Tab/List focal regressions pass. [Validation](docs/VALIDATION-UNRELEASED.md) and [panel](painel-tecnico/index.html); no new release or performance claim.
+- Development checkpoint KUI-27 1754156, source version 0.36.0: 3/3 focused release of 165 registered (162 +3) on branch de77fb6, check; PKMS 04ceb99 Space picker/create check/build and 2/2 focal. Prior KUI-26 hidden native Menu provider and last full KUI-22 155/155 retained, no full suite rerun. [Validation](docs/VALIDATION-UNRELEASED.md) and [panel](painel-tecnico/index.html); no new release or performance claim.
+
+- Opt-in `OverlayScope`: finite centered/anchored geometry, active registry/accessibility exclusion, confined keyboard focus, press/release guard, dismiss request and return focus. One layer per Ui; host commits, native Window/Dialog provider and stack support not implied. [Contract](docs/OVERLAY-SCOPE.md).
 
 - Native consumer-painted UIA Menu/MenuItem, actual Invoke or ExpandCollapse only when appropriate, session-bound runtime identity/typed requests/focus and stale dismissal revocation. [Contract](docs/MENU-ACCESSIBILITY.md).
 

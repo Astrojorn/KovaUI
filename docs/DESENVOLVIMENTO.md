@@ -1,6 +1,6 @@
 # KovaUI — painel de desenvolvimento, 31/12/2026
 
-**Checkpoint local v0.36.0 + Unreleased KUI-26 (c690998): 2/2 focais release de 162 cadastrados (160 KUI-25 +2).** Branch 74ceb03 check + provider COM hidden real, C17 Werror e regressões Tab/List; suite integral anterior KUI-22 155/155 não repetida. 14 verificações nativas acumuladas; cliente externo/Narrator, GUI visível ou input global não testados. Não é pacote/release publicada.
+**Checkpoint local v0.36.0 + Unreleased KUI-27 (1754156): 3/3 focais release de 165 cadastrados (162 KUI-26 +3).** Branch de77fb6 check + 3 focais, sem GUI; consumidor PKMS 04ceb99 check/build e 2/2 focais. 14 verificações nativas acumuladas preservadas; último suite integral KUI-22 155/155 não repetido. KUI-26 2/2 e provider COM hidden real. Não é pacote/release publicada.
 
 [Abrir painel técnico local](../painel-tecnico/index.html) · [Histórico e roadmap](ROADMAP.md) · [Changelog](../CHANGELOG.md) · [Validação atual](VALIDATION-UNRELEASED.md)
 
@@ -20,6 +20,7 @@
 | KUI-24 UIA rich geometry | 2/2 focais de 159 integrados | Branch bcb6bfd C Werror hidden provider actual mixed/UTF16/range/hit/clip/reuse/action identity; main 9f08c33 check. PKMS 18d9017 14/14 focal/build/hidden borrowed. Sem GUI/cliente externo/Narrator; viewport visivel simulado so em helper hidden. [Contrato](RICH-ACCESS-GEOMETRY.md). |
 | KUI-25 UIA Canvas ListItem | 1/1 focal de 158 (branch); 160 integrados | List/ListItem/Selection real e multisselecao, 128 nodes, replace/add/remove, COM hidden; PKMS ce35054 check/build, L1 culling/clip, foco e revisao guardados. Cliente externo/Narrator e custo real pendentes. [Contrato](canvas-selection-accessibility.md). |
 | KUI-26 Menu/MenuItem | 2/2 focais de 162 cadastrados (branch) | Invoke folha, ExpandCollapse só submenu real, sessão revogável e foco; provider COM hidden e C17 Werror; PKMS cb0d092 check/build e 15/15 focais observados, sem cliente externo/Narrator. [Contrato](MENU-ACCESSIBILITY.md). |
+| KUI-27 OverlayScope | 3/3 focais de 165 cadastrados (branch) | Geometria modal/ancorada DIP, Tab trap, underlay ausente no registro UIA, press/release pareado, dismiss e retorno de foco; PKMS 04ceb99 Space picker/criação check/build e 2/2 focais. Sem GUI/Narrator ou provider Window/Dialog novo. [Contrato](OVERLAY-SCOPE.md). |
 
 No checkpoint KUI-18 anterior, o provider à base de snapshots passou stress 128 slots (129 Name/130 live/257 setting eventos no conjunto), 10/10 equivalências de pixels legadas sem divergência; rich spans offscreen 3 linhas/3 retângulos. Veja documentação [dos pilotos](UPSTREAM-PILOTS.md) e [validation](VALIDATION-UNRELEASED.md).
 

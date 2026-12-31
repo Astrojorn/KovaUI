@@ -1,4 +1,4 @@
-# Validation - unreleased local checkpoint (0.36.0 source, KUI-26 c690998; integrated source and branch/focal release evidence)
+# Validation - unreleased local checkpoint (0.36.0 source, KUI-27 1754156; integrated source and branch/focal release evidence)
 
 2026-12-31, Windows x64, Kova 0.3.3, LLVM-MinGW. This is the source checkpoint after the 0.36.0 local package, **not a new version/release**, nor a rerun of all native/interactive examples. No publish, no real clipboard, no visible GUI opened. Earlier KUI-18 revalidation used a fresh ignored test-output directory; KUI-19 used its separate source worktree, preserving release artifacts.
 
@@ -18,6 +18,7 @@
 | KUI-24 actual rich UIA geometry | 9f08c33312ab673bffac7e31b3f0a9a0c8787e6e | 2/2 focal release branch; 159 registered integrated |
 | KUI-25 List/ListItem multiselection | 76b66a35bd796be73b1e2f9e7a0cb7c1b00c13be | 1/1 focal release of 158 branch tests; 160 registered integrated (159 +1) |
 | KUI-26 native Menu/MenuItem | c690998d2d5acce4975aaa3512300baae7f3797f | 2/2 focal release of 162 registered (160 +2); branch, not full suite |
+| KUI-27 native OverlayScope | 17541566d4c859c1cf8e80d1eda1295d0062ecfe | 3/3 focal release of 165 registered (162 +3); branch, not full suite |
 
 Earlier native/model revalidation at 8db86fc (not rerun at KUI-19):
 - Kova release model suite: 144/144, exit 0.
@@ -56,3 +57,5 @@ The standalone native 0.33 fixture comparison remains historical; app measuremen
 - KUI-25 branch ab16eba: Kova check, widgets release build, 1/1 focal model of 158 registered, hidden synthetic COM List/ListItem provider, real Selection SAFEARRAY, replace/add/remove, selected/focused separation, stale/disabled/no Invoke. Added one to prior integrated 159 registered tests (160 total, full suite not repeated). Main source 76b66a3 integrated. PKMS ce35054 adopted real visible cards with L1 culling/project/clip and remaining chrome budget, selection typed events and stable identity/revision guard; desktop check/build only. No real workspace, visible UI, external UIA client/Narrator or measured overhead. [Contract](canvas-selection-accessibility.md).
 
 - KUI-26 branch 74ceb03: `kova check`, 2/2 focused release tests, native C17 `-Wall -Wextra -Werror` hidden HWND COM provider with real Menu/MenuItem hierarchy, Invoke/ExpandCollapse, session runtime identity, focus, immutable requests, disabled/incomplete/stale/reopen rejection, and prior hidden Tab/List regressions. Source integrated c690998; prior full 155/155 KUI-22 unchanged. PKMS cb0d092 scoped app adoption check/release build and 14/15 first focused run plus remaining pass after fixture relayout correction, 15/15 observed rather than a full rerun. No visible GUI, external UIA client/Narrator or real user data. [Contract](MENU-ACCESSIBILITY.md).
+
+- KUI-27 branch de77fb6: Kova check and 3/3 focal release tests (finite/clamped anchored geometry, real Ui registry isolation, focus trap, dismiss and pointer release guard, actual trigger restoration; invalid geometry fails closed). Integrated source 1754156. Consumer PKMS 04ceb99 Space picker/new-Space modal check + 2/2 focal release + desktop release build; no visible GUI, external provider/Narrator, data mutation or user workspace. New scope uses actual Ui registration and existing D2D clip, no new UIA Window/Dialog provider or modal stack. Historical 14 native QA groups unchanged, no full suite rerun. [Contract](OVERLAY-SCOPE.md).

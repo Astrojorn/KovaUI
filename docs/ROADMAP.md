@@ -4,7 +4,7 @@ Atualização: 31 de dezembro de 2026. Roteiro técnico do projeto, não promess
 
 ## 1. Estado atual e como testar
 
-**Checkpoint local 0.36.0 + Unreleased KUI-26 (c690998): check branch 74ceb03, 2/2 focais de 162 cadastrados (160 KUI-25 +2), provider COM hidden e C17 Werror; suite integral não repetida.** Menu/MenuItem real, Invoke em folha, ExpandCollapse só submenu real, sessão/foco/ações tipadas. KUI-25 List/ListItem, KUI-24 rich geometry, KUI-23 TabItem/blur e KUI-22 155/155 release anterior permanecem. PKMS cb0d092 adota três popovers. Cliente externo/Narrator e GUI visível pendentes. Não é release 0.37 nem publicação. [Painel](../painel-tecnico/index.html), [Estado](DESENVOLVIMENTO.md), [Validação](VALIDATION-UNRELEASED.md).
+**Checkpoint local 0.36.0 + Unreleased KUI-27 (1754156): check branch de77fb6, 3/3 focais de 165 cadastrados (162 KUI-26 +3).** OverlayScope real opt-in para geometria, foco, isolamento do underlay, dismiss/retorno. PKMS 04ceb99 Space picker/naming check/build + 2/2 focais. KUI-26 Menu/MenuItem 2/2 e COM hidden real, KUI-25 List/ListItem, KUI-24 rich geometry, KUI-23 TabItem/blur e último KUI-22 155/155 integral permanecem. Cliente externo/Narrator e GUI visível pendentes. Não é release 0.37 nem publicação. [Painel](../painel-tecnico/index.html), [Estado](DESENVOLVIMENTO.md), [Validação](VALIDATION-UNRELEASED.md).
 
 **v0.34.0: feedback dos pilotos reais integrado.** O marco v0.33 continua como base comparativa; renderização em HWND emprestado e texto centralizado foram adicionados. Ver [achados](UPSTREAM-PILOTS.md).
 
