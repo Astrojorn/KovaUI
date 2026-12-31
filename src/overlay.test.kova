@@ -1,0 +1,75 @@
+import std::testing
+
+fn overlay_input(kind: i32, x: f32, y: f32, value: i32, mods: u32) Event {
+    return Event{ kind: kind, x: x, y: y, width: 0, height: 0, value: value, mods: mods }
+}
+
+test "overlay geometry flips clamps and rejects impossible bounds" {
+    let view = Rect.new(10, 20, 300, 200)
+    let a: ?Rect = view.overlay_centered(500, 500, 10)
+    testing::expect(a != null && a.x == 20 && a.y == 30 && a.w == 280 && a.h == 180)
+    let b: ?Rect = view.overlay_anchored(Rect.new(280, 182, 20, 24), 160, 90, 8, 4, OVERLAY_BELOW)
+    testing::expect(b != null && b.y == 88 && b.x == 142 && view.overlay_contains(b))
+    let c: ?Rect = view.overlay_anchored(Rect.new(280, 80, 20, 24), 120, 80, 8, 4, OVERLAY_RIGHT)
+    testing::expect(c != null && c.x == 156 && view.overlay_contains(c))
+    testing::expect(
+        view.overlay_centered(0, 20, 10) == null && view.overlay_centered(50, 20, 100) == null,
+    )
+    testing::expect(
+        view.overlay_anchored(Rect.new(500, 500, 20, 20), 80, 80, 6, 4, OVERLAY_LEFT) == null,
+    )
+}
+
+test "overlay owns input focus and accessibility; dismissal swallows release and restores real anchor" {
+    var ui = Ui.new()
+    let viewport = Rect.new(0, 0, 300, 200)
+    let panel = Rect.new(40, 40, 200, 120)
+    ui->button(1, Rect.new(0, 0, 30, 30), "underlay", true)
+    ui->focus(1)
+    var o = OverlayScope.new()
+    testing::expect(o->open(mut ui, 3, true) && ui.count() == 0 && ui.focus_id() == 0)
+    testing::expect(o->begin_layout(mut ui, viewport, panel))
+    ui->button(2, Rect.new(50, 50, 75, 30), "cancel", true)
+    ui->button(3, Rect.new(130, 50, 75, 30), "save", true)
+    testing::expect(o->finish_layout(mut ui) && ui.focus_id() == 3 && ui.control_state(1).id == 0)
+    testing::expect(o->route(mut ui, overlay_input(EVENT_ACCESS_ACTION, 0, 0, 1, 0)).action.id == 0)
+    testing::expect(
+        o->route(mut ui, overlay_input(EVENT_KEY, 0, 0, KEY_TAB, 0)).kind == OVERLAY_OWNED
+        && ui.focus_id() == 2,
+    )
+    testing::expect(
+        o->route(mut ui, overlay_input(EVENT_KEY, 0, 0, KEY_TAB, MOD_SHIFT)).kind == OVERLAY_OWNED
+        && ui.focus_id() == 3,
+    )
+    testing::expect(o->route(mut ui, overlay_input(EVENT_ACCESS_ACTION, 0, 0, 2, 0)).action.id == 2)
+    testing::expect(
+        o->route(mut ui, overlay_input(EVENT_POINTER_DOWN, 2, 2, 1, 0)).kind == OVERLAY_DISMISS,
+    )
+    testing::expect(o->close(mut ui))
+    ui->button(1, Rect.new(0, 0, 30, 30), "underlay", true)
+    testing::expect(o->restore_focus(mut ui) && ui.focus_id() == 1)
+    testing::expect(o->route(mut ui, overlay_input(EVENT_CLICK, 2, 2, 0, 0)).kind == OVERLAY_OWNED)
+    testing::expect(o->route(mut ui, overlay_input(EVENT_CLICK, 2, 2, 0, 0)).kind == OVERLAY_PASS)
+}
+
+test "overlay invalid layout fails closed and captured content receives only its terminal release" {
+    var ui = Ui.new()
+    let viewport = Rect.new(0, 0, 300, 200)
+    let panel = Rect.new(40, 40, 200, 120)
+    var o = OverlayScope.new()
+    testing::expect(o->open(mut ui, 0, false) && o->begin_layout(mut ui, viewport, panel))
+    ui->button(9, Rect.new(0, 0, 30, 30), "overflow", true)
+    testing::expect(!o->finish_layout(mut ui) && ui.count() == 0)
+    testing::expect(o->route(mut ui, overlay_input(EVENT_ACCESS_ACTION, 0, 0, 9, 0)).action.id == 0)
+    testing::expect(o->begin_layout(mut ui, viewport, panel))
+    ui->field(7, Rect.new(50, 50, 100, 40), true)
+    testing::expect(o->finish_layout(mut ui) && ui.focus_id() == 7)
+    testing::expect(o->route(mut ui, overlay_input(EVENT_POINTER_DOWN, 60, 60, 1, 0)).content)
+    let move: OverlayInput = o->route(mut ui, overlay_input(EVENT_POINTER_MOVE, 10, 10, 1, 0))
+    testing::expect(move.content && move.action.id == 0)
+    let release: OverlayInput = o->route(mut ui, overlay_input(EVENT_CLICK, 10, 10, 0, 0))
+    testing::expect(release.content && release.action.id == 0)
+    testing::expect(!o->route(mut ui, overlay_input(EVENT_CLICK, 10, 10, 0, 0)).content)
+    testing::expect(o->route(mut ui, overlay_input(EVENT_KEY, 0, 0, 27, 0)).kind == OVERLAY_DISMISS)
+    testing::expect(o->close(mut ui) && !o->restore_focus(mut ui))
+}

@@ -1,0 +1,413 @@
+import std::math
+
+pub const OVERLAY_BELOW: i32 = 1
+pub const OVERLAY_ABOVE: i32 = 2
+pub const OVERLAY_RIGHT: i32 = 3
+pub const OVERLAY_LEFT: i32 = 4
+pub const OVERLAY_PASS: i32 = 0
+pub const OVERLAY_OWNED: i32 = 1
+pub const OVERLAY_DISMISS: i32 = 2
+
+fn (r: Rect).overlay_rect_valid() bool {
+    return (
+        math::is_finite(r.x)
+        && math::is_finite(r.y)
+        && math::is_finite(r.w)
+        && math::is_finite(r.h)
+        && r.w > 0
+        && r.h > 0
+        && math::is_finite(r.x + r.w)
+        && math::is_finite(r.y + r.h)
+    )
+}
+
+fn (outer: Rect).overlay_contains(inner: Rect) bool {
+    return (
+        outer.overlay_rect_valid()
+        && inner.overlay_rect_valid()
+        && inner.x >= outer.x
+        && inner.y >= outer.y
+        && inner.x + inner.w <= outer.x + outer.w
+        && inner.y + inner.h <= outer.y + outer.h
+    )
+}
+
+fn overlay_fit(value: f32, lo: f32, hi: f32) f32 {
+    return f32(math::max(f64(lo), math::min(f64(value), f64(hi))))
+}
+
+// Refuse impossible dimensions rather than inventing offscreen controls. The host relayouts or
+// scrolls content inside the returned rectangle. The viewport and preferences are in DIP.
+pub fn (viewport: Rect).overlay_centered(width: f32, height: f32, margin: f32) ?Rect {
+    if (
+        !viewport.overlay_rect_valid()
+        || !math::is_finite(margin)
+        || margin < 0
+        || !math::is_finite(width)
+        || !math::is_finite(height)
+        || width <= 0
+        || height <= 0
+    ) {
+        return null
+    }
+    let area: Rect = viewport.inset(margin)
+    if !area.overlay_rect_valid() {
+        return null
+    }
+    let w: f32 = f32(math::min(f64(width), f64(area.w)))
+    let h: f32 = f32(math::min(f64(height), f64(area.h)))
+    return Rect.new(area.x + (area.w - w) / 2, area.y + (area.h - h) / 2, w, h)
+}
+
+// Anchor must intersect the actual viewport. Prefer requested side, flip if needed, then clamp. It
+// never creates a second native window and does not use pointer/screen state.
+pub fn (viewport: Rect).overlay_anchored(
+    anchor: Rect,
+    width: f32,
+    height: f32,
+    margin: f32,
+    gap: f32,
+    side: i32,
+) ?Rect {
+    let sized: ?Rect = viewport.overlay_centered(width, height, margin)
+    if (
+        sized == null
+        || !anchor.overlay_rect_valid()
+        || !math::is_finite(gap)
+        || gap < 0
+        || side < OVERLAY_BELOW
+        || side > OVERLAY_LEFT
+    ) {
+        return null
+    }
+    if (
+        anchor.x + anchor.w <= viewport.x
+        || anchor.y + anchor.h <= viewport.y
+        || anchor.x >= viewport.x + viewport.w
+        || anchor.y >= viewport.y + viewport.h
+    ) {
+        return null
+    }
+    let area: Rect = viewport.inset(margin)
+    let w: f32 = sized.w
+    let h: f32 = sized.h
+    var x: f32 = anchor.x
+    var y: f32 = anchor.y
+    if side == OVERLAY_BELOW || side == OVERLAY_ABOVE {
+        let below: f32 = anchor.y + anchor.h + gap
+        let above: f32 = anchor.y - h - gap
+        y = below
+        if side == OVERLAY_ABOVE {
+            y = above
+            if above < area.y && below + h <= area.y + area.h {
+                y = below
+            }
+        } else if below + h > area.y + area.h && above >= area.y {
+            y = above
+        }
+    } else {
+        let right: f32 = anchor.x + anchor.w + gap
+        let left: f32 = anchor.x - w - gap
+        x = right
+        if side == OVERLAY_LEFT {
+            x = left
+            if left < area.x && right + w <= area.x + area.w {
+                x = right
+            }
+        } else if right + w > area.x + area.w && left >= area.x {
+            x = left
+        }
+    }
+    if !math::is_finite(x) || !math::is_finite(y) {
+        return null
+    }
+    return Rect.new(
+        overlay_fit(x, area.x, area.x + area.w - w),
+        overlay_fit(y, area.y, area.y + area.h - h),
+        w,
+        h,
+    )
+}
+
+pub struct OverlayInput {
+    pub kind: i32 = OVERLAY_PASS,
+    pub action: Action = Action{ .. },
+    // Host may forward the event to custom content (e.g. an editor) only when this is true.
+    pub content: bool = false,
+}
+
+// A single modal/anchored overlay within one Ui. The host owns painting, content, mutation and
+// confirmation. Only the overlay registers semantic controls while open, so underlay controls are
+// absent from hit tests, focus traversal and the native accessibility snapshot.
+pub struct OverlayScope {
+    active: bool,
+    ready: bool,
+    bounds: Rect,
+    return_id: u32,
+    return_session: u32,
+    restore_pending: bool,
+    initial_id: u32,
+    dismiss_outside: bool,
+    swallow_release: bool,
+    content_pointer: bool,
+    pointer_origin: u32,
+}
+
+pub fn OverlayScope.new() OverlayScope {
+    return OverlayScope{
+        active: false,
+        ready: false,
+        bounds: Rect.new(0, 0, 0, 0),
+        return_id: 0,
+        return_session: 0,
+        restore_pending: false,
+        initial_id: 0,
+        dismiss_outside: false,
+        swallow_release: false,
+        content_pointer: false,
+        pointer_origin: 0,
+    }
+}
+
+pub fn (s: OverlayScope).opened() bool {
+    return s.active
+}
+
+pub fn (s: OverlayScope).geometry() Rect {
+    return s.bounds
+}
+
+// Use immediately when opening, before layout clears the underlay. A second open is rejected.
+pub fn (s: mut OverlayScope)->open(ui: mut Ui, initial_id: u32, dismiss_outside: bool) bool {
+    if s.active || s.restore_pending || s.swallow_release {
+        return false
+    }
+    s.return_id = ui.focused
+    s.return_session = ui.focused_menu_session
+    s.initial_id = initial_id
+    s.active = true
+    s.ready = false
+    s.dismiss_outside = dismiss_outside
+    s.content_pointer = false
+    s.pointer_origin = 0
+    ui->clear()
+    ui->blur()
+    return true
+}
+
+// Paint the underlying view before this call (or as independent drawing), then register only
+// overlay controls. Invalid geometry leaves an empty inaccessible UI, never the previous underlay.
+pub fn (s: mut OverlayScope)->begin_layout(ui: mut Ui, viewport: Rect, bounds: Rect) bool {
+    if !s.active {
+        return false
+    }
+    ui->clear()
+    s.ready = false
+    s.bounds = Rect.new(0, 0, 0, 0)
+    if !viewport.overlay_contains(bounds) {
+        ui->blur()
+        return false
+    }
+    s.bounds = bounds
+    return true
+}
+
+// Fail closed on clipped/overflowing logical controls rather than claiming an invisible hit or
+// accessibility rectangle. Consumers are responsible for registering only visible complete rows.
+pub fn (s: mut OverlayScope)->finish_layout(ui: mut Ui) bool {
+    if !s.active || !s.bounds.overlay_rect_valid() {
+        return false
+    }
+    for i in 0..<ui.items.len() {
+        if ui.items[i].id != 0 && !s.bounds.overlay_contains(ui.items[i].bounds) {
+            ui->clear()
+            ui->blur()
+            return false
+        }
+    }
+    ui->finish_layout()
+    if ui.focus_id() == 0 {
+        if s.initial_id == 0 || !ui->focus(s.initial_id) {
+            ui->focus_next(false)
+        }
+    }
+    s.ready = true
+    return true
+}
+
+// Clip only overlay painting. Always balance a successful begin_clip() with end_clip().
+pub fn (s: OverlayScope).begin_clip() bool {
+    if !s.active || !s.bounds.overlay_rect_valid() {
+        return false
+    }
+    s.bounds.clip()
+    return true
+}
+
+pub fn (_: OverlayScope).end_clip() {
+    unclip()
+}
+
+// Closing never commits an editor/mutation. A host first decides whether to accept dismissal.
+pub fn (s: mut OverlayScope)->close(ui: mut Ui) bool {
+    if !s.active {
+        return false
+    }
+    s.active = false
+    s.ready = false
+    s.bounds = Rect.new(0, 0, 0, 0)
+    s.restore_pending = true
+    s.swallow_release = s.swallow_release || s.content_pointer
+    s.content_pointer = false
+    s.pointer_origin = 0
+    ui->clear()
+    ui->blur()
+    return true
+}
+
+// Call after the underlying view registers again, before publication; only a still-current
+// interactive ID/session is restored. If the anchor disappeared, no replacement is fabricated.
+pub fn (s: mut OverlayScope)->restore_focus(ui: mut Ui) bool {
+    if s.active || !s.restore_pending {
+        return false
+    }
+    s.restore_pending = false
+    for i in 0..<ui.items.len() {
+        if (
+            ui.items[i].id == s.return_id
+            && ui.items[i].menu_session == s.return_session
+            && ui.items[i].interactive()
+        ) {
+            return ui->focus(s.return_id)
+        }
+    }
+    return false
+}
+
+fn (ui: Ui).overlay_control_at(x: f32, y: f32) u32 {
+    var i: usize = ui.items.len()
+    for i > 0 {
+        i -= 1
+        let w: Widget = ui.items[i]
+        if w.control_kind() && w.id != 0 && w.bounds.contains(x, y) {
+            if w.interactive() {
+                return w.id
+            }
+            return 0
+        }
+    }
+    return 0
+}
+
+// Explicitly route every event through this API before underlay handling. Lifecycle events pass
+// (draw/resize/close), all input is consumed while open. Outside down suppresses the corresponding
+// terminal release even after close. Escape is a dismissal request, never implicit commit.
+pub fn (s: mut OverlayScope)->route(ui: mut Ui, e: Event) OverlayInput {
+    if (
+        e.kind == EVENT_DRAW
+        || e.kind == EVENT_RESIZE
+        || e.kind == EVENT_CLOSE
+        || e.kind == EVENT_WINDOW_CLOSED
+        || e.kind == EVENT_CLOSE_REQUEST
+    ) {
+        return OverlayInput{ .. }
+    }
+    if s.swallow_release {
+        if e.is_pointer_release() || e.kind == EVENT_POINTER_CANCEL {
+            s.swallow_release = false
+            return OverlayInput{ kind: OVERLAY_OWNED, .. }
+        }
+        if e.kind == EVENT_POINTER_DOWN {
+            s.swallow_release = false
+        } else if (
+            e.kind == EVENT_POINTER_MOVE
+            || e.kind == EVENT_POINTER_HOVER
+            || e.kind == EVENT_POINTER_LEAVE
+            || e.kind == EVENT_SCROLL
+            || e.kind == EVENT_SCROLL_HORIZONTAL
+        ) {
+            return OverlayInput{ kind: OVERLAY_OWNED, .. }
+        }
+    }
+    if !s.active {
+        return OverlayInput{ .. }
+    }
+    if e.kind == EVENT_KEY && e.value == 27 {
+        return OverlayInput{ kind: OVERLAY_DISMISS, .. }
+    }
+    if e.kind == EVENT_KEY_CANCEL || e.kind == EVENT_POINTER_CANCEL {
+        if e.kind == EVENT_POINTER_CANCEL {
+            s.content_pointer = false
+            s.pointer_origin = 0
+        }
+        return OverlayInput{ kind: OVERLAY_OWNED, content: s.ready, .. }
+    }
+    let pointer: bool = (
+        e.kind == EVENT_POINTER_DOWN
+        || e.kind == EVENT_POINTER_MOVE
+        || e.is_pointer_release()
+        || e.kind == EVENT_POINTER_HOVER
+        || e.kind == EVENT_POINTER_LEAVE
+        || e.kind == EVENT_SCROLL
+        || e.kind == EVENT_SCROLL_HORIZONTAL
+    )
+    if pointer && !s.bounds.contains(e.x, e.y) {
+        if s.content_pointer && (e.kind == EVENT_POINTER_MOVE || e.is_pointer_release()) {
+            if e.is_pointer_release() {
+                s.content_pointer = false
+                s.pointer_origin = 0
+            }
+            return OverlayInput{ kind: OVERLAY_OWNED, content: true, .. }
+        }
+        if e.kind == EVENT_POINTER_DOWN {
+            s.swallow_release = true
+            if s.dismiss_outside {
+                return OverlayInput{ kind: OVERLAY_DISMISS, .. }
+            }
+        }
+        return OverlayInput{ kind: OVERLAY_OWNED, .. }
+    }
+    if !s.ready {
+        return OverlayInput{ kind: OVERLAY_OWNED, .. }
+    }
+    if e.kind == EVENT_POINTER_DOWN {
+        s.content_pointer = true
+        s.pointer_origin = ui.overlay_control_at(e.x, e.y)
+    } else if e.is_pointer_release() {
+        let same: bool = (
+            s.content_pointer
+            && s.pointer_origin != 0
+            && s.pointer_origin == ui.overlay_control_at(e.x, e.y)
+        )
+        let captured: bool = s.content_pointer
+        s.content_pointer = false
+        s.pointer_origin = 0
+        if e.is_left_release() && !same {
+            return OverlayInput{ kind: OVERLAY_OWNED, content: captured, .. }
+        }
+    }
+    if e.kind == EVENT_KEY && e.value == KEY_TAB {
+        return OverlayInput{ kind: OVERLAY_OWNED, action: ui->event(e), .. }
+    }
+    if e.kind == EVENT_ACCESS_TEXT {
+        // Rich/plain document action must still be validated by the actual editor against native
+        // geometry/serial; this only checks that the active overlay owns the field.
+        for w in ui.items {
+            if (
+                w.kind == KIND_FIELD
+                && w.id == u32(e.value)
+                && w.id == ui.focus_id()
+                && w.interactive()
+            ) {
+                return OverlayInput{ kind: OVERLAY_OWNED, content: true, .. }
+            }
+        }
+        return OverlayInput{ kind: OVERLAY_OWNED, .. }
+    }
+    let action: Action = ui->event(e)
+    let access: bool = (
+        (e.kind >= EVENT_ACCESS_ACTION && e.kind <= EVENT_ACCESS_TEXT)
+        || (e.kind >= EVENT_ACCESS_SELECT && e.kind <= EVENT_ACCESS_MENU_FOCUS)
+    )
+    return OverlayInput{ kind: OVERLAY_OWNED, action: action, content: !access }
+}

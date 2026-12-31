@@ -69,3 +69,7 @@ choose only non-sensitive statuses for announcements. All existing label methods
 
 ## Popup menu accessibility
 Consumer-painted menus can use real [Menu/MenuItem semantics](MENU-ACCESSIBILITY.md), explicit menu opening session, typed UIA invoke/expand/collapse/focus and real submenu hierarchy. The host retains command and dismissal/focus restoration.
+
+## Modal and anchored overlays
+
+Use the opt-in [OverlayScope contract](OVERLAY-SCOPE.md) for confined focus, input and semantic registration; the application still owns content and commits.
