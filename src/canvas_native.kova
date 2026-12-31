@@ -107,7 +107,7 @@ pub fn (s: Canvas).draw(view: Rect, theme: Theme) CanvasStats {
             continue
         }
         stats.visible += 1
-        if card.paint(s.camera, view, theme, false) {
+        if card.paint(s.camera, view, theme, s.is_selected_index(i), false) {
             stats.images += 1
         }
     }
@@ -116,16 +116,27 @@ pub fn (s: Canvas).draw(view: Rect, theme: Theme) CanvasStats {
         let card: Card = s.cards[selected]
         if card.bounds.intersects(world) {
             stats.visible += 1
-            if card.paint(s.camera, view, theme, true) {
+            if card.paint(s.camera, view, theme, true, s.selected_count() == 1) {
                 stats.images += 1
             }
         }
+    }
+    let marquee: ?Rect = s.marquee_rect(view)
+    if marquee != null {
+        marquee.fill_argb(0, 0x24000000 | (theme.accent & 0xffffff))
+        marquee.stroke(0, 1, 0xff000000 | (theme.accent & 0xffffff))
     }
     unclip()
     return stats
 }
 
-fn (card: Card).paint(camera: Camera, view: Rect, theme: Theme, selected: bool) bool {
+fn (card: Card).paint(
+    camera: Camera,
+    view: Rect,
+    theme: Theme,
+    selected: bool,
+    resize_handle: bool,
+) bool {
     let zoom: f32 = camera.scale()
     let r: Rect = camera.project(view, card.bounds)
     if selected {
@@ -149,7 +160,7 @@ fn (card: Card).paint(camera: Camera, view: Rect, theme: Theme, selected: bool) 
         let target = Rect.new(r.x + 8, r.y + 30, r.w - 16, r.h - 39)
         picture = target.image_fit(card.image)
     }
-    if selected && r.w >= 14 && r.h >= 14 {
+    if resize_handle && r.w >= 14 && r.h >= 14 {
         Rect.new(r.x + r.w - 10, r.y + r.h - 10, 10, 10).fill(2, theme.accent)
     }
     return picture

@@ -73,8 +73,7 @@ fn (s: mut Canvas)->index_append(index: usize, r: Rect) {
 
 // A move or resize recomputes just its leaf and branch; shrinking is exact and moving across old
 // boundaries cannot leave stale membership behind.
-fn (s: mut Canvas)->index_refit(index: usize) {
-    let leaf: usize = index / SPATIAL_LEAF
+fn (s: mut Canvas)->index_refit_leaf(leaf: usize) {
     let first: usize = leaf * SPATIAL_LEAF
     let end: usize = bounded_end(first, SPATIAL_LEAF, s.cards.len())
     var bound: Bounds = Bounds.from(s.cards[first].bounds)
@@ -82,7 +81,9 @@ fn (s: mut Canvas)->index_refit(index: usize) {
         bound = bound.union(Bounds.from(s.cards[i].bounds))
     }
     s.leaves[leaf] = bound
-    let branch: usize = leaf / SPATIAL_BRANCH
+}
+
+fn (s: mut Canvas)->index_refit_branch(branch: usize) {
     let first_leaf: usize = branch * SPATIAL_BRANCH
     let end_leaf: usize = bounded_end(first_leaf, SPATIAL_BRANCH, s.leaves.len())
     var merged: Bounds = s.leaves[first_leaf]
@@ -90,6 +91,12 @@ fn (s: mut Canvas)->index_refit(index: usize) {
         merged = merged.union(s.leaves[i])
     }
     s.branches[branch] = merged
+}
+
+fn (s: mut Canvas)->index_refit(index: usize) {
+    let leaf: usize = index / SPATIAL_LEAF
+    s->index_refit_leaf(leaf)
+    s->index_refit_branch(leaf / SPATIAL_BRANCH)
 }
 
 iterator (s: Canvas).candidate_indices(world: Rect) usize {

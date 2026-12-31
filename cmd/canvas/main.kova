@@ -43,12 +43,25 @@ fn build(image: u32) kovaui::Canvas {
     return board
 }
 
-fn report(board: kovaui::Canvas, stats: kovaui::CanvasStats) String {
+fn report(board: kovaui::Canvas, stats: kovaui::CanvasStats, view: kovaui::Rect) String {
     let camera: kovaui::Camera = board.view_camera()
     let pan: kovaui::Point = camera.offset()
     let card: ?kovaui::Rect = board.card_bounds(1)
     if card != null {
-        return "KovaUI / Canvas - selected ${board.selected_id()}, card1 ${i32(card.x)}:${i32(card.y)} ${i32(card.w)}x${i32(card.h)}, zoom ${i32(camera.scale()*100+0.5)}, pan ${i32(pan.x)}:${i32(pan.y)}, visible ${stats.visible}, images ${stats.images}"
+        var suffix = ""
+        if board.multi_selection_enabled() {
+            let count: usize = board.selected_count()
+            var final_id: u32 = 0
+            if count > 0 {
+                final_id = board.selected_id_at(count - 1)
+            }
+            var marquee: i32 = 0
+            if board.marquee_rect(view) != null {
+                marquee = 1
+            }
+            suffix = ", multi ${count}, first ${board.selected_id_at(0)}, last ${final_id}, marquee ${marquee}"
+        }
+        return "KovaUI / Canvas - selected ${board.selected_id()}, card1 ${i32(card.x)}:${i32(card.y)} ${i32(card.w)}x${i32(card.h)}, zoom ${i32(camera.scale()*100+0.5)}, pan ${i32(pan.x)}:${i32(pan.y)}, visible ${stats.visible}, images ${stats.images}${suffix}"
     }
     return "KovaUI / Canvas"
 }
@@ -84,17 +97,16 @@ fn main() u8 {
                 true,
             )
             let stats: kovaui::CanvasStats = board.draw(view, theme)
-            kovaui::Rect.new(24, 57, e.width - 48, 28).label(
-                "10,000 cards / ${stats.visible} visible / ${stats.images} images / wheel-to-zoom / drag cards or pan blank space / Home resets",
-                14,
-                theme.muted,
-                false,
-            )
+            var instructions = "10,000 cards / ${stats.visible} visible / wheel zoom / drag cards or pan blank / M: multi-select / Home resets"
+            if board.multi_selection_enabled() {
+                instructions = "Multi-select: ${board.selected_count()} / blank drag marquee / Shift add / Ctrl toggle / drag selection / M: single"
+            }
+            kovaui::Rect.new(24, 57, e.width - 48, 28).label(instructions, 14, theme.muted, false)
             if kovaui::end_frame() < 0 {
                 status = 5
                 break
             }
-            let current: String = report(board, stats)
+            let current: String = report(board, stats, view)
             if current != last_report {
                 kovaui::set_title(current.clone())
                 last_report = own current
@@ -102,6 +114,9 @@ fn main() u8 {
         } else {
             if e.kind == kovaui::EVENT_KEY && e.value == 36 {
                 board->home()
+                kovaui::invalidate()
+            } else if e.kind == kovaui::EVENT_KEY && e.value == 77 {
+                board->set_multi_selection(!board.multi_selection_enabled())
                 kovaui::invalidate()
             } else {
                 if board->event(e, view) {

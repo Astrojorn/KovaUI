@@ -1,0 +1,298 @@
+import std::testing
+
+fn multi_input(kind: i32, x: f32, y: f32, value: i32, mods: u32) Event {
+    return Event{ kind: kind, x: x, y: y, width: 500, height: 400, value: value, mods: mods }
+}
+
+fn (s: mut Canvas)->multi_click(view: Rect, x: f32, y: f32, mods: u32) {
+    s->event(multi_input(EVENT_POINTER_DOWN, x, y, POINTER_LEFT, mods), view)
+    s->event(multi_input(EVENT_CLICK, x, y, 0, mods), view)
+}
+
+fn multi_fixture() Canvas {
+    var s = Canvas.new()
+    s->add_card(91, Rect.new(20, 20, 40, 40), "first", 0, 0)
+    s->add_card(7, Rect.new(85, 20, 40, 40), "second", 0, 0)
+    s->add_card(42, Rect.new(150, 20, 40, 40), "third", 0, 0)
+    s->add_card(5, Rect.new(20, 95, 40, 40), "fourth", 0, 0)
+    return s
+}
+
+test "multi selection is opt-in and stable insertion order, default has no vectors" {
+    var s: Canvas = multi_fixture()
+    testing::expect(
+        !s.multi_selection_enabled()
+        && s.selection_flags.len() == 0
+        && s.selection_order.len() == 0,
+    )
+    testing::expect(s.selected_count() == 0 && s.selected_world_bounds() == null)
+    testing::expect(!s->select_card(42, CANVAS_SELECT_ADD))
+    testing::expect(
+        s->select_card(42, CANVAS_SELECT_REPLACE)
+        && s.selected_count() == 1
+        && s.selected_id_at(0) == 42,
+    )
+    testing::expect(
+        s->set_multi_selection(true) && s.selected_id() == 42 && s.selection_flags.len() == 4,
+    )
+    testing::expect(!s->set_multi_selection(true) && s.is_selected(42))
+    testing::expect(s->select_card(91, CANVAS_SELECT_ADD) && s->select_card(7, CANVAS_SELECT_ADD))
+    testing::expect(s.selected_id() == 7 && s.selected_count() == 3)
+    testing::expect(
+        s.selected_id_at(0) == 91
+        && s.selected_id_at(1) == 7
+        && s.selected_id_at(2) == 42
+        && s.selected_id_at(3) == 0,
+    )
+    let ids: List<u32> = s.selected_ids()
+    testing::expect(ids.len() == 3 && ids[0] == 91 && ids[1] == 7 && ids[2] == 42)
+    let bounds: ?Rect = s.selected_world_bounds()
+    testing::expect(
+        bounds != null && bounds.x == 20 && bounds.y == 20 && bounds.w == 170 && bounds.h == 40,
+    )
+    testing::expect(!s->select_card(999, CANVAS_SELECT_REPLACE) && !s->select_card(7, 99))
+    testing::expect(
+        s->select_card(7, CANVAS_SELECT_TOGGLE) && s.selected_id() == 42 && s.selected_count() == 2,
+    )
+    testing::expect(s.selected_id_at(0) == 91 && s.selected_id_at(1) == 42 && !s.is_selected(7))
+    testing::expect(
+        s->set_multi_selection(false) && s.selected_count() == 1 && s.selected_id() == 42,
+    )
+    testing::expect(
+        s.selection_flags.len() == 0 && s.selection_order.len() == 0 && !s.is_selected(91),
+    )
+    testing::expect(s->set_multi_selection(true) && s.selected_count() == 1 && s.is_selected(42))
+    testing::expect(
+        s->select_card(0, CANVAS_SELECT_REPLACE)
+        && s.selected_count() == 0
+        && s.selected_world_bounds() == null,
+    )
+}
+
+test "multi click Shift adds Ctrl toggles and modified drag does not move geometry" {
+    var s: Canvas = multi_fixture()
+    s->set_multi_selection(true)
+    let view = Rect.new(0, 0, 500, 400)
+    s->event(multi_input(EVENT_POINTER_DOWN, 35, 35, POINTER_LEFT, 0), view)
+    testing::expect(s.selected_count() == 0)
+    s->event(multi_input(EVENT_CLICK, 36, 36, 0, 0), view)
+    testing::expect(s.selected_id() == 91 && s.selected_count() == 1)
+    s->multi_click(view, 165, 35, MOD_SHIFT)
+    s->multi_click(view, 100, 35, MOD_SHIFT)
+    testing::expect(
+        s.selected_count() == 3
+        && s.selected_id_at(0) == 91
+        && s.selected_id_at(1) == 7
+        && s.selected_id_at(2) == 42,
+    )
+    s->multi_click(view, 100, 35, MOD_SHIFT | MOD_CTRL)
+    testing::expect(s.selected_count() == 2 && !s.is_selected(7))
+    s->event(multi_input(EVENT_POINTER_DOWN, 100, 35, POINTER_LEFT, MOD_CTRL), view)
+    s->event(multi_input(EVENT_POINTER_MOVE, 130, 75, POINTER_LEFT, MOD_CTRL), view)
+    s->event(multi_input(EVENT_POINTER_MOVE, 100, 35, POINTER_LEFT, MOD_CTRL), view)
+    s->event(multi_input(EVENT_CLICK, 100, 35, 0, MOD_CTRL), view)
+    testing::expect(s.selected_count() == 2 && !s.is_selected(7))
+    let bounds: ?Rect = s.card_bounds(7)
+    testing::expect(
+        bounds != null && bounds.x == 85 && bounds.y == 20 && bounds.w == 40 && bounds.h == 40,
+    )
+    s->event(multi_input(EVENT_POINTER_DOWN, 30, 110, POINTER_LEFT, MOD_SHIFT), view)
+    s->event(multi_input(EVENT_POINTER_CANCEL, 30, 110, 0, 0), view)
+    testing::expect(s.selected_count() == 2 && !s.is_selected(5))
+    s->multi_click(view, 165, 35, 0)
+    testing::expect(s.selected_count() == 1 && s.selected_id() == 42)
+}
+
+test "marquee commits once on release, reverses and clips, cancel preserves selection" {
+    var s: Canvas = multi_fixture()
+    s->set_multi_selection(true)
+    s->select_card(42, CANVAS_SELECT_REPLACE)
+    let view = Rect.new(0, 0, 200, 150)
+    s->event(multi_input(EVENT_POINTER_DOWN, 140, 80, POINTER_LEFT, 0), view)
+    s->event(multi_input(EVENT_POINTER_MOVE, -20, -20, POINTER_LEFT, 0), view)
+    testing::expect(s.selected_count() == 1 && s.selected_id() == 42)
+    let marquee: ?Rect = s.marquee_rect(view)
+    testing::expect(
+        marquee != null && marquee.x == 0 && marquee.y == 0 && marquee.w == 140 && marquee.h == 80,
+    )
+    s->event(multi_input(EVENT_POINTER_CANCEL, -20, -20, 0, 0), view)
+    testing::expect(s.marquee_rect(view) == null && s.selected_count() == 1 && s.is_selected(42))
+    s->event(multi_input(EVENT_POINTER_DOWN, 140, 80, POINTER_LEFT, 0), view)
+    s->event(multi_input(EVENT_POINTER_MOVE, -20, -20, POINTER_LEFT, 0), view)
+    s->event(multi_input(EVENT_CLICK, -20, -20, 0, 0), view)
+    testing::expect(
+        s.marquee_rect(view) == null
+        && s.selected_count() == 2
+        && s.selected_id_at(0) == 91
+        && s.selected_id_at(1) == 7,
+    )
+    testing::expect(s.selected_id() == 7 && !s.is_selected(42))
+    s->event(multi_input(EVENT_POINTER_DOWN, 0, 80, POINTER_LEFT, MOD_SHIFT), view)
+    s->event(multi_input(EVENT_POINTER_MOVE, 65, 145, POINTER_LEFT, MOD_SHIFT), view)
+    s->event(multi_input(EVENT_CLICK, 65, 145, 0, MOD_SHIFT), view)
+    testing::expect(s.selected_count() == 3 && s.is_selected(5) && s.selected_id_at(2) == 5)
+    s->event(multi_input(EVENT_POINTER_DOWN, 0, 0, POINTER_LEFT, MOD_CTRL), view)
+    s->event(multi_input(EVENT_POINTER_MOVE, 65, 70, POINTER_LEFT, MOD_CTRL), view)
+    s->event(multi_input(EVENT_CLICK, 65, 70, 0, MOD_CTRL), view)
+    testing::expect(
+        s.selected_count() == 2
+        && !s.is_selected(91)
+        && s.selected_id_at(0) == 7
+        && s.selected_id_at(1) == 5,
+    )
+    let original: ?Rect = s.card_bounds(91)
+    testing::expect(original != null && original.x == 20 && original.y == 20)
+    s->multi_click(view, 140, 80, 0)
+    testing::expect(s.selected_count() == 0)
+}
+
+test "rect selection uses camera and half-open exact intersections" {
+    var s: Canvas = multi_fixture()
+    s->set_multi_selection(true)
+    let view = Rect.new(50, 30, 300, 200)
+    s.camera->pan(10, 15)
+    s.camera->zoom_at(view, Point{ x: 60, y: 45 }, 2)
+    let projected: Rect = s.camera.project(view, Rect.new(20, 20, 40, 40))
+    testing::expect(s->select_rect(view, projected, CANVAS_SELECT_REPLACE))
+    testing::expect(s.selected_count() == 1 && s.is_selected(91))
+    testing::expect(!s->select_rect(view, projected, CANVAS_SELECT_ADD))
+    testing::expect(
+        !s->select_rect(
+            view,
+            Rect.new(projected.x + projected.w, projected.y, 5, projected.h),
+            CANVAS_SELECT_ADD,
+        ),
+    )
+    testing::expect(
+        s->select_rect(view, projected, CANVAS_SELECT_TOGGLE) && s.selected_count() == 0,
+    )
+    testing::expect(!s->select_rect(view, Rect.new(-20, -20, 10, 10), CANVAS_SELECT_ADD))
+    testing::expect(
+        s->select_at(view, Point{ x: projected.x + 2, y: projected.y + 2 }, CANVAS_SELECT_REPLACE)
+        && s.is_selected(91),
+    )
+}
+
+test "explicit group drag threshold, relative bounds and single resize" {
+    var s: Canvas = multi_fixture()
+    s->set_multi_selection(true)
+    s->select_card(91, CANVAS_SELECT_REPLACE)
+    s->select_card(7, CANVAS_SELECT_ADD)
+    let view = Rect.new(0, 0, 500, 400)
+    s->event(multi_input(EVENT_POINTER_DOWN, 35, 35, POINTER_LEFT, 0), view)
+    s->event(multi_input(EVENT_POINTER_MOVE, 38, 37, POINTER_LEFT, 0), view)
+    let before: ?Rect = s.card_bounds(91)
+    testing::expect(before != null && before.x == 20 && before.y == 20 && s.selected_count() == 2)
+    s->event(multi_input(EVENT_POINTER_MOVE, 55, 65, POINTER_LEFT, 0), view)
+    s->event(multi_input(EVENT_CLICK, 55, 65, 0, 0), view)
+    let moved_a: ?Rect = s.card_bounds(91)
+    let moved_b: ?Rect = s.card_bounds(7)
+    testing::expect(
+        moved_a != null
+        && moved_b != null
+        && moved_a.x == 40
+        && moved_a.y == 50
+        && moved_b.x == 105
+        && moved_b.y == 50,
+    )
+    testing::expect(s.selected_count() == 2 && s.hit_test(view, Point{ x: 41, y: 51 }) == 91)
+    testing::expect(s.hit_test(view, Point{ x: 21, y: 21 }) == 0)
+    s->multi_click(view, 55, 65, 0)
+    testing::expect(s.selected_count() == 1 && s.selected_id() == 91)
+    s->event(multi_input(EVENT_POINTER_DOWN, 75, 85, POINTER_LEFT, 0), view)
+    s->event(multi_input(EVENT_POINTER_MOVE, 110, 105, POINTER_LEFT, 0), view)
+    s->event(multi_input(EVENT_CLICK, 110, 105, 0, 0), view)
+    let resized: ?Rect = s.card_bounds(91)
+    testing::expect(
+        resized != null && resized.x == 40 && resized.y == 50 && resized.w == 80 && resized.h == 60,
+    )
+    let unchanged: ?Rect = s.card_bounds(7)
+    testing::expect(unchanged != null && unchanged.w == 40 && unchanged.h == 40)
+}
+
+test "marquee 10000 cards stable O(1) enumeration and broad phase, group refit across branches" {
+    var s = Canvas.new()
+    testing::expect(s->reserve_cards(10000))
+    s->set_multi_selection(true)
+    for i in 0..<10000 {
+        testing::expect(
+            s->add_card(
+                u32(i) + 1,
+                Rect.new(f32(i % 100) * 20, f32(i / 100) * 20, 10, 10),
+                "card",
+                0,
+                0,
+            ),
+        )
+    }
+    let view = Rect.new(0, 0, 2000, 2000)
+    let sparse = Rect.new(0, 0, 40, 40)
+    testing::expect(s.query_stats(sparse).card_tests < 1000)
+    testing::expect(s->select_rect(view, sparse, CANVAS_SELECT_REPLACE))
+    testing::expect(
+        s.selected_count() == 4
+        && s.selected_id_at(0) == 1
+        && s.selected_id_at(1) == 2
+        && s.selected_id_at(2) == 101
+        && s.selected_id_at(3) == 102,
+    )
+    testing::expect(
+        s->select_rect(view, view, CANVAS_SELECT_REPLACE)
+        && s.selected_count() == 10000
+        && s.selected_id_at(9999) == 10000,
+    )
+    let ids: List<u32> = s.selected_ids()
+    testing::expect(ids.len() == 10000 && ids[5000] == 5001)
+    let bounds: ?Rect = s.selected_world_bounds()
+    testing::expect(bounds != null && bounds.w == 1990 && bounds.h == 1990)
+    testing::expect(
+        s->select_rect(view, sparse, CANVAS_SELECT_TOGGLE)
+        && s.selected_count() == 9996
+        && s.selected_id_at(0) == 3
+        && s.selected_id_at(9995) == 10000,
+    )
+    s->select_card(1, CANVAS_SELECT_REPLACE)
+    s->select_card(10000, CANVAS_SELECT_ADD)
+    s->move_selected_group(11, 12)
+    let first: ?Rect = s.card_bounds(1)
+    let last: ?Rect = s.card_bounds(10000)
+    testing::expect(
+        first != null
+        && first.x == 11
+        && first.y == 12
+        && last != null
+        && last.x == 1991
+        && last.y == 1992,
+    )
+    testing::expect(
+        s.hit_test(view, Point{ x: 12, y: 13 }) == 1
+        && s.hit_test(view, Point{ x: 1992, y: 1993 }) == 10000,
+    )
+    testing::expect(
+        s.hit_test(view, Point{ x: 1, y: 1 }) == 0
+        && s.hit_test(view, Point{ x: 1981, y: 1981 }) == 0,
+    )
+    testing::expect(
+        s->reserve_cards(1) && s->add_card(10001, Rect.new(2050, 2050, 10, 10), "late", 0, 0),
+    )
+    testing::expect(
+        !s.is_selected(10001) && s.selection_flags.len() == 10001 && s.selected_count() == 2,
+    )
+}
+
+test "cancelled marquee ignores orphan release and a fresh press restores input" {
+    var s: Canvas = multi_fixture()
+    s->set_multi_selection(true)
+    s->select_card(42, CANVAS_SELECT_REPLACE)
+    let view = Rect.new(0, 0, 200, 150)
+    s->event(multi_input(EVENT_POINTER_DOWN, 0, 0, POINTER_LEFT, 0), view)
+    s->event(multi_input(EVENT_POINTER_MOVE, 140, 80, POINTER_LEFT, 0), view)
+    s->event(multi_input(EVENT_POINTER_CANCEL, 140, 80, 0, 0), view)
+    testing::expect(!s->event(multi_input(EVENT_CLICK, 35, 35, 0, 0), view))
+    testing::expect(s.selected_count() == 1 && s.selected_id() == 42)
+    s->multi_click(view, 35, 35, MOD_SHIFT)
+    testing::expect(s.selected_count() == 2 && s.is_selected(91) && s.is_selected(42))
+    s->event(multi_input(EVENT_POINTER_DOWN, -10, -10, POINTER_LEFT, 0), view)
+    testing::expect(!s->event(multi_input(EVENT_CLICK, 100, 35, 0, 0), view))
+    testing::expect(s.selected_count() == 2 && !s.is_selected(7))
+}

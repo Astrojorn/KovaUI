@@ -118,6 +118,16 @@ pub struct Canvas {
     selected: u32,
     mode: i32,
     last: Point,
+    multi_enabled: bool,
+    selection_flags: List<u8>,
+    selection_order: List<usize>,
+    selection_anchor: Point,
+    selection_point: Point,
+    selection_operation: i32,
+    selection_press_id: u32,
+    selection_press_resize: bool,
+    selection_moved: bool,
+    selection_ignore_release: bool,
 }
 
 pub fn Canvas.new() Canvas {
@@ -130,6 +140,16 @@ pub fn Canvas.new() Canvas {
         selected: 0,
         mode: 0,
         last: Point{ x: 0, y: 0 },
+        multi_enabled: false,
+        selection_flags: List<u8>.new(),
+        selection_order: List<usize>.new(),
+        selection_anchor: Point{ x: 0, y: 0 },
+        selection_point: Point{ x: 0, y: 0 },
+        selection_operation: 0,
+        selection_press_id: 0,
+        selection_press_resize: false,
+        selection_moved: false,
+        selection_ignore_release: false,
     }
 }
 
@@ -146,6 +166,9 @@ pub fn (s: mut Canvas)->reserve_cards(additional: usize) bool {
     s.ids->reserve(additional)
     s.leaves->reserve(leaf_count - s.leaves.len())
     s.branches->reserve(branch_count - s.branches.len())
+    if s.multi_enabled {
+        s.selection_flags->reserve(additional)
+    }
     return true
 }
 
@@ -195,10 +218,16 @@ pub fn (s: mut Canvas)->add_card(
     s->index_append(s.cards.len(), bounds)
     s.ids->put(id, s.cards.len())
     s.cards->push(Card{ id: id, bounds: bounds, title: own title, color: color, image: image })
+    if s.multi_enabled {
+        s.selection_flags->push(0)
+    }
     return true
 }
 
 pub fn (s: mut Canvas)->home() {
+    if s.multi_enabled && s.mode != 0 {
+        s.selection_ignore_release = true
+    }
     s.camera = Camera.new()
     s.mode = 0
 }
@@ -229,6 +258,12 @@ pub fn (s: Canvas).visible_count(view: Rect) usize {
 
 pub fn (s: mut Canvas)->event(e: Event, view: Rect) bool {
     let p = Point{ x: e.x, y: e.y }
+    if s.multi_enabled {
+        let handled: ?bool = s->multi_selection_event(e, view, p)
+        if handled != null {
+            return handled
+        }
+    }
     if e.kind == EVENT_POINTER_CANCEL {
         let changed: bool = s.mode != 0
         s.mode = 0
@@ -297,6 +332,11 @@ fn (s: mut Canvas)->drag_to(p: Point) {
     s.last = p
     if s.mode == 2 {
         s.camera->pan(dx, dy)
+        return
+    }
+    if s.mode == 1 && s.multi_enabled {
+        let z: f32 = s.camera.scale()
+        s->move_selected_group(dx / z, dy / z)
         return
     }
     let idx: ?usize = s.ids.get(s.selected)

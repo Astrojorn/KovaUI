@@ -37,6 +37,10 @@ area.text_block_centered("Texto literal\nNão interpreta *Markdown*", 16, 0xf5f7
 
 DirectWrite layouts for short blocks (up to 256 UTF-8 bytes) use the existing bounded immutable cache with a distinct alignment/wrap key, never modifying ordinary label layouts. Long content or disabled cache uses a temporary native layout. `qa/text-block-center-test.c` verifies actual DirectWrite metrics and offscreen pixels for explicit and soft wrapping, Unicode, exact per-line horizontal centering, vertical centering within glyph ink tolerance, overflow clipping and cache isolation; `cmd/text_cache_smoke` verifies the public Kova/native hardware path.
 
+### Canvas multi-selection (unreleased)
+
+`Canvas.set_multi_selection(enabled)`, `multi_selection_enabled()`, `select_card(id, operation)`, `select_at(view, p, operation)`, `select_rect(view, area, operation)`, `selected_count()`, `selected_id_at(index)`, `selected_ids()`, `is_selected(id)`, `selected_world_bounds()` and `marquee_rect(view)`. `CANVAS_SELECT_REPLACE/ADD/TOGGLE` select without moving geometry. Existing hit-test, primary ID, bounds, single selection, pan/drag/resize APIs remain compatible. See the [full Canvas contract](CANVAS.md#opt-in-multi-selection-and-marquee-unreleased).
+
 ## Version 0.2.0
 
 The drawing API remains available. Event now has a defaulted mods field (Shift bit); explicit literals must include mods or defaults (..) when constructed by users. See [components and layout](COMPONENTS.md) for the additional UI API.

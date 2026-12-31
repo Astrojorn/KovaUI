@@ -1,0 +1,538 @@
+import std::math
+
+pub const CANVAS_SELECT_REPLACE: i32 = 0
+pub const CANVAS_SELECT_ADD: i32 = 1
+pub const CANVAS_SELECT_TOGGLE: i32 = 2
+const CANVAS_MARQUEE: i32 = 4
+const CANVAS_CARD_PRESS: i32 = 5
+const CANVAS_MODIFIED_PRESS: i32 = 6
+const CANVAS_SELECTION_DRAG_DIP: f32 = 4
+
+fn selection_operation_valid(operation: i32) bool {
+    return (
+        operation == CANVAS_SELECT_REPLACE
+        || operation == CANVAS_SELECT_ADD
+        || operation == CANVAS_SELECT_TOGGLE
+    )
+}
+
+fn selection_operation_for(mods: u32) i32 {
+    if (mods & MOD_CTRL) != 0 {
+        return CANVAS_SELECT_TOGGLE
+    }
+    if (mods & MOD_SHIFT) != 0 {
+        return CANVAS_SELECT_ADD
+    }
+    return CANVAS_SELECT_REPLACE
+}
+
+// Opt-in state only; normal Canvas construction has no selection-vector allocation. Turning off
+// keeps the primary ID and drops the group. Either transition cancels an active gesture.
+pub fn (s: mut Canvas)->set_multi_selection(enabled: bool) bool {
+    if s.multi_enabled == enabled {
+        return false
+    }
+    s.mode = 0
+    s.selection_ignore_release = false
+    s.multi_enabled = enabled
+    s.selection_flags = List<u8>.new()
+    s.selection_order = List<usize>.new()
+    if enabled {
+        s.selection_flags->reserve(s.cards.len())
+        for i in 0..<s.cards.len() {
+            if s.cards[i].id == s.selected {
+                s.selection_flags->push(1)
+                s.selection_order->push(i)
+            } else {
+                s.selection_flags->push(0)
+            }
+        }
+    }
+    return true
+}
+
+pub fn (s: Canvas).multi_selection_enabled() bool {
+    return s.multi_enabled
+}
+
+fn (s: Canvas).is_selected_index(index: usize) bool {
+    if s.multi_enabled {
+        return s.selection_flags[index] != 0
+    }
+    return s.cards[index].id == s.selected
+}
+
+pub fn (s: Canvas).is_selected(id: u32) bool {
+    if id == 0 {
+        return false
+    }
+    if !s.multi_enabled {
+        return id == s.selected
+    }
+    let index: ?usize = s.ids.get(id)
+    return index != null && s.selection_flags[index] != 0
+}
+
+pub fn (s: Canvas).selected_count() usize {
+    if s.multi_enabled {
+        return s.selection_order.len()
+    }
+    if s.selected != 0 {
+        return 1
+    }
+    return 0
+}
+
+// Stable insertion order, independent of selection/paint order. Zero means out of range. Reading by
+// index is allocation-free and constant time, even for ten thousand selected cards.
+pub fn (s: Canvas).selected_id_at(position: usize) u32 {
+    if s.multi_enabled {
+        if position < s.selection_order.len() {
+            return s.cards[s.selection_order[position]].id
+        }
+    } else if position == 0 {
+        return s.selected
+    }
+    return 0
+}
+
+// Explicit convenience snapshot; prefer selected_count/selected_id_at in hot loops.
+pub fn (s: Canvas).selected_ids() List<u32> {
+    var out = List<u32>.new()
+    let count: usize = s.selected_count()
+    out->reserve(count)
+    for i in 0..<count {
+        out->push(s.selected_id_at(i))
+    }
+    return out
+}
+
+pub fn (s: Canvas).selected_world_bounds() ?Rect {
+    if !s.multi_enabled {
+        return s.card_bounds(s.selected)
+    }
+    if s.selection_order.len() == 0 {
+        return null
+    }
+    var bound: Bounds = Bounds.from(s.cards[s.selection_order[0]].bounds)
+    for i in 1..<s.selection_order.len() {
+        bound = bound.union(Bounds.from(s.cards[s.selection_order[i]].bounds))
+    }
+    return Rect.new(bound.left, bound.top, bound.right - bound.left, bound.bottom - bound.top)
+}
+
+fn (s: mut Canvas)->clear_selection_bits() {
+    for i in 0..<s.selection_order.len() {
+        let index: usize = s.selection_order[i]
+        s.selection_flags[index] = 0
+    }
+    s.selection_order->clear()
+    s.selected = 0
+}
+
+fn (s: Canvas).selection_insertion(index: usize) usize {
+    var low: usize = 0
+    var high: usize = s.selection_order.len()
+    for low < high {
+        let middle: usize = low + (high - low) / 2
+        if s.selection_order[middle] < index {
+            low = middle + 1
+        } else {
+            high = middle
+        }
+    }
+    return low
+}
+
+fn (s: mut Canvas)->add_selection_index(index: usize) {
+    if s.selection_flags[index] != 0 {
+        return
+    }
+    let position: usize = s.selection_insertion(index)
+    s.selection_flags[index] = 1
+    s.selection_order->push(index)
+    var i: usize = s.selection_order.len() - 1
+    for i > position {
+        s.selection_order[i] = s.selection_order[i - 1]
+        i -= 1
+    }
+    s.selection_order[position] = index
+}
+
+fn (s: mut Canvas)->remove_selection_index(index: usize) {
+    if s.selection_flags[index] == 0 {
+        return
+    }
+    let position: usize = s.selection_insertion(index)
+    s.selection_flags[index] = 0
+    for i in position..<(s.selection_order.len() - 1) {
+        s.selection_order[i] = s.selection_order[i + 1]
+    }
+    s.selection_order->pop()
+}
+
+fn (s: Canvas).last_selected_id() u32 {
+    if s.selection_order.len() == 0 {
+        return 0
+    }
+    return s.cards[s.selection_order[s.selection_order.len() - 1]].id
+}
+
+// Selection only: returns whether the set or primary changed. ID zero with replace clears.
+// Add/toggle require opt-in; the old single-select canvas also accepts replace.
+pub fn (s: mut Canvas)->select_card(id: u32, operation: i32) bool {
+    if s.mode != 0 || !selection_operation_valid(operation) {
+        return false
+    }
+    if id != 0 && s.ids.get(id) == null {
+        return false
+    }
+    if !s.multi_enabled {
+        if operation != CANVAS_SELECT_REPLACE || s.selected == id {
+            return false
+        }
+        s.selected = id
+        return true
+    }
+    if operation == CANVAS_SELECT_REPLACE {
+        if id == 0 {
+            if s.selection_order.len() == 0 {
+                return false
+            }
+            s->clear_selection_bits()
+            return true
+        }
+        if s.selection_order.len() == 1 && s.selected == id {
+            return false
+        }
+        s->clear_selection_bits()
+    }
+    let index: ?usize = s.ids.get(id)
+    if index == null {
+        return false
+    }
+    if operation == CANVAS_SELECT_TOGGLE && s.selection_flags[index] != 0 {
+        s->remove_selection_index(index)
+        if s.selected == id {
+            s.selected = s.last_selected_id()
+        }
+        return true
+    }
+    let changed: bool = s.selection_flags[index] == 0 || s.selected != id
+    s->add_selection_index(index)
+    s.selected = id
+    return changed
+}
+
+pub fn (s: mut Canvas)->select_at(view: Rect, p: Point, operation: i32) bool {
+    if !view.contains(p.x, p.y) {
+        return false
+    }
+    let id: u32 = s.hit_test(view, p)
+    return s->select_card(id, operation)
+}
+
+// Screen-space rectangle, clipped to the viewport. Exact card intersection uses the existing
+// insertion-order spatial hierarchy. The only temporary list is on an explicit selection commit,
+// not during paint or pointer movement. Add/toggle rebuild the stable index list once per commit.
+pub fn (s: mut Canvas)->select_rect(view: Rect, area: Rect, operation: i32) bool {
+    if (
+        !s.multi_enabled
+        || s.mode != 0
+        || !selection_operation_valid(operation)
+        || !(view.w > 0)
+        || !(view.h > 0)
+        || !math::is_finite(view.x)
+        || !math::is_finite(view.y)
+        || !math::is_finite(view.x + view.w)
+        || !math::is_finite(view.y + view.h)
+        || !math::is_finite(area.x + area.w)
+        || !math::is_finite(area.y + area.h)
+        || !math::is_finite(area.x)
+        || !math::is_finite(area.y)
+        || !math::is_finite(area.w)
+        || !math::is_finite(area.h)
+        || area.w < 0
+        || area.h < 0
+    ) {
+        return false
+    }
+    let clipped: Rect = area.intersection(view)
+    var hits = List<usize>.new()
+    if clipped.w > 0 && clipped.h > 0 {
+        let origin: Point = s.camera.to_world(view, Point{ x: clipped.x, y: clipped.y })
+        let world = Rect.new(
+            origin.x,
+            origin.y,
+            clipped.w / s.camera.scale(),
+            clipped.h / s.camera.scale(),
+        )
+        for index in s.candidate_indices(world) {
+            if s.cards[index].bounds.intersects(world) {
+                hits->push(index)
+            }
+        }
+    }
+    if operation == CANVAS_SELECT_REPLACE {
+        var same: bool = hits.len() == s.selection_order.len() && s.selected == s.last_selected_id()
+        if same {
+            for i in 0..<hits.len() {
+                if hits[i] != s.selection_order[i] {
+                    same = false
+                    break
+                }
+            }
+        }
+        if same {
+            return false
+        }
+        s->clear_selection_bits()
+        s.selection_order->reserve(hits.len())
+        for index in hits {
+            s.selection_flags[index] = 1
+            s.selection_order->push(index)
+        }
+        s.selected = s.last_selected_id()
+        return true
+    }
+    var changed: bool = false
+    var added_primary: u32 = 0
+    for index in hits {
+        if s.selection_flags[index] == 0 {
+            s.selection_flags[index] = 1
+            added_primary = s.cards[index].id
+            changed = true
+        } else if operation == CANVAS_SELECT_TOGGLE {
+            s.selection_flags[index] = 0
+            changed = true
+        }
+    }
+    if !changed {
+        return false
+    }
+    s.selection_order->clear()
+    for i in 0..<s.selection_flags.len() {
+        if s.selection_flags[i] != 0 {
+            s.selection_order->push(i)
+        }
+    }
+    if added_primary != 0 {
+        s.selected = added_primary
+    } else if !s.is_selected(s.selected) {
+        s.selected = s.last_selected_id()
+    }
+    return true
+}
+
+fn (p: Point).selection_point_finite() bool {
+    return math::is_finite(p.x) && math::is_finite(p.y)
+}
+
+fn (s: Canvas).selection_far(p: Point) bool {
+    let dx: f32 = p.x - s.selection_anchor.x
+    let dy: f32 = p.y - s.selection_anchor.y
+    return (
+        dx > CANVAS_SELECTION_DRAG_DIP
+        || dx < -CANVAS_SELECTION_DRAG_DIP
+        || dy > CANVAS_SELECTION_DRAG_DIP
+        || dy < -CANVAS_SELECTION_DRAG_DIP
+    )
+}
+
+pub fn (s: Canvas).marquee_rect(view: Rect) ?Rect {
+    if (
+        s.mode != CANVAS_MARQUEE
+        || !s.selection_point.selection_point_finite()
+        || !s.selection_far(s.selection_point)
+    ) {
+        return null
+    }
+    var x: f32 = s.selection_anchor.x
+    var y: f32 = s.selection_anchor.y
+    var right: f32 = s.selection_point.x
+    var bottom: f32 = s.selection_point.y
+    if right < x {
+        x = right
+        right = s.selection_anchor.x
+    }
+    if bottom < y {
+        y = bottom
+        bottom = s.selection_anchor.y
+    }
+    let area: Rect = Rect.new(x, y, right - x, bottom - y).intersection(view)
+    if area.w <= 0 || area.h <= 0 {
+        return null
+    }
+    return area
+}
+
+// Handles only new multi-selection gestures. Null delegates to the original canvas path for pan,
+// scroll and established move/resize, preserving single-select behavior.
+fn (s: mut Canvas)->multi_selection_event(e: Event, view: Rect, p: Point) ?bool {
+    // A cancelled native capture can still be followed by an orphan left release. Suppress it until
+    // a fresh left down; do not let it edit the selection set.
+    if e.kind == EVENT_POINTER_CANCEL && s.mode != 0 {
+        s.selection_ignore_release = true
+    }
+    if s.mode == 0 && e.kind == EVENT_POINTER_DOWN && e.value == POINTER_LEFT {
+        s.selection_ignore_release = !view.contains(p.x, p.y)
+    }
+    if s.mode == 0 && e.is_left_release() && s.selection_ignore_release {
+        s.selection_ignore_release = false
+        return false
+    }
+    if s.mode >= CANVAS_MARQUEE {
+        if e.kind == EVENT_POINTER_CANCEL {
+            s.mode = 0
+            return true
+        }
+        if s.mode == CANVAS_MARQUEE {
+            if e.kind == EVENT_POINTER_MOVE && p.selection_point_finite() {
+                let changed: bool = p.x != s.selection_point.x || p.y != s.selection_point.y
+                s.selection_point = p
+                return changed
+            }
+            if e.is_left_release() {
+                if !p.selection_point_finite() {
+                    s.mode = 0
+                    return true
+                }
+                s.selection_point = p
+                let marquee: ?Rect = s.marquee_rect(view)
+                let operation: i32 = s.selection_operation
+                s.mode = 0
+                if marquee != null {
+                    s->select_rect(view, marquee, operation)
+                } else if operation == CANVAS_SELECT_REPLACE && !s.selection_far(p) {
+                    s->select_card(0, CANVAS_SELECT_REPLACE)
+                }
+                return true
+            }
+            return false
+        }
+        if e.kind == EVENT_POINTER_MOVE && p.selection_point_finite() && s.selection_far(p) {
+            s.selection_moved = true
+            if s.mode == CANVAS_CARD_PRESS {
+                let id: u32 = s.selection_press_id
+                let resize: bool = s.selection_press_resize
+                s.mode = 0
+                if !s.is_selected(id) {
+                    s->select_card(id, CANVAS_SELECT_REPLACE)
+                } else {
+                    s.selected = id
+                }
+                s.mode = 1
+                if resize && s.selected_count() == 1 {
+                    s.mode = 3
+                }
+                s.last = s.selection_anchor
+                s->drag_to(p)
+                return true
+            }
+            return false
+        }
+        if e.is_left_release() {
+            let id: u32 = s.selection_press_id
+            let operation: i32 = s.selection_operation
+            let moved: bool = s.selection_moved || s.selection_far(p)
+            s.mode = 0
+            let bounds: ?Rect = s.card_bounds(id)
+            if (
+                !moved
+                && p.selection_point_finite()
+                && view.contains(p.x, p.y)
+                && bounds != null
+                && s.camera.project(view, bounds).contains(p.x, p.y)
+            ) {
+                return s->select_card(id, operation)
+            }
+            return false
+        }
+        return false
+    }
+    if (
+        s.mode == 0
+        && e.kind == EVENT_POINTER_DOWN
+        && e.value == POINTER_LEFT
+        && view.contains(p.x, p.y)
+    ) {
+        s.selection_anchor = p
+        s.selection_point = p
+        s.selection_operation = selection_operation_for(e.mods)
+        s.selection_press_id = s.hit_test(view, p)
+        s.selection_press_resize = false
+        s.selection_moved = false
+        if s.selection_press_id == 0 {
+            s.mode = CANVAS_MARQUEE
+        } else if s.selection_operation != CANVAS_SELECT_REPLACE {
+            s.mode = CANVAS_MODIFIED_PRESS
+        } else {
+            s.mode = CANVAS_CARD_PRESS
+            if s.selected_count() == 1 && s.is_selected(s.selection_press_id) {
+                let bounds: ?Rect = s.card_bounds(s.selection_press_id)
+                if bounds != null {
+                    let projected: Rect = s.camera.project(view, bounds)
+                    s.selection_press_resize = (
+                        Rect
+                        .new(projected.x + projected.w - 14, projected.y + projected.h - 14, 14, 14)
+                        .contains(p.x, p.y)
+                    )
+                }
+            }
+        }
+        return true
+    }
+    if s.mode == 0 && e.is_left_release() && view.contains(p.x, p.y) {
+        return s->select_at(view, p, selection_operation_for(e.mods))
+    }
+    return null
+}
+
+// Group movement is explicit and preserves relative card positions when clamped by world bounds.
+// Refit each affected spatial leaf/branch once, including changes that shrink old bounds.
+fn (s: mut Canvas)->move_selected_group(delta_x: f32, delta_y: f32) {
+    if !math::is_finite(delta_x) || !math::is_finite(delta_y) || s.selection_order.len() == 0 {
+        return
+    }
+    var dx: f32 = delta_x
+    var dy: f32 = delta_y
+    for i in 0..<s.selection_order.len() {
+        let bounds: Rect = s.cards[s.selection_order[i]].bounds
+        if dx > 1000000 - bounds.x {
+            dx = 1000000 - bounds.x
+        }
+        if dx < -1000000 - bounds.x {
+            dx = -1000000 - bounds.x
+        }
+        if dy > 1000000 - bounds.y {
+            dy = 1000000 - bounds.y
+        }
+        if dy < -1000000 - bounds.y {
+            dy = -1000000 - bounds.y
+        }
+    }
+    if dx == 0 && dy == 0 {
+        return
+    }
+    for i in 0..<s.selection_order.len() {
+        let index: usize = s.selection_order[i]
+        s.cards[index].bounds.x += dx
+        s.cards[index].bounds.y += dy
+    }
+    var previous_leaf: usize = s.leaves.len()
+    for i in 0..<s.selection_order.len() {
+        let leaf: usize = s.selection_order[i] / SPATIAL_LEAF
+        if leaf != previous_leaf {
+            s->index_refit_leaf(leaf)
+            previous_leaf = leaf
+        }
+    }
+    var previous_branch: usize = s.branches.len()
+    for i in 0..<s.selection_order.len() {
+        let branch: usize = s.selection_order[i] / SPATIAL_LEAF / SPATIAL_BRANCH
+        if branch != previous_branch {
+            s->index_refit_branch(branch)
+            previous_branch = branch
+        }
+    }
+}
