@@ -1,0 +1,11 @@
+{
+    "firstGuiMs":  44,
+    "exactSelection":  "pass",
+    "staleSelectionRejected":  "pass",
+    "sameBlockMultiple":  "pass",
+    "undoRedo":  "pass",
+    "crossBlockStylePreserved":  "pass",
+    "exactPersistence":  "pass",
+    "noOp":  "pass",
+    "delete":  "pass"
+}

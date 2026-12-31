@@ -4,12 +4,14 @@ Atualização: 30 de dezembro de 2026. Roteiro técnico do projeto, não promess
 
 ## 1. Estado atual e como testar
 
+**v0.33.0: base gráfica 2D Windows consolidada e workbench funcional para protótipos de aplicações reais.** O ciclo 0.26–0.33 implementou primitivas, composição, layouts, splitters, abas empilhadas, popups, tabelas virtuais, formulários, modais, diálogos e workspace local. 112 testes de modelo e as regressões nativas/GUI passaram. A [comparação pareada](TAURI-COMPARISON.md) mostrou a vantagem no cenário simples avaliado. A maturidade de produto continua dependente de semântica UIA mais completa, IME/clipboard real e equivalência no fluxo do Anvil.
+
 - Linguagem e lógica: Kova 0.3.3 (28519f4115b5); camada nativa C com ABI pequena para Win32, Direct2D e DirectWrite; WIC para imagens, UI Automation e IMM32.
 - Plataforma efetivamente testada: Windows 11 x64. GPU Radeon RX 9060 XT, Ryzen 7 5700X, 16 threads, 16 GiB, 144 DPI, monitor 180 Hz.
 - Sem WebView, Chromium, Electron, servidor em segundo plano, rede ou elevação de privilégio em runtime. Renderização por invalidação, com agendamento one-shot apenas quando necessário.
 - Licença do projeto: MIT. Apenas v0.1.0 publicada no [GitHub do projeto](https://github.com/Astrojorn/KovaUI); evolução posterior local. Releases intermediárias 0.22–0.24 são checkpoints, não ZIPs publicados.
 - Documento: 1 MiB de conteúdo UTF-8, 1.024 blocos, 4.096 bytes/bloco; visualização virtualizada em até 80 segmentos; histórico compartilhado 512 KiB de payload/64 entradas. KUIDOC1 persiste texto, estilos e separadores de forma canônica.
-- Para testar a versão final deste ciclo: `dist/v0.25.0/document.exe`, ou `document.exe --clipboard-local --file "amostra.kuidoc"` em arquivo descartável. O modo local é privado ao processo; não usa clipboard real.
+- Para testar a versão final deste ciclo: `dist/v0.33.0/document.exe ou dist/v0.33.0/toolkit.exe`, ou `document.exe --clipboard-local --file "amostra.kuidoc"` em arquivo descartável. O modo local é privado ao processo; não usa clipboard real.
 - `build.ps1` e `test.ps1` reproduzem builds/QA com toolchain Kova e LLVM-MinGW. Ver também [API](API.md), [Documento](DOCUMENT.md), [Componentes](COMPONENTS.md), [Canvas](CANVAS.md), [Recursos](RESOURCES.md), [Windows](WINDOWS.md), [Changelog](../CHANGELOG.md) e [SPEC](../SPEC.md).
 
 ## 2. Histórico de todo o desenvolvimento
@@ -41,8 +43,17 @@ Atualização: 30 de dezembro de 2026. Roteiro técnico do projeto, não promess
 | 0.23 | Find next/prev na interface, F3/Shift+F3, projeção visual | 88 testes; QA real incluindo bloco vazio e seleção reversa. |
 | 0.24 | Substituição de ocorrência selecionada, com estilo | 90 testes; QA real de seleção obsoleta, no-op, exclusão, undo/redo e persistência. |
 | 0.25 | Substituição em lote atômica | 94 testes de modelo; resultados nativos e de desempenho em [VALIDATION-0.25.0](VALIDATION-0.25.0.md). |
+| 0.26 | Primitivas nativas ARGB, paths, gradientes e clipping seguro | 95 testes e pixels reais de composição/clip. |
+| 0.27 | Matriz afim, composição e imagem recortada | 97 testes e pixels reais de transformação e opacidade. |
+| 0.28 | Tracks com min/preferred/max, grid e splitter | 101 testes, UIA e arraste/resize reais. |
+| 0.29 | Abas empilhadas e popup persistente | 104 testes; uma pilha de 11 abre sem mudar aba e fica aberta. |
+| 0.30 | Tabela virtual e scrollbar capturada | 107 testes, 10.000 linhas na GUI, até 1M no modelo. |
+| 0.31 | Combobox, slider e confirmação modal | 110 testes e isolação de ações/UIA no modal. |
+| 0.32 | Workspace atômico e diálogos de arquivo | 112 testes, abertura/gravação/cancelamento reais e proteção de inválido. |
+| 0.33 | Consolidação e fixture de comparação Tauri | Ver relatório e testes do ciclo. |
 
 As notas detalhadas por versão estão nos arquivos `VALIDATION*.md`. Os CSV/JSON brutos ficam em [benchmarks](benchmarks/). Resultados são do cenário/hardware indicado, não estimativas para todos os computadores. 0% medido significa abaixo da resolução da amostra, não inexistência de custo.
+
 
 ## 3. Cinco passos deste ciclo (0.21–0.25)
 
@@ -62,26 +73,26 @@ As notas detalhadas por versão estão nos arquivos `VALIDATION*.md`. Os CSV/JSO
 
 ## 4. Roadmap provável até uma versão 1.0
 
-A ordem abaixo é recomendada e pode mudar com os resultados. "Fim" significa um lançamento 1.0 utilizável e sustentável, não fim da manutenção. Cada milestone precisa de aceite, regressões, métricas e documentação. Não há obrigação de usar uma versão para cada linha.
+A ordem abaixo foi repriorizada após fechar a base de gráficos e o workbench Windows v0.26–0.32; os números são apenas propostas e podem mudar com os resultados. "Fim" significa um lançamento 1.0 utilizável e sustentável, não fim da manutenção. Cada milestone precisa de aceite, regressões, métricas e documentação. Não há obrigação de usar uma versão para cada linha.
 
 | Fase / proposta | Entrega | Critério objetivo de aceite |
 |---|---|---|
-| 0.26 | Busca mais eficiente e UX | Cache invalidado por revisão; número de resultados, indicação de wrap, Escape/atalhos, sublinhado de pesquisa e comparação KMP fria/quente. Sem RAM fixa desnecessária. |
-| 0.27 | Busca amigável a português/Unicode | Case-folding Unicode e opcionalmente equivalência de normalização; mapeamento exato para bytes/grafemas originais, testes PT-BR, turco, combinações, emoji. Sem cortar caracteres. |
-| 0.28 | Edição rica ampliada | Estilo por parágrafos, fontes/tamanhos/cores e ranges, com versão de esquema e carga retrocompatível; sem ampliar cegamente bytes por caractere. |
-| 0.29 | Acessibilidade global | TextPattern de documento inteiro paginado ou streaming, range/revision estável e seleção/scroll com UIA; Narrator real, controles nomeados e descritivos. Nenhuma exposição de campos não opt-in. |
-| 0.30 | Texto internacional | IME real em japonês/chinês/coreano, bidi RTL, fallback de fontes, hit/caret por afinidade; teclado, clipboard Windows e acessibilidade em máquina/conta isolada. |
-| 0.31 | Controles essenciais de app | Text area, combobox, dropdown persistente, menus dinâmicos, slider, tooltip, modal, lista/árvore e tabela virtualizada, navegação por teclado e UIA. |
-| 0.32 | Sistema de layout | Grid, flex mais completo, constraints min/max, docking/tab stacks, splitter, scrollbars e layouts responsivos; testes de tamanho e DPI, zero overflow. |
-| 0.33 | Canvas avançado | Hierarquia, agrupamento, z-order/camadas, múltipla seleção, snaps, conectores/paths e edição de objetos; 100k objetos com orçamento de latência. |
-| 0.34 | Persistência de workspace | Esquema versionado, migração, backup, recovery de crash, autosave explícito e diário limitado; dados corruptos não sobrescrevem dados válidos. |
-| 0.35 | Renderização e recursos | Dirty regions, cache de texto por orçamento, imagens grandes assíncronas, gráficos/clip e device loss; plotagem matched baseline, sem aumentar idle. |
-| 0.36 | Eventos, tarefas e estado | API de mensagens e worker cooperativo sem bloquear owner thread, cancellation, limite em filas, timers opt-in e determinismo. |
-| 0.37 | Usabilidade e integração Windows | DPI por monitor, multi-monitor, temas alto contraste, escala, janela/dialogs, drop de arquivo com consentimento, IME, clipboard real. |
-| 0.38 | Compatibilidade com agentes | Elementos UIA estáveis, nomes e relações, menus persistentes, foco e feedback determinístico; medir tarefas Skydive e automação de UI, não inventar protocolo oficial. |
-| 0.39 | Segurança e robustez | Fuzz/diferencial para codec, Unicode, fragmentos, UIA e limites; sanitizers no C, validação de ABI, testes de estresse e recuperação. |
-| 0.40 | Contrato público estável e documentação | API guia, exemplos de terceiros, changelog, deprecation e regras SemVer; versão de compiler fixada e CI limpa. |
-| 0.41–0.49 | Portabilidade (se desejada) | Abstrair backend sem contaminar API; Linux Wayland/X11 + wgpu/Vulkan, macOS Metal/CoreText, somente depois de builds e QA reais. Windows continua primeira classe. |
+| 0.34 | Busca mais eficiente e UX | Cache invalidado por revisão; número de resultados, indicação de wrap, Escape/atalhos, sublinhado de pesquisa e comparação KMP fria/quente. Sem RAM fixa desnecessária. |
+| 0.35 | Busca amigável a português/Unicode | Case-folding Unicode e opcionalmente equivalência de normalização; mapeamento exato para bytes/grafemas originais, testes PT-BR, turco, combinações, emoji. Sem cortar caracteres. |
+| 0.36 | Edição rica ampliada | Estilo por parágrafos, fontes/tamanhos/cores e ranges, com versão de esquema e carga retrocompatível; sem ampliar cegamente bytes por caractere. |
+| 0.37 | Acessibilidade global | TextPattern de documento inteiro paginado ou streaming, range/revision estável e seleção/scroll com UIA; Narrator real, controles nomeados e descritivos. Nenhuma exposição de campos não opt-in. |
+| 0.38 | Texto internacional | IME real em japonês/chinês/coreano, bidi RTL, fallback de fontes, hit/caret por afinidade; teclado, clipboard Windows e acessibilidade em máquina/conta isolada. |
+| 0.39 | Controles avançados e semântica UIA | Tree, tooltip, menus dinâmicos, TabItem/SelectionItem, ExpandCollapse, RangeValue, Grid/Table/Scroll; completar acessibilidade dos controles já implementados. |
+| 0.40 | Layout avançado | Árvore de layout, docking, reordenação e multi-grupo de tabs, layouts adaptativos além dos tracks/grid/splitter já implementados; testes de tamanho e DPI, zero overflow. |
+| 0.41 | Canvas avançado | Hierarquia, agrupamento, z-order/camadas, múltipla seleção, snaps, conectores/paths e edição de objetos; 100k objetos com orçamento de latência. |
+| 0.42 | Persistência de workspace de produção | Expandir KUIWORK1 para o estado completo do app, migração, backup, recovery de crash, autosave explícito e diário limitado; dados corruptos não sobrescrevem dados válidos. |
+| 0.43 | Renderização e recursos | Dirty regions, cache de texto por orçamento, imagens grandes assíncronas, gráficos/clip e device loss; plotagem matched baseline, sem aumentar idle. |
+| 0.44 | Eventos, tarefas e estado | API de mensagens e worker cooperativo sem bloquear owner thread, cancellation, limite em filas, timers opt-in e determinismo. |
+| 0.45 | Usabilidade e integração Windows | DPI por monitor, multi-monitor, temas alto contraste, escala, janela/dialogs, drop de arquivo com consentimento, IME, clipboard real. |
+| 0.46 | Compatibilidade com agentes | Elementos UIA estáveis, nomes e relações, menus persistentes, foco e feedback determinístico; medir tarefas Skydive e automação de UI, não inventar protocolo oficial. |
+| 0.47 | Segurança e robustez | Fuzz/diferencial para codec, Unicode, fragmentos, UIA e limites; sanitizers no C, validação de ABI, testes de estresse e recuperação. |
+| 0.48 | Contrato público estável e documentação | API guia, exemplos de terceiros, changelog, deprecation e regras SemVer; versão de compiler fixada e CI limpa. |
+| 0.49 | Portabilidade (se desejada) | Abstrair backend sem contaminar API; Linux Wayland/X11 + wgpu/Vulkan, macOS Metal/CoreText, somente depois de builds e QA reais. Windows continua primeira classe. |
 | 0.50 | Protótipo independente inspirado no Anvil | Galeria, cards, tab stacks, editor e workspace sintético com mesma semântica; sem alterar Anvil real. Comparação A/B funcional e de recursos. |
 | 0.60 | Integração piloto em branch isolada | Adaptador de dados e componente sem risco de dados; medir frente WebView real, testes de migração/rollback e QA do usuário. |
 | 0.70 | API e esquema candidatos estáveis | Testes de regressão, acessibilidade, internacionalização, performance em GPU fraca e memória limitada; zero falhas críticas abertas conhecidas. |
@@ -105,7 +116,7 @@ Fontes oficiais consultadas em 30/12/2026: [GPUI](https://gpui.rs/), [GPUI exemp
 | Maturidade relativa | Preview local e escopo pequeno | Utilizado por Zed, ecossistema Rust | Linguagem/UI muito novas | Ferramenta/ecossistema de apps consolidados | Toolkit declarativo amplo |
 | Trocar Anvil/WebView | Reescrever interface/adaptadores | Reescrever para Rust/GPUI | Reescrever para Blood/UI | Preserva web frontend | Reescrever UI em DSL |
 
-O menor executável não garante menor RAM ou menos bugs. GPUI e Blood UI têm escopos maiores do que KovaUI; Tauri mantém a produtividade da UI web e diversidade de componentes. A vantagem hipotética de KovaUI é controle da renderização, do ciclo de vida e das alocações, particularmente em UI estática e canvas. **Até existir o mesmo protótipo, nenhuma conclusão de que KovaUI é mais rápido, mais leve ou mais seguro que os concorrentes.**
+A primeira comparação pareada v0.33 está em [TAURI-COMPARISON.md](TAURI-COMPARISON.md): lista virtual de 10.000 registros, 16,234 vs 78,289 MiB de RAM privada residente, tempos ready 159 vs 501 ms. Isso é evidência local restrita, não paridade funcional do Anvil. O menor executável não garante menor RAM ou menos bugs. GPUI e Blood UI têm escopos maiores do que KovaUI; Tauri mantém a produtividade da UI web e diversidade de componentes. A vantagem hipotética de KovaUI é controle da renderização, do ciclo de vida e das alocações, particularmente em UI estática e canvas. **Até existir o mesmo protótipo, nenhuma conclusão de que KovaUI é mais rápido, mais leve ou mais seguro que os concorrentes.**
 
 ## 6. Benchmark honesto (mesmo AstroPC26)
 
@@ -146,4 +157,4 @@ Rodar 5–10 repetições em ordem alternada, sem outros apps pesados e com mesm
 
 ## 8. Próxima recomendação
 
-Priorizar 0.26: indexação de busca reutilizável por revisão, indicação de quantidade de resultados e navegação que não reindexe 1 MiB a cada F3, com perfis comparáveis. Depois melhorar acessibilidade global, IME e os controles de tab stack/menus de que o Anvil realmente precisa. Só testar substituir WebView depois de um protótipo representativo ter demonstrado benefício de consumo e equivalência funcional.
+Depois da consolidação gráfica e do workbench, a prioridade para um piloto real é a acessibilidade semântica do documento e dos controles, IME e clipboard em ambiente isolado, cache de busca, árvores/docking e recuperação de workspace. Comparar o protótipo Tauri equivalente em cenários pareados antes de propor migração. O primeiro benchmark é estreito (janela e lista), não substitui a comparação de todas as funções do Anvil.

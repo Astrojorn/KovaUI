@@ -102,3 +102,7 @@ RichDocument exposes block-size/query methods, bounded document-level undo/redo 
 - 0.23: `document_search_query(input)` adapts a single-line field: literal escaped LF and backslash, other bytes unchanged. Native document UI uses Find next/prev and F3/Shift+F3.
 - 0.24: `RichDocument.replace_match(sel, query, replacement)` -> optional `DocumentReplacementResult { position, changed }`. Exact current nonempty selected match; validated plain replacement <=4096 UTF-8 bytes, no-op if same text, inherit first selected grapheme flags. Empty deletes.
 - 0.25: `RichDocument.replace_all_matches(query,replacement)` -> optional `DocumentBatchResult { count, changed, position }`. Original nonoverlapping matches, up to `MAX_DOCUMENT_REPLACE_MATCHES` (4096), one atomic bounded edit; no matches/identical text no-op; any invalid/overflow/over-budget result is null. Position is first affected block start when changed. See [DOCUMENT.md](DOCUMENT.md) and [ROADMAP.md](ROADMAP.md).
+
+## Versions 0.26.0–0.32.0
+
+See [GRAPHICS.md](GRAPHICS.md) for ARGB primitives, checked clips, affine composition and image regions; [TOOLKIT.md](TOOLKIT.md) for constrained tracks, Grid, SplitPane, TabDeck, PopupMenu, ScrollModel, VirtualTable, Slider, ChoiceSelect, ConfirmDialog, FileChoice and WorkspaceState. These APIs are additive and retain existing RGB/Slot/editor/document contracts.

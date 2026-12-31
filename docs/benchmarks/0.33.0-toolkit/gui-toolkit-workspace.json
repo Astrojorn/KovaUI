@@ -1,0 +1,9 @@
+{
+    "exactSave":  "pass",
+    "restart":  "pass",
+    "dialogOpenCancel":  "pass",
+    "dialogOpenFixture":  "pass",
+    "invalidPreserved":  "pass",
+    "dialogSaveCancel":  "pass",
+    "dialogSaveFixture":  "pass"
+}

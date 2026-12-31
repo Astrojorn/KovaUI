@@ -140,9 +140,52 @@ fn main() u8 {
         kovaui::close()
         return 22
     }
+    let tracks: ?kovaui::TrackLayout = view.track_row(
+        4,
+        [2]kovaui::Track([kovaui::Track.fixed(50), kovaui::Track.flex(0, 0, 1000, 1)]),
+    )
+    if tracks == null || tracks.rects.len() != 2 {
+        kovaui::close()
+        return 23
+    }
+    var deck = kovaui::TabDeck.new()
+    deck->add(1, 1, "A", true)
+    deck->add(2, 1, "B", true)
+    var popup = kovaui::PopupMenu.new()
+    if !popup->show(deck.group_items(1), 2) || popup.focused() != 2 || !popup->activate(2) {
+        kovaui::close()
+        return 24
+    }
+    var rows = kovaui::VirtualTable.new()
+    rows->configure(10000, 28, 100)
+    if !rows->select(9999) || rows.visible().end != 10000 {
+        kovaui::close()
+        return 25
+    }
+    let state = kovaui::WorkspaceState{
+        ratio_permille: 500,
+        tab: 1,
+        choice: 1,
+        slider: 50,
+        row: 0,
+        scroll: 0,
+    }
+    let data: ?String = state.encode()
+    if data == null || kovaui::WorkspaceState.decode(data) == null {
+        kovaui::close()
+        return 26
+    }
     if !kovaui::begin_frame(theme.background) {
         kovaui::close()
         return 5
+    }
+    if (
+        !kovaui::Affine.translation(3, 3).push()
+        || !kovaui::Rect.new(0, 0, 10, 10).fill_argb(2, 0x80ff00ff)
+        || !kovaui::pop_transform()
+    ) {
+        kovaui::close()
+        return 27
     }
     let stats: kovaui::CanvasStats = canvas.draw(view, theme)
     let result: i32 = kovaui::end_frame()

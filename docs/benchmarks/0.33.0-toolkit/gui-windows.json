@@ -1,0 +1,17 @@
+{
+    "launchBothMs":  422,
+    "idleSeconds":  10.001,
+    "cpuTotalPercent":  0,
+    "workingSetMiB":  47.27,
+    "privateCommitMiB":  66.484,
+    "providerTree":  "pass",
+    "invoke":  "pass",
+    "toggle":  "pass",
+    "disabled":  "pass",
+    "focus":  "pass",
+    "nativeMenu":  "pass",
+    "independentState":  "pass",
+    "closeReopen":  "pass",
+    "staleProvider":  "pass",
+    "finalClose":  "pass"
+}

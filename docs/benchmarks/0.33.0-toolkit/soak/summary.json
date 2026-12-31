@@ -1,0 +1,96 @@
+{
+  "utc": "2026-12-31T00:37:27.3338925Z",
+  "exeSha256": "D1328289E4C1DE06AFA0D2C8852F0BF835D832D992AB58ECAB550469BCADB7F0",
+  "elapsedSeconds": 240.074,
+  "cycles": 2133,
+  "lazyCommit": true,
+  "resourceSamples": 213,
+  "maxResourceGapMs": 1214,
+  "reviewedExisting": true,
+  "processSamples": 119,
+  "targetCreations": 339,
+  "targetLosses": 0,
+  "explicitResets": 266,
+  "trimCalls": 213,
+  "sessionClean": true,
+  "workingSetMiB": {
+    "all": {
+      "min": 42.1523,
+      "mean": 42.5233,
+      "max": 42.5938
+    },
+    "late": {
+      "min": 42.5703,
+      "mean": 42.5769,
+      "max": 42.582
+    },
+    "early": {
+      "min": 42.3516,
+      "mean": 42.434,
+      "max": 42.4922
+    }
+  },
+  "privateCommitMiB": {
+    "all": {
+      "min": 30.7148,
+      "mean": 31.1559,
+      "max": 31.3242
+    },
+    "late": {
+      "min": 31.3047,
+      "mean": 31.3164,
+      "max": 31.3242
+    },
+    "early": {
+      "min": 31.0039,
+      "mean": 31.0508,
+      "max": 31.082
+    }
+  },
+  "handles": {
+    "all": {
+      "min": 832.0,
+      "mean": 834.2017,
+      "max": 836.0
+    },
+    "late": {
+      "min": 832.0,
+      "mean": 832.0,
+      "max": 832.0
+    },
+    "early": {
+      "min": 836.0,
+      "mean": 836.0,
+      "max": 836.0
+    }
+  },
+  "gdi": {
+    "early": {
+      "min": 9.0,
+      "mean": 9.0,
+      "max": 9.0
+    },
+    "late": {
+      "min": 9.0,
+      "mean": 9.0,
+      "max": 9.0
+    }
+  },
+  "user": {
+    "early": {
+      "min": 23.0,
+      "mean": 23.2,
+      "max": 24.0
+    },
+    "late": {
+      "min": 23.0,
+      "mean": 23.3,
+      "max": 25.0
+    }
+  },
+  "cpuTotalPercent": {
+    "min": 0.0,
+    "mean": 0.0372,
+    "max": 0.2843
+  }
+}

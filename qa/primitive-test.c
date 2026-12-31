@@ -13,6 +13,7 @@ extern size_t kui_test_suppressed(void);
 int main(void){
     uint32_t a=kui_window_open("KovaUI Primitive QA",760,560);
     CHECK(a&&kui_begin(0),2);
+    uint8_t pathbuf[16]={0};CHECK(kui_choose_file(0,NULL,0,(const uint8_t*)"kuiwork",7,pathbuf,sizeof pathbuf)==-1,39);
     CHECK(kui_fill_argb(10,10,80,50,0,0xff00ff00),3);
     CHECK(kui_fill_argb(100,10,80,50,0,0x80ff0000),4);
     CHECK(kui_stroke_argb(10,80,100,50,8,2,0xffffffff),5);
@@ -35,6 +36,7 @@ int main(void){
     kui_clip(0,0,400,300);CHECK(kui_test_suppressed()==1&&!kui_line_argb(0,0,5,5,1,0xffffffff),19);
     kui_unclip();CHECK(kui_test_clips()==64&&!kui_test_suppressed(),20);
     CHECK(kui_end()==1,21);
+    CHECK(kui_choose_file(0,NULL,0,(const uint8_t*)"bad/ext",7,pathbuf,sizeof pathbuf)==-1,40);
     // Only the isolated self-owned QA HWND is sampled; skip if the desktop
     // compositor does not return client pixels. GPU EndDraw/stack QA is mandatory.
     HWND h=FindWindowW(L"KovaUI.Window.01",L"KovaUI Primitive QA");DWORD pid=0;

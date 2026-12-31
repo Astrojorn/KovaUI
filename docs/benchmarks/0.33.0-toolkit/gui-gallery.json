@@ -1,0 +1,15 @@
+{
+  "utc": "2026-12-31T00:31:30.9562768Z",
+  "launchWindowMs": 238,
+  "idleSeconds": 3.004,
+  "cpuTotalPercent": 0.0,
+  "workingSetMiB": 42.086,
+  "privateCommitMiB": 64.66,
+  "logicalProcessors": 16,
+  "dpi": 144,
+  "pointerClick": "pass",
+  "wheel": "pass",
+  "toggle": "pass",
+  "keyboard": "pass",
+  "close": "pass"
+}

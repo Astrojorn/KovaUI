@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.33.0 - Windows toolkit milestone and matched Tauri comparison
+
+- Integrated native foundation, workbench and external package validation, 112 model tests and GPU pixel QA.
+- Standalone identical-size empty and virtual-list comparison fixtures; Tauri compiled offline from local cache, isolated WebView2 profiles, measured process-group RAM/CPU/VRAM and startup.
+- Reproducible raw reports and updated toolkit/graphics/roadmap documentation. No dependency on Tauri in KovaUI itself.
+
 ## 0.32.0 - Native files and atomic workspace settings
 
 - Strict KUIWORK1 settings codec with explicit load/save via atomic Draft, guarded overwrite and restart restoration.

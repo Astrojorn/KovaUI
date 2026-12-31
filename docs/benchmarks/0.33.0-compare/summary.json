@@ -1,0 +1,70 @@
+{
+  "utc": "2026-12-31T00:28:01.9460997Z",
+  "tauriVersion": "2.12.7",
+  "pairs": 3,
+  "idleSecondsRequested": 4,
+  "logicalProcessors": 16,
+  "kovaExeBytes": 272896,
+  "tauriExeBytes": 8590848,
+  "kovaSha256": "11EB20DCF7053E25871AF5F87D2833D6D2BA171A356BE7ABBB0F9DA692521D75",
+  "tauriSha256": "BFD6FB5CF957D2D0E20DE8752C6C1B39427BC2ABEA85FC6F76C9F3A81A972885",
+  "note": "Fresh isolated WebView2 profile per Tauri process. Total WS may count shared pages twice; private resident preferred. Ready title observed, not physical presentation. Idle only.",
+  "medians": [
+    {
+      "scenario": "empty",
+      "engine": "KovaUI",
+      "samples": 3,
+      "readyMs": 160,
+      "ownedPids": 1,
+      "privateResidentMiB": 13.82,
+      "workingSetMiB": 37.207,
+      "privateCommitMiB": 59.277,
+      "cpuTotalPercent": 0.0,
+      "gpuDedicatedMiB": 14.637,
+      "gpuSharedMiB": 1.844,
+      "gpuEngineSum": 0.0
+    },
+    {
+      "scenario": "empty",
+      "engine": "Tauri",
+      "samples": 3,
+      "readyMs": 516,
+      "ownedPids": 7,
+      "privateResidentMiB": 74.438,
+      "workingSetMiB": 323.133,
+      "privateCommitMiB": 130.812,
+      "cpuTotalPercent": 0.109365,
+      "gpuDedicatedMiB": 22.637,
+      "gpuSharedMiB": 5.723,
+      "gpuEngineSum": 0.0
+    },
+    {
+      "scenario": "list",
+      "engine": "KovaUI",
+      "samples": 3,
+      "readyMs": 159,
+      "ownedPids": 1,
+      "privateResidentMiB": 16.234,
+      "workingSetMiB": 42.047,
+      "privateCommitMiB": 65.215,
+      "cpuTotalPercent": 0.0,
+      "gpuDedicatedMiB": 17.887,
+      "gpuSharedMiB": 2.848,
+      "gpuEngineSum": 0.0
+    },
+    {
+      "scenario": "list",
+      "engine": "Tauri",
+      "samples": 3,
+      "readyMs": 501,
+      "ownedPids": 7,
+      "privateResidentMiB": 78.289,
+      "workingSetMiB": 331.426,
+      "privateCommitMiB": 136.551,
+      "cpuTotalPercent": 0.153459,
+      "gpuDedicatedMiB": 24.137,
+      "gpuSharedMiB": 3.723,
+      "gpuEngineSum": 0.0
+    }
+  ]
+}

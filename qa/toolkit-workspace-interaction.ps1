@@ -14,6 +14,9 @@ public static class KuiWorkspaceQA{
  public static IntPtr FindChild(IntPtr parent,string cls,int id){IntPtr result=IntPtr.Zero;EnumChildWindows(parent,(h,l)=>{var c=new StringBuilder(128);GetClassName(h,c,128);if(c.ToString()==cls&&GetDlgCtrlID(h)==id){result=h;return false;}return true;},IntPtr.Zero);return result;}
  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h,out uint pid);
  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h,StringBuilder s,int n);
+ [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr h);
+ [DllImport("user32.dll",EntryPoint="SendMessageW",CharSet=CharSet.Unicode)] static extern IntPtr ReadText(IntPtr h,uint m,IntPtr w,StringBuilder text);
+ public static string Text(IntPtr h){var s=new StringBuilder(32768);ReadText(h,13,new IntPtr(s.Capacity),s);return s.ToString();}
  [DllImport("user32.dll",EntryPoint="PostMessageW")] public static extern bool PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);
  [DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr h,uint m,IntPtr w,string text);
  public static IntPtr FindDialog(int pid,string title){
@@ -33,6 +36,25 @@ function Wait-Dialog($title){
  $deadline=[DateTime]::UtcNow.AddSeconds(15)
  do{$dialog=[KuiWorkspaceQA]::FindDialog($p.Id,$title);if($dialog -ne [IntPtr]::Zero){return $dialog};Start-Sleep -Milliseconds 50}while([DateTime]::UtcNow -lt $deadline)
  throw "Missing owned dialog $title"
+}
+function Select-DialogFile($dlg,[string]$file,[bool]$save){
+ $deadline=[DateTime]::UtcNow.AddSeconds(10)
+ do{
+  $edit=[KuiWorkspaceQA]::FindChild($dlg,'Edit',$(if($save){1001}else{1148}))
+  if($edit -eq [IntPtr]::Zero){$edit=[KuiWorkspaceQA]::FindChild($dlg,'Edit',$(if($save){1148}else{1001}))}
+  $ok=[KuiWorkspaceQA]::FindChild($dlg,'Button',1)
+  if($edit -ne [IntPtr]::Zero -and $ok -ne [IntPtr]::Zero -and [KuiWorkspaceQA]::IsWindowEnabled($ok)){
+   Start-Sleep -Milliseconds 400
+   [void][KuiWorkspaceQA]::SendMessage($edit,0x000C,[IntPtr]::Zero,$file)
+   Start-Sleep -Milliseconds 200
+   if([KuiWorkspaceQA]::Text($edit) -ceq $file -and [KuiWorkspaceQA]::IsWindowEnabled($ok)){
+    [void][KuiWorkspaceQA]::SendMessage($ok,0x00F5,[IntPtr]::Zero,$null)
+    return
+   }
+  }
+  Start-Sleep -Milliseconds 80
+ }while([DateTime]::UtcNow -lt $deadline)
+ throw 'Owned dialog file field did not stabilize'
 }
 function Launch($name){
  $args='--dialog-dir "'+$dir+'"'
@@ -68,11 +90,7 @@ try{
  Wait-State 'tab 110,.*density 300, slider 55,.*workspace canceled'
  # Only the self-owned dialog and known test fixture path are selected.
  Button 11;$dlg=Wait-Dialog 'KovaUI - Open file'
- $edit=[KuiWorkspaceQA]::FindChild($dlg,'Edit',1148)
- $ok=[KuiWorkspaceQA]::FindChild($dlg,'Button',1)
- if($edit -eq [IntPtr]::Zero -or $ok -eq [IntPtr]::Zero){throw 'Owned filename or Open control unavailable'}
- [void][KuiWorkspaceQA]::SendMessage($edit,0x000C,[IntPtr]::Zero,$other)
- if(![KuiWorkspaceQA]::PostMessage($ok,0x00F5,[IntPtr]::Zero,[IntPtr]::Zero)){throw 'Open click failed'}
+ Select-DialogFile $dlg $other $false
  Wait-State 'ratio 45\d,.*tab 20,.*density 302, slider 60,.*workspace loaded'
  if([IO.File]::ReadAllText($other) -cne $otherRaw){throw 'Open modified file'}
  Close-App
@@ -86,10 +104,7 @@ try{
  Wait-State 'workspace canceled'
  $new=Join-Path $dir (([Guid]::NewGuid().ToString('N'))+'.kuiwork')
  Button 9;$dlg=Wait-Dialog 'KovaUI - Save file';Start-Sleep -Milliseconds 300
- $edit=[KuiWorkspaceQA]::FindChild($dlg,'Edit',1001);if($edit -eq [IntPtr]::Zero){$edit=[KuiWorkspaceQA]::FindChild($dlg,'Edit',1148)};$ok=[KuiWorkspaceQA]::FindChild($dlg,'Button',1)
- if($edit -eq [IntPtr]::Zero -or $ok -eq [IntPtr]::Zero){throw 'Owned save controls unavailable'}
- [void][KuiWorkspaceQA]::SendMessage($edit,0x000C,[IntPtr]::Zero,$new)
- if(![KuiWorkspaceQA]::PostMessage($ok,0x00F5,[IntPtr]::Zero,[IntPtr]::Zero)){throw 'Save click failed'}
+ Select-DialogFile $dlg $new $true
  Wait-State 'workspace saved'
  if([IO.File]::ReadAllText($new) -cne (@('KUIWORK1','320','10','301','50','0','0','') -join [char]10)){throw 'Dialog save exact output failed'}
  Close-App

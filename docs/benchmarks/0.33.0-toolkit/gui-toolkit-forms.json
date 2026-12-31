@@ -1,0 +1,10 @@
+{
+    "dropdown":  "pass",
+    "sliderStep":  "pass",
+    "sliderCapture":  "pass",
+    "modalIsolated":  "pass",
+    "cancelNoChange":  "pass",
+    "escapeCancel":  "pass",
+    "explicitReset":  "pass",
+    "focusRestored":  "pass"
+}
