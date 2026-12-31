@@ -1,6 +1,6 @@
 # KovaUI — painel de desenvolvimento, 31/12/2026
 
-**Fonte local v0.36.0 + Unreleased (8db86fc). 144/144 testes de modelo, cinco verificações nativas direcionadas passaram** (spans, label compacto, provider estático, modificadores e 10 equivalências de texto). Esta fonte não é uma nova release nem pacote publicado. O último pacote local v0.36.0 é anterior aos commits Unreleased. A atualização é exclusivamente do painel/documentação, sem mudança no runtime.
+**Fonte local v0.36.0 + Unreleased (9d0f090). 148/148 testes de modelo em debug e release.** Seis verificacoes nativas direcionadas no historico: cinco de KUI-18, mais ABI deny-only/Clang Werror de KUI-19. O clipboard real nao foi acessado; os cinco checks anteriores nao foram repetidos neste checkpoint. Esta fonte nao e uma nova release nem pacote publicado. O ultimo pacote local v0.36.0 e anterior aos commits Unreleased.
 
 [Abrir painel técnico local](../painel-tecnico/index.html) · [Histórico e roadmap](ROADMAP.md) · [Changelog](../CHANGELOG.md) · [Validação atual](VALIDATION-UNRELEASED.md)
 
@@ -12,8 +12,9 @@
 | KUI-16 Text/LiveRegion | 138/138 | UIA opt-in estático, IDs estáveis, 128 nós, 255 UTF16; provider headless e COM histórico. Não expor texto ordinário nem prometer fala do Narrator. |
 | KUI-17 compact labels | 140/140 | 96 DPI 349→638/638 pixels; 144 DPI 791→1317/1337 (~98,5%), 18-DIP row, 14-DIP font; >=19 DIP recomendado. |
 | KUI-18 Alt/cancel rollback | 144/144 | 8 masks, move/resize snapshot, índice refit, orphan release ignorado, opt-in; comportamento legado permanece. |
+| KUI-19 PlainTextClipboard | 148/148 | Local-first; CF_UNICODETEXT opt-in autorizado, 64 KiB padrao/1 MiB maximo, token de sequencia, ABI deny-only e Clang Werror. Clipboard real nao acessado. [Contrato](PLAIN-CLIPBOARD.md). |
 
-Neste rerun, o provider à base de snapshots passou stress 128 slots (129 Name/130 live/257 setting eventos no conjunto), 10/10 equivalências de pixels legadas sem divergência; rich spans offscreen 3 linhas/3 retângulos. Veja documentação [dos pilotos](UPSTREAM-PILOTS.md) e [validation](VALIDATION-UNRELEASED.md).
+No checkpoint KUI-18 anterior, o provider à base de snapshots passou stress 128 slots (129 Name/130 live/257 setting eventos no conjunto), 10/10 equivalências de pixels legadas sem divergência; rich spans offscreen 3 linhas/3 retângulos. Veja documentação [dos pilotos](UPSTREAM-PILOTS.md) e [validation](VALIDATION-UNRELEASED.md).
 
 ## Separar benchmark do toolkit de benchmark do app
 

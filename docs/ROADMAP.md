@@ -4,7 +4,7 @@ Atualização: 31 de dezembro de 2026. Roteiro técnico do projeto, não promess
 
 ## 1. Estado atual e como testar
 
-**Fonte local 0.36.0 + Unreleased (8db86fc): 144/144 testes.** KUI-09–18 incorporam os retornos dos pilotos: controles semânticos customizados, texto centralizado, hover/double click, seleção múltipla e visibilidade AABB, spans ricos, UIA LiveRegion, rótulos compactos e Alt/cancel rollback. KUI-15/16/17/18 avançaram 136/138/140/144 testes, com QA WIC/DirectWrite offscreen, provider e thread de mensagens. Não é release 0.37 nem publicação. Ver [painel técnico](../painel-tecnico/index.html), [estado do desenvolvimento](DESENVOLVIMENTO.md) e [validação atual](VALIDATION-UNRELEASED.md).
+**Fonte local 0.36.0 + Unreleased (9d0f090): 148/148 testes debug e release.** KUI-09-19 incorporam retornos dos pilotos: controles customizados, texto centralizado, hover/double click, selecao/visibilidade AABB, spans ricos, UIA LiveRegion, rotulos compactos, Alt/cancel rollback e PlainTextClipboard local-first opt-in. KUI-15/16/17/18/19 avancaram 136/138/140/144/148 testes. KUI-19: ABI deny-only, Clang Werror, sem clipboard real; QA autorizada Win32 em desktop sintetico ainda pendente. Nao e release 0.37 nem publicacao. Ver [painel tecnico](../painel-tecnico/index.html), [estado](DESENVOLVIMENTO.md) e [validacao atual](VALIDATION-UNRELEASED.md).
 
 **v0.34.0: feedback dos pilotos reais integrado.** O marco v0.33 continua como base comparativa; renderização em HWND emprestado e texto centralizado foram adicionados. Ver [achados](UPSTREAM-PILOTS.md).
 

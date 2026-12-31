@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- Development checkpoint 8db86fc, still source version 0.36.0: 144/144 model tests, offscreen rich/compact label and provider QA, eight native modifier masks, 10/10 legacy text equivalences. See [current validation](docs/VALIDATION-UNRELEASED.md) and [development panel](painel-tecnico/index.html). No new release or performance claim.
+- Development checkpoint 9d0f090, still source version 0.36.0: 148/148 model tests debug and release. KUI-19 native clipboard ABI deny-only and Clang Werror; previous KUI-18 offscreen/provider/modifier/pixel QA remains recorded, not rerun. See [current validation](docs/VALIDATION-UNRELEASED.md) and [development panel](painel-tecnico/index.html). No new release or performance claim.
+
+- Opt-in `PlainTextClipboard` local-first bounded Unicode transport, explicit authorized system CF_UNICODETEXT commands, own foreground PID/handle, 64 KiB default / 1 MiB maximum and observed sequence token. Legacy editor/document APIs unchanged. No real clipboard access in QA; authorized Win32 operations still require an isolated synthetic desktop. [Contract](docs/PLAIN-CLIPBOARD.md).
 
 - Additive Windows MOD_ALT=4 on native event dispatch; existing Shift/Ctrl bits remain. Opt-in Canvas single-card move/resize rollback on cancellation, with spatial refit and stale release suppression; default legacy unchanged. Unit and offscreen message-thread sampler QA.
 

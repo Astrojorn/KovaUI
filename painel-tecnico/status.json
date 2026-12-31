@@ -5,11 +5,11 @@
   "date": "31/12/2026",
   "sourceVersion": "0.36.0",
   "checkpoint": "Unreleased",
-  "validatedRevision": "8db86fc55d1344154f371a6226ed95ef6430bb38",
+  "validatedRevision": "9d0f0907dec5b0deedbbb2bb90753a86fccb2da0",
   "publication": "Local; não é release nem novo pacote publicado",
-  "modelPassed": 144,
-  "modelTotal": 144,
-  "nativeChecks": 5,
+  "modelPassed": 148,
+  "modelTotal": 148,
+  "nativeChecks": 6,
   "milestones": [
     {
       "id": "KUI-15",
@@ -50,15 +50,26 @@
       "proof": "8 máscaras nativas em thread/hidden HWND e 4 novos testes de modelo; 144/144 revalidados.",
       "limit": "Default legado preservado. App controla snapshot/revisão/save, nunca grava cancelamento.",
       "link": "../docs/windows-modifiers-cancel.md"
+    },
+    {
+      "id": "KUI-19",
+      "title": "PlainTextClipboard",
+      "commit": "9d0f0907dec5b0deedbbb2bb90753a86fccb2da0",
+      "tests": 148,
+      "description": "Clipboard Unicode local por padrao, sistema somente opt-in e comando explicitamente autorizado; limite UTF-8 e token de sequencia.",
+      "proof": "148/148 debug e release; quatro testes novos, ABI native deny-only (authorized=0) e Clang Werror. Nenhuma janela ou acesso ao clipboard real.",
+      "limit": "64 KiB padrao / 1 MiB maximo. CF_UNICODETEXT; foreground PID/handle, sem polling ou autenticacao pelo token. Win32 autorizado ainda nao verificado em desktop isolado.",
+      "link": "../docs/PLAIN-CLIPBOARD.md"
     }
   ],
   "validation": [
-    "144/144 testes Kova release",
+    "148/148 testes Kova debug e release (KUI-19; os cinco checks nativos anteriores permanecem historicos)",
     "Rich spans WIC/DirectWrite offscreen",
     "Compact labels WIC 96/144 DPI",
     "Provider UIA estático headless",
     "Native Shift/Ctrl/Alt 8 máscaras, HWND oculto",
-    "10/10 equivalências legadas de pixels"
+    "10/10 equivalências legadas de pixels",
+    "KUI-19: ABI nativa deny-only e Clang Werror; nenhum acesso ao clipboard real"
   ],
   "comparative": [
     {
@@ -81,7 +92,7 @@
     }
   ],
   "next": [
-    "Editor rico: drawer/paletas/IME/clipboard e mapeamento sem perda, revisão e close guard.",
+    "Editor rico: drawer/paletas/IME e clipboard Win32 autorizado apenas em desktop sintetico isolado; mapeamento sem perda, revisao e close guard.",
     "UIA semântica de Canvas/documento, Narrator real, multi-DPI e testes de foco.",
     "Robustez: input, capture, cancelamento, recovery, soak e métricas de falhas.",
     "Benchmark ativo pareado 100/1000/4096 cards e frame presentation; separar toolkit/app.",
@@ -115,6 +126,10 @@
     {
       "label": "Comparação fixture toolkit/Tauri",
       "href": "../docs/TAURI-COMPARISON.md"
+    },
+    {
+      "label": "PlainTextClipboard (opt-in)",
+      "href": "../docs/PLAIN-CLIPBOARD.md"
     }
   ]
 }
