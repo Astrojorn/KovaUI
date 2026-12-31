@@ -1,0 +1,133 @@
+import kovaui
+import c
+
+#c(thread_bound)
+fn exercise() u8 {
+    let start: u64 = kovaui::resource_stats().layouts
+    let text = "AB CD EF\nx\n\nW"
+    let result: ?kovaui::ParagraphSpanLayout = kovaui::ParagraphSpanLayout.create(
+        text,
+        [kovaui::TextSpan{ start: 0, end: text.len(), flags: kovaui::TEXT_SPAN_BOLD, .. }],
+        [kovaui::TextBackgroundSpan{ start: 0, end: text.len(), rgb: 0x123456 }],
+        [
+            kovaui::TEXT_ALIGN_LEFT,
+            kovaui::TEXT_ALIGN_CENTER,
+            kovaui::TEXT_ALIGN_RIGHT,
+            kovaui::TEXT_ALIGN_RIGHT,
+        ],
+        16,
+        55,
+    )
+    if result == null {
+        return 10
+    }
+    var layout: kovaui::ParagraphSpanLayout = result.clone()
+    let p0: kovaui::SpanCaret = layout.caret(0)
+    let p1: kovaui::SpanCaret = layout.caret(9)
+    let p2: kovaui::SpanCaret = layout.caret(11)
+    let p3: kovaui::SpanCaret = layout.caret(12)
+    let metrics: kovaui::SpanMetrics = layout.measure()
+    if (
+        !metrics.valid
+        || metrics.lines < 5
+        || !p0.valid
+        || !p1.valid
+        || !p2.valid
+        || !p3.valid
+        || p1.y <= p0.y
+        || p2.y <= p1.y
+        || p3.y <= p2.y
+        || p1.x <= p0.x
+        || p3.x <= p1.x
+        || kovaui::resource_stats().layouts != start + 4
+    ) {
+        layout->release()
+        return 11
+    }
+    let hit: kovaui::SpanHit = layout.hit(p3.x + 0.1, p3.y + p3.height / 2)
+    if !hit.valid || hit.offset != 12 || !layout.caret(text.len()).valid {
+        layout->release()
+        return 12
+    }
+    var output = kovaui::SpanSelectionBuffer.new()
+    var scratch = kovaui::SpanSelectionBuffer.new()
+    output->reserve(1)
+    scratch->reserve(64)
+    let prefix: kovaui::SpanSelectionResult = layout.selection(
+        0,
+        text.len(),
+        mut output,
+        mut scratch,
+    )
+    if !prefix.valid || !prefix.overflow || prefix.written != 1 || prefix.total < 4 {
+        layout->release()
+        return 13
+    }
+    output->reserve(64)
+    let all: kovaui::SpanSelectionResult = layout.selection(0, text.len(), mut output, mut scratch)
+    if !all.valid || all.overflow || all.total != prefix.total || output.len() != all.total {
+        layout->release()
+        return 14
+    }
+    var last_y: f32 = 0
+    for i in 0..<output.len() {
+        let r: ?kovaui::SpanRangeRect = output.entry(i)
+        if r == null || r.bounds.y < last_y || r.start >= r.end || r.end > text.len() {
+            layout->release()
+            return 15
+        }
+        last_y = r.bounds.y
+    }
+    if !layout->release() || layout.measure().valid || kovaui::resource_stats().layouts != start {
+        return 16
+    }
+    // Exhaust the shared 64 slots; partial composite construction must release its first row.
+    var handles = List<u32>.new()
+    for _ in 0..<(kovaui::TEXT_SPAN_MAX_LAYOUTS - 1) {
+        let id: u32 = kovaui::span_layout_create("x", [], 12, 40)
+        if id == 0 {
+            return 17
+        }
+        handles->push(id)
+    }
+    let failure: ?kovaui::ParagraphSpanLayout = kovaui::ParagraphSpanLayout.create(
+        "a\nb",
+        [],
+        [],
+        [],
+        12,
+        40,
+    )
+    if (
+        failure != null
+        || kovaui::resource_stats().layouts != start + u64(kovaui::TEXT_SPAN_MAX_LAYOUTS) - 1
+    ) {
+        return 18
+    }
+    for id in handles {
+        if !kovaui::span_layout_release(id) {
+            return 19
+        }
+    }
+    if kovaui::resource_stats().layouts != start {
+        return 20
+    }
+    return 0
+}
+
+#c(thread_bound)
+fn main() u8 {
+    let hwnd: usize = c::qa_hidden_create()
+    if hwnd == 0 {
+        return 1
+    }
+    if !kovaui::host_attach(hwnd) {
+        c::qa_hidden_destroy(hwnd)
+        return 2
+    }
+    let result: u8 = exercise()
+    if !kovaui::host_detach() || c::qa_hidden_own(hwnd) != 1 || c::qa_hidden_destroy(hwnd) != 1 {
+        return 3
+    }
+    return result
+}

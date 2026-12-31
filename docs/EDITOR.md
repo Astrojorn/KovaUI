@@ -79,3 +79,7 @@ Foreground effects use a bounded eight-brush per-render-target palette, reused f
 ## Opt-in standalone plain-text transport
 
 Consumers that need a local-first clipboard with explicit authorization, byte limits and sequence metadata may use [PlainTextClipboard](PLAIN-CLIPBOARD.md). This does not change the legacy editor/document clipboard behavior.
+
+## Background highlights and native paragraph alignment
+
+Opt-in [decorated spans and mixed paragraphs](SPAN-DECORATION.md) supply independent background paint, real DirectWrite alignment and global caret/hit/selection geometry while preserving the legacy rich span ABI. No automatic UIA editor integration or source parsing is implied.

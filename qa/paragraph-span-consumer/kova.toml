@@ -1,0 +1,8 @@
+name = "paragraph_span_consumer"
+version = "0.1.0"
+targets = ["windows-x86_64"]
+[deps]
+kovaui = { path = "../.." }
+[c]
+sources = ["hidden.c"]
+libs = ["user32"]

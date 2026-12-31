@@ -15,12 +15,14 @@
 #define SPAN_FLAGS 63u
 
 typedef struct SpanColor {DWRITE_TEXT_RANGE range;uint32_t rgb;} SpanColor;
+typedef struct SpanBackgroundRect {D2D1_RECT_F rect;uint32_t rgb;} SpanBackgroundRect;
 typedef struct SpanSlot {
     uint32_t id;
     IDWriteTextLayout *layout;
     size_t len;UINT32 units;float size;
     uint16_t *byte_units,*unit_bytes;uint8_t *boundary;
     SpanColor *colors;size_t color_count;
+    SpanBackgroundRect *backgrounds;size_t background_count;
     DWRITE_HIT_TEST_METRICS *scratch;UINT32 scratch_capacity;
 } SpanSlot;
 static SpanSlot span_layouts[SPAN_LAYOUT_LIMIT];
@@ -29,6 +31,7 @@ static void span_slot_clear(SpanSlot *s){
     if(s->layout)IDWriteTextLayout_Release(s->layout);
     if(s->byte_units)HeapFree(GetProcessHeap(),0,s->byte_units);
     if(s->colors)HeapFree(GetProcessHeap(),0,s->colors);
+    if(s->backgrounds)HeapFree(GetProcessHeap(),0,s->backgrounds);
     if(s->scratch)HeapFree(GetProcessHeap(),0,s->scratch);
     *s=(SpanSlot){0};
 }
@@ -78,6 +81,41 @@ static int span_build(SpanSlot *s,const uint8_t *text,size_t len,const uint8_t *
     }
     return 1;
 fail:span_slot_clear(s);return 0;
+}
+// Separate opt-in background ranges keep the existing KuiTextSpan ABI and glyph draw unchanged.
+// Build immutable layout-local rectangles after alignment/reflow. No background range or geometry
+// work is repeated in a drawing frame. Every allocation and native count is bounded.
+static int span_decorate(SpanSlot *s,const KuiTextBackground *runs,size_t count,int32_t alignment,float width){
+    if(!s||!s->layout||count>SPAN_RUN_LIMIT||(!runs&&count)||alignment<0||alignment>2||(alignment!=0&&width<=0))return 0;
+    DWRITE_TEXT_ALIGNMENT align=alignment==1?DWRITE_TEXT_ALIGNMENT_CENTER:alignment==2?DWRITE_TEXT_ALIGNMENT_TRAILING:DWRITE_TEXT_ALIGNMENT_LEADING;
+    if(FAILED(IDWriteTextLayout_SetTextAlignment(s->layout,align)))return 0;
+    size_t previous=0,total=0;UINT32 needed[SPAN_RUN_LIMIT]={0},largest=0;
+    for(size_t i=0;i<count;i++){
+        const KuiTextBackground *r=&runs[i];if(r->start<previous||r->start>=r->end||r->end>s->len||!span_boundary(s,r->start)||!span_boundary(s,r->end)||r->rgb>0xffffff)return 0;
+        UINT32 a=s->byte_units[r->start],b=s->byte_units[r->end];HRESULT hr=IDWriteTextLayout_HitTestTextRange(s->layout,a,b-a,0,0,NULL,0,&needed[i]);
+        if((!needed[i]&&FAILED(hr))||needed[i]>SPAN_RECT_LIMIT-total)return 0;
+        total+=needed[i];if(needed[i]>largest)largest=needed[i];previous=r->end;
+    }
+    if(!total)return 1;
+    s->backgrounds=HeapAlloc(GetProcessHeap(),0,total*sizeof *s->backgrounds);if(!s->backgrounds)return 0;
+    DWRITE_HIT_TEST_METRICS *scratch=HeapAlloc(GetProcessHeap(),0,(size_t)largest*sizeof *scratch);if(!scratch)return 0;
+    int ok=1;
+    for(size_t i=0;i<count&&ok;i++){
+        if(!needed[i])continue;
+        const KuiTextBackground *r=&runs[i];UINT32 a=s->byte_units[r->start],b=s->byte_units[r->end],used=0;
+        if(FAILED(IDWriteTextLayout_HitTestTextRange(s->layout,a,b-a,0,0,scratch,largest,&used))||used!=needed[i]){ok=0;break;}
+        for(UINT32 j=0;j<used;j++){
+            DWRITE_HIT_TEST_METRICS m=scratch[j];if(m.width==0||m.height==0)continue;
+            if(!geometry(m.left,m.top,m.width,m.height)||s->background_count>=total){ok=0;break;}
+            s->backgrounds[s->background_count++]=(SpanBackgroundRect){rect(m.left,m.top,m.width,m.height),r->rgb};
+        }
+    }
+    HeapFree(GetProcessHeap(),0,scratch);return ok;
+}
+static int span_build_decorated(SpanSlot *s,const uint8_t *text,size_t len,const uint8_t *boundary,size_t boundary_len,const KuiTextSpan *spans,size_t count,const KuiTextBackground *backgrounds,size_t background_count,int32_t alignment,float size,float width){
+    if(!span_build(s,text,len,boundary,boundary_len,spans,count,size,width))return 0;
+    if(!span_decorate(s,backgrounds,background_count,alignment,width)){span_slot_clear(s);return 0;}
+    return 1;
 }
 static size_t span_byte_from_unit(const SpanSlot *s,UINT32 unit,int forward){
     if(unit>s->units)unit=s->units;
@@ -146,6 +184,21 @@ static ID2D1SolidColorBrush *span_palette_brush(WindowState *w,ID2D1RenderTarget
     unsigned i=w->span_brush_next++%SPAN_BRUSH_LIMIT;if(w->span_brush[i])ID2D1SolidColorBrush_Release(w->span_brush[i]);
     w->span_brush[i]=made;w->span_rgb[i]=rgb;return made;
 }
+// Draw backgrounds as a separate pass, before the application's selection. Clip and translate
+// with exactly the same origin as glyph draw/caret/selection; no target-bound effects are retained.
+static int span_draw_background_to(SpanSlot *s,WindowState *w,ID2D1RenderTarget *rt,float x,float y,float width,float height,float scroll_x,float scroll_y){
+    if(!s||!s->layout||!w||!rt||!geometry(x,y,width,height)||!isfinite(scroll_x)||!isfinite(scroll_y)||scroll_x<0||scroll_y<0||!isfinite(x-scroll_x)||!isfinite(y-scroll_y))return 0;
+    D2D1_RECT_F clip=rect(x,y,width,height);float ox=x-scroll_x,oy=y-scroll_y;int ok=1;
+    ID2D1RenderTarget_PushAxisAlignedClip(rt,&clip,D2D1_ANTIALIAS_MODE_ALIASED);
+    for(size_t i=0;i<s->background_count;i++){
+        SpanBackgroundRect b=s->backgrounds[i];D2D1_RECT_F r={b.rect.left+ox,b.rect.top+oy,b.rect.right+ox,b.rect.bottom+oy};
+        if(r.right<=clip.left||r.left>=clip.right||r.bottom<=clip.top||r.top>=clip.bottom)continue;
+        if(!isfinite(r.left)||!isfinite(r.top)||!isfinite(r.right)||!isfinite(r.bottom)){ok=0;break;}
+        ID2D1SolidColorBrush *fill=span_palette_brush(w,rt,b.rgb);if(!fill){ok=0;break;}
+        ID2D1RenderTarget_FillRectangle(rt,&r,(ID2D1Brush*)fill);
+    }
+    ID2D1RenderTarget_PopAxisAlignedClip(rt);return ok;
+}
 static int span_draw_to(SpanSlot *s,WindowState *w,ID2D1RenderTarget *rt,ID2D1Brush *base,float x,float y,float width,float height,float scroll_x,float scroll_y){
     if(!s||!s->layout||!w||!rt||!base||!geometry(x,y,width,height)||!isfinite(scroll_x)||!isfinite(scroll_y)||scroll_x<0||scroll_y<0||!isfinite(x-scroll_x)||!isfinite(y-scroll_y))return 0;
     int ok=1;
@@ -172,6 +225,14 @@ uint32_t kui_span_layout_create(const uint8_t *text,size_t len,const uint8_t *bo
     }
     return 0;
 }
+uint32_t kui_span_layout_create_decorated(const uint8_t *text,size_t len,const uint8_t *boundary,size_t boundary_len,const KuiTextSpan *spans,size_t count,const KuiTextBackground *backgrounds,size_t background_count,int32_t alignment,float size,float width){
+    if(!valid()||!no_active_draw()||next_span_id==UINT32_MAX)return 0;
+    for(unsigned i=0;i<SPAN_LAYOUT_LIMIT;i++)if(!span_layouts[i].layout){
+        SpanSlot *s=&span_layouts[i];if(!span_build_decorated(s,text,len,boundary,boundary_len,spans,count,backgrounds,background_count,alignment,size,width))return 0;
+        s->id=++next_span_id;return s->id;
+    }
+    return 0;
+}
 int32_t kui_span_layout_release(uint32_t id){if(!valid()||!no_active_draw())return 0;SpanSlot *s=span_find(id);if(!s)return 0;span_slot_clear(s);return 1;}
 KuiSpanMetrics kui_span_layout_metrics(uint32_t id){return span_metrics(valid()?span_find(id):NULL);}
 KuiSpanCaret kui_span_layout_caret(uint32_t id,size_t offset){return span_caret(valid()?span_find(id):NULL,offset);}
@@ -181,5 +242,9 @@ int32_t kui_span_layout_draw(uint32_t id,float x,float y,float w,float h,float s
     if(!visible_drawing()||fg>0xffffff)return 0;
     SpanSlot *s=span_find(id);if(!s)return 0;
     tint(fg);return span_draw_to(s,current,(ID2D1RenderTarget*)target,(ID2D1Brush*)brush,x,y,w,h,scroll_x,scroll_y);
+}
+int32_t kui_span_layout_draw_background(uint32_t id,float x,float y,float w,float h,float scroll_x,float scroll_y){
+    if(!visible_drawing())return 0;SpanSlot *s=span_find(id);if(!s)return 0;
+    return span_draw_background_to(s,current,(ID2D1RenderTarget*)target,x,y,w,h,scroll_x,scroll_y);
 }
 #endif

@@ -58,6 +58,18 @@ if(!$SkipGpu){
   & "$PSScriptRoot/dist/v0.36.0/rich-spans-test.exe"
   if($LASTEXITCODE){throw 'Rich spans QA failed'}
   Write-Host 'Rich spans offscreen geometry and pixels passed'
+  & clang.exe -std=c17 -Wall -Wextra -O2 "$PSScriptRoot/qa/span-decoration-test.c" "$PSScriptRoot/native/accessibility.c" -o "$PSScriptRoot/dist/v0.36.0/span-decoration-test.exe" -ld2d1 -ldwrite -ldxguid -lole32 -luser32 -lgdi32 -limm32 -lcomdlg32 -lwindowscodecs -luiautomationcore -loleaut32
+  if($LASTEXITCODE){throw 'Span decoration QA compilation failed'}
+  & "$PSScriptRoot/dist/v0.36.0/span-decoration-test.exe"
+  if($LASTEXITCODE){throw 'Span decoration offscreen QA failed'}
+  Push-Location "$PSScriptRoot/qa/paragraph-span-consumer"
+  try {
+    & $Kova build --release
+    if($LASTEXITCODE){throw 'Paragraph span consumer QA build failed'}
+    & "$PSScriptRoot/qa/paragraph-span-consumer/kova-out/release/paragraph_span_consumer.exe"
+    if($LASTEXITCODE){throw "Paragraph span hidden consumer QA failed: $LASTEXITCODE"}
+  } finally { Pop-Location }
+  Write-Host 'Span backgrounds and mixed paragraph geometry passed (offscreen/hidden consumer)'
   & clang.exe -std=c17 -O2 -Wall -Wextra -DKUI_TEST_FAULTS "$PSScriptRoot/qa/recovery-test.c" "$PSScriptRoot/native/win32.c" "$PSScriptRoot/native/accessibility.c" -o "$PSScriptRoot/dist/v0.36.0/recovery-test.exe" -ld2d1 -ldwrite -ldxguid -lole32 -luser32 -lgdi32 -limm32 -lcomdlg32 -lwindowscodecs -luiautomationcore -loleaut32
   if($LASTEXITCODE){throw 'Recovery QA compilation failed'}
   & "$PSScriptRoot/dist/v0.36.0/recovery-test.exe"

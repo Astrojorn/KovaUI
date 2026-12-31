@@ -1,0 +1,387 @@
+import c
+import std::math
+import std::utf8
+
+fn paragraph_min(a: usize, b: usize) usize {
+    if a < b {
+        return a
+    }
+    return b
+}
+
+fn paragraph_max(a: usize, b: usize) usize {
+    if a > b {
+        return a
+    }
+    return b
+}
+
+fn paragraph_min_f(a: f32, b: f32) f32 {
+    if a < b {
+        return a
+    }
+    return b
+}
+
+fn paragraph_max_f(a: f32, b: f32) f32 {
+    if a > b {
+        return a
+    }
+    return b
+}
+
+pub struct SpanParagraphRange {
+    pub start: usize,
+    pub end: usize,
+    pub alignment: i32,
+}
+
+// Logical paragraphs are LF-delimited UTF-8, including an empty last line after terminal LF.
+// CR/CRLF normalization is deliberately the consumer's source/projection responsibility.
+pub fn span_paragraph_ranges(text: String, alignments: []i32) ?List<SpanParagraphRange> {
+    if text.len() > TEXT_SPAN_MAX_BYTES || !utf8::is_valid(text.bytes()) || text.contains("\r") {
+        return null
+    }
+    var ranges = List<SpanParagraphRange>.new()
+    var start: usize = 0
+    for i in 0..=text.len() {
+        if i < text.len() && text.bytes()[i] != 10 {
+            continue
+        }
+        if (
+            ranges.len() >= TEXT_PARAGRAPH_MAX_LINES
+            || (alignments.len() > 0 && ranges.len() >= alignments.len())
+        ) {
+            return null
+        }
+        var alignment: i32 = TEXT_ALIGN_LEFT
+        if alignments.len() > 0 {
+            alignment = alignments[ranges.len()]
+        }
+        if alignment < TEXT_ALIGN_LEFT || alignment > TEXT_ALIGN_RIGHT {
+            return null
+        }
+        ranges->push(SpanParagraphRange{ start: start, end: i, alignment: alignment })
+        start = i + 1
+    }
+    if alignments.len() > 0 && ranges.len() != alignments.len() {
+        return null
+    }
+    return ranges
+}
+
+struct ParagraphSpanRow {
+    range: SpanParagraphRange,
+    id: u32,
+    y: f32,
+    height: f32,
+    width: f32,
+    lines: u32,
+}
+
+// Explicitly owned composite of real native paragraph layouts. Release outside draw before
+// replacing or discarding. Do not clone/copy ownership. Each logical paragraph occupies one of the
+// existing global 64 native layout slots; at most 48 logical paragraphs in one composite.
+pub struct ParagraphSpanLayout {
+    rows: List<ParagraphSpanRow>,
+    length: usize,
+    metrics: SpanMetrics,
+}
+
+fn paragraph_layout_empty() ParagraphSpanLayout {
+    return ParagraphSpanLayout{
+        rows: List<ParagraphSpanRow>.new(),
+        length: 0,
+        metrics: SpanMetrics{ width: 0, height: 0, lines: 0, valid: false },
+    }
+}
+
+#c(thread_bound)
+pub fn ParagraphSpanLayout.create(
+    text: String,
+    spans: []TextSpan,
+    backgrounds: []TextBackgroundSpan,
+    alignments: []i32,
+    size: f32,
+    width: f32,
+) ?ParagraphSpanLayout {
+    if !span_decoration_valid(text, spans, backgrounds, TEXT_ALIGN_LEFT, width) {
+        return null
+    }
+    let ranges: ?List<SpanParagraphRange> = span_paragraph_ranges(text, alignments)
+    if ranges == null {
+        return null
+    }
+    var layout: ParagraphSpanLayout = paragraph_layout_empty()
+    layout.length = text.len()
+    for range in ranges {
+        var local_spans = List<TextSpan>.new()
+        var local_backgrounds = List<TextBackgroundSpan>.new()
+        for span in spans {
+            let from: usize = paragraph_max(span.start, range.start)
+            let to: usize = paragraph_min(span.end, range.end)
+            if from < to {
+                local_spans->push(
+                    TextSpan{
+                        start: from - range.start,
+                        end: to - range.start,
+                        flags: span.flags,
+                        foreground: span.foreground,
+                    },
+                )
+            }
+        }
+        for span in backgrounds {
+            let from: usize = paragraph_max(span.start, range.start)
+            let to: usize = paragraph_min(span.end, range.end)
+            if from < to {
+                local_backgrounds->push(
+                    TextBackgroundSpan{
+                        start: from - range.start,
+                        end: to - range.start,
+                        rgb: span.rgb,
+                    },
+                )
+            }
+        }
+        let id: u32 = span_layout_create_decorated(
+            text[range.start..<range.end],
+            local_spans,
+            local_backgrounds,
+            range.alignment,
+            size,
+            width,
+        )
+        if id == 0 {
+            layout->release()
+            return null
+        }
+        let m: SpanMetrics = span_layout_metrics(id)
+        if !m.valid || !math::is_finite(f64(m.height)) || m.height <= 0 {
+            span_layout_release(id)
+            layout->release()
+            return null
+        }
+        layout.rows->push(
+            ParagraphSpanRow{
+                range: range,
+                id: id,
+                y: layout.metrics.height,
+                height: m.height,
+                width: m.width,
+                lines: m.lines,
+            },
+        )
+        layout.metrics.height += m.height
+        layout.metrics.lines += m.lines
+        if m.width > layout.metrics.width {
+            layout.metrics.width = m.width
+        }
+    }
+    layout.metrics.valid = true
+    return layout
+}
+
+#c(thread_bound)
+pub fn (layout: mut ParagraphSpanLayout)->release() bool {
+    var ok = true
+    var released = false
+    for i in 0..<layout.rows.len() {
+        let id: u32 = layout.rows[i].id
+        if id != 0 {
+            if span_layout_release(id) {
+                layout.rows[i].id = 0
+                released = true
+            } else {
+                ok = false
+            }
+        }
+    }
+    if ok {
+        layout.rows->clear()
+        layout.length = 0
+    }
+    if ok || released {
+        layout.metrics.valid = false
+    }
+    return ok
+}
+
+pub fn (layout: ParagraphSpanLayout).measure() SpanMetrics {
+    return layout.metrics
+}
+
+#c(thread_bound)
+pub fn (layout: ParagraphSpanLayout).caret(offset: usize) SpanCaret {
+    if layout.metrics.valid && offset <= layout.length {
+        for row in layout.rows {
+            if offset >= row.range.start && offset <= row.range.end {
+                var hit: SpanCaret = span_layout_caret(row.id, offset - row.range.start)
+                if hit.valid {
+                    hit.y += row.y
+                }
+                return hit
+            }
+        }
+    }
+    return SpanCaret{ x: 0, y: 0, height: 0, valid: false }
+}
+
+#c(thread_bound)
+pub fn (layout: ParagraphSpanLayout).hit(x: f32, y: f32) SpanHit {
+    if (
+        !layout.metrics.valid
+        || layout.rows.len() == 0
+        || !math::is_finite(f64(x))
+        || !math::is_finite(f64(y))
+    ) {
+        return SpanHit{ offset: 0, valid: false, inside: false, trailing: false }
+    }
+    var index: usize = layout.rows.len() - 1
+    for i in 0..<layout.rows.len() {
+        if y < layout.rows[i].y + layout.rows[i].height {
+            index = i
+            break
+        }
+    }
+    let row: ParagraphSpanRow = layout.rows[index]
+    var out: SpanHit = span_layout_hit(row.id, x, y - row.y)
+    if out.valid {
+        out.offset += row.range.start
+        out.inside = out.inside && y >= row.y && y < row.y + row.height
+    }
+    return out
+}
+
+fn (output: mut SpanSelectionBuffer)->paragraph_selection_invalid() SpanSelectionResult {
+    output->clear()
+    return SpanSelectionResult{ total: 0, written: 0, valid: false, overflow: false }
+}
+
+// Selection uses global projected UTF-8 boundaries; LF itself has no painted rectangle. Two already
+// reserved buffers: scratch.capacity >= output.capacity; each native result is copied with global
+// byte/y offsets, preserving the deterministic prefix/overflow contract.
+#c(thread_bound)
+pub fn (layout: ParagraphSpanLayout).selection(
+    left: usize,
+    right: usize,
+    output: mut SpanSelectionBuffer,
+    scratch: mut SpanSelectionBuffer,
+) SpanSelectionResult {
+    output->clear()
+    if (
+        !layout.metrics.valid
+        || left > right
+        || right > layout.length
+        || scratch.capacity() < output.capacity()
+        || !layout.caret(left).valid
+        || !layout.caret(right).valid
+    ) {
+        return output->paragraph_selection_invalid()
+    }
+    var total: usize = 0
+    for row in layout.rows {
+        let a: usize = paragraph_max(left, row.range.start)
+        let b: usize = paragraph_min(right, row.range.end)
+        if a >= b {
+            continue
+        }
+        let got: SpanSelectionResult = span_layout_selection(
+            row.id,
+            a - row.range.start,
+            b - row.range.start,
+            mut scratch,
+        )
+        if !got.valid || total + got.total > TEXT_SPAN_MAX_RECTS {
+            return output->paragraph_selection_invalid()
+        }
+        total += got.total
+        for i in 0..<got.written {
+            if output.written >= output.limit {
+                break
+            }
+            var raw: c::KuiSpanRect = scratch.entries[i]
+            raw.y += row.y
+            raw.start += row.range.start
+            raw.end += row.range.start
+            output.entries[output.written] = raw
+            output.written += 1
+        }
+    }
+    return SpanSelectionResult{
+        total: total,
+        written: output.written,
+        valid: true,
+        overflow: total > output.written,
+    }
+}
+
+fn (view: Rect).paragraph_view_valid(scroll_x: f32, scroll_y: f32) bool {
+    return (
+        math::is_finite(f64(view.x))
+        && math::is_finite(f64(view.y))
+        && math::is_finite(f64(view.w))
+        && math::is_finite(f64(view.h))
+        && math::is_finite(f64(view.x + view.w))
+        && math::is_finite(f64(view.y + view.h))
+        && view.w > 0
+        && view.h > 0
+        && math::is_finite(f64(scroll_x))
+        && math::is_finite(f64(scroll_y))
+        && scroll_x >= 0
+        && scroll_y >= 0
+    )
+}
+
+#c(thread_bound)
+fn (layout: ParagraphSpanLayout).draw_pass(
+    view: Rect,
+    scroll_x: f32,
+    scroll_y: f32,
+    foreground: u32,
+    background: bool,
+) bool {
+    if (
+        !layout.metrics.valid
+        || !view.paragraph_view_valid(scroll_x, scroll_y)
+        || foreground > 0xffffff
+    ) {
+        return false
+    }
+    for row in layout.rows {
+        let origin: f32 = view.y + row.y - scroll_y
+        let top: f32 = paragraph_max_f(origin, view.y)
+        let bottom: f32 = paragraph_min_f(origin + row.height, view.y + view.h)
+        if top >= bottom {
+            continue
+        }
+        let clip = Rect.new(view.x, top, view.w, bottom - top)
+        if background {
+            if !span_layout_draw_background(row.id, clip, scroll_x, top - origin) {
+                return false
+            }
+        } else if !span_layout_draw(row.id, clip, scroll_x, top - origin, foreground) {
+            return false
+        }
+    }
+    return true
+}
+
+#c(thread_bound)
+pub fn (layout: ParagraphSpanLayout).draw_background(
+    view: Rect,
+    scroll_x: f32,
+    scroll_y: f32,
+) bool {
+    return layout.draw_pass(view, scroll_x, scroll_y, 0, true)
+}
+
+#c(thread_bound)
+pub fn (layout: ParagraphSpanLayout).draw(
+    view: Rect,
+    scroll_x: f32,
+    scroll_y: f32,
+    foreground: u32,
+) bool {
+    return layout.draw_pass(view, scroll_x, scroll_y, foreground, false)
+}
