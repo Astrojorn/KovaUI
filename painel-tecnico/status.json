@@ -1,0 +1,120 @@
+{
+  "schema": 1,
+  "title": "KovaUI",
+  "subtitle": "Toolkit nativo 2D • Windows x64 • Kova",
+  "date": "31/12/2026",
+  "sourceVersion": "0.36.0",
+  "checkpoint": "Unreleased",
+  "validatedRevision": "8db86fc55d1344154f371a6226ed95ef6430bb38",
+  "publication": "Local; não é release nem novo pacote publicado",
+  "modelPassed": 144,
+  "modelTotal": 144,
+  "nativeChecks": 5,
+  "milestones": [
+    {
+      "id": "KUI-15",
+      "title": "Rich spans",
+      "commit": "11387b08bc627a45d68485856ca2591f6206c24f",
+      "tests": 136,
+      "description": "B/I, underline, strike, monoespaçado, RGB. Layout imutável, caret/hit/seleção por grafema UTF-8.",
+      "proof": "WIC offscreen: 106/71/258/931 pixels de tinta, 3 linhas, 3 retângulos de seleção. 10/10 equivalências legadas.",
+      "limit": "4.096 bytes, 256 runs, 64 handles, 8 brushes/target; sem parser Markdown, IME rico ou UIA enriquecida.",
+      "link": "../docs/EDITOR.md"
+    },
+    {
+      "id": "KUI-16",
+      "title": "UIA Text e LiveRegion",
+      "commit": "0cd029caf1988d8841a469233ec5f7be7accd07a",
+      "tests": 138,
+      "description": "Texto sem ação, status LIVE_OFF/POLITE/ASSERTIVE e provider opt-in. IDs estáveis.",
+      "proof": "Headless 128 slots; 129 Name, 130 live, 257 setting em stress. COM anterior: 2 Name + 2 Live, sem duplicação.",
+      "limit": "255 unidades UTF-16, 128 nós; coalescência por snapshot, não rate-limit. Narrator não verificado.",
+      "link": "../docs/WINDOWS.md"
+    },
+    {
+      "id": "KUI-17",
+      "title": "Rótulos compactos",
+      "commit": "bf227b4ee2f6b5c7c56bf493d4067da2c656a66f",
+      "tests": 140,
+      "description": "Label/status compacto preserva inset lateral e centraliza verticalmente a linha nativa; legado intacto.",
+      "proof": "18-DIP row/14-DIP font: 96 DPI 349→638/638, 144 DPI 791→1317/1337 pixels (~98,5%).",
+      "limit": "Linha 18,62 DIP; recomendar >=19 DIP, fonte de 14 pt exige mais. Clip de overflow intencional.",
+      "link": "../docs/COMPONENTS.md"
+    },
+    {
+      "id": "KUI-18",
+      "title": "Alt + cancel rollback",
+      "commit": "8db86fc55d1344154f371a6226ed95ef6430bb38",
+      "tests": 144,
+      "description": "MOD_ALT=4 e rollback opt-in de geometria single move/resize, índice refit e release órfão ignorado.",
+      "proof": "8 máscaras nativas em thread/hidden HWND e 4 novos testes de modelo; 144/144 revalidados.",
+      "limit": "Default legado preservado. App controla snapshot/revisão/save, nunca grava cancelamento.",
+      "link": "../docs/windows-modifiers-cancel.md"
+    }
+  ],
+  "validation": [
+    "144/144 testes Kova release",
+    "Rich spans WIC/DirectWrite offscreen",
+    "Compact labels WIC 96/144 DPI",
+    "Provider UIA estático headless",
+    "Native Shift/Ctrl/Alt 8 máscaras, HWND oculto",
+    "10/10 equivalências legadas de pixels"
+  ],
+  "comparative": [
+    {
+      "scope": "Toolkit histórico, 0.33.0",
+      "scenario": "KovaUI vs Tauri fixture 10.000 linhas virtualizadas, 12 visíveis",
+      "kova": "16,234 MiB",
+      "tauri": "78,289 MiB",
+      "metric": "RAM privada residente",
+      "note": "Ready title 159/501 ms; VRAM 17,887/24,137 MiB. Não é o app Anvil nem v0.36+.",
+      "link": "../docs/TAURI-COMPARISON.md"
+    },
+    {
+      "scope": "Aplicativo experimental, 0.0.30",
+      "scenario": "PKMS2/KovaUI vs Anvil 0.7.6 Tauri adaptado isolado; pilha 11, edição e redo",
+      "kova": "19,566 MiB",
+      "tauri": "152,781 MiB",
+      "metric": "RAM privada residente, estado editor",
+      "note": "18 snapshots por app, mesmo 1318×804/144 DPI; redução 85,44–87,44% nas fases, VRAM 24,199 vs 67,637–89,387 MiB. Não é benchmark isolado toolkit. Ruído 4/18 e 5/18; não FPS/gestos ativos.",
+      "link": ""
+    }
+  ],
+  "next": [
+    "Editor rico: drawer/paletas/IME/clipboard e mapeamento sem perda, revisão e close guard.",
+    "UIA semântica de Canvas/documento, Narrator real, multi-DPI e testes de foco.",
+    "Robustez: input, capture, cancelamento, recovery, soak e métricas de falhas.",
+    "Benchmark ativo pareado 100/1000/4096 cards e frame presentation; separar toolkit/app.",
+    "Layout/docking responsivo, caminho para 1.0 e pacote somente após revisão."
+  ],
+  "references": [
+    {
+      "label": "Desenvolvimento atual",
+      "href": "../docs/DESENVOLVIMENTO.md"
+    },
+    {
+      "label": "Roadmap até 1.0",
+      "href": "../docs/ROADMAP.md"
+    },
+    {
+      "label": "Validação Unreleased",
+      "href": "../docs/VALIDATION-UNRELEASED.md"
+    },
+    {
+      "label": "Feedback dos pilotos",
+      "href": "../docs/UPSTREAM-PILOTS.md"
+    },
+    {
+      "label": "Changelog",
+      "href": "../CHANGELOG.md"
+    },
+    {
+      "label": "API",
+      "href": "../docs/API.md"
+    },
+    {
+      "label": "Comparação fixture toolkit/Tauri",
+      "href": "../docs/TAURI-COMPARISON.md"
+    }
+  ]
+}

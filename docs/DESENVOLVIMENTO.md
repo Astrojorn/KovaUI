@@ -1,0 +1,32 @@
+# KovaUI — painel de desenvolvimento, 31/12/2026
+
+**Fonte local v0.36.0 + Unreleased (8db86fc). 144/144 testes de modelo, cinco verificações nativas direcionadas passaram** (spans, label compacto, provider estático, modificadores e 10 equivalências de texto). Esta fonte não é uma nova release nem pacote publicado. O último pacote local v0.36.0 é anterior aos commits Unreleased. A atualização é exclusivamente do painel/documentação, sem mudança no runtime.
+
+[Abrir painel técnico local](../painel-tecnico/index.html) · [Histórico e roadmap](ROADMAP.md) · [Changelog](../CHANGELOG.md) · [Validação atual](VALIDATION-UNRELEASED.md)
+
+## Entregas atuais
+
+| Marco | Testes do checkpoint | Prova/limite |
+|---|---:|---|
+| KUI-15 spans rich | 136/136 | DirectWrite/WIC offscreen, estilos, RGB e geometria UTF-8/ZWJ; 4.096 bytes, 256 runs, 64 handles, 8 brushes por target; não é parser Markdown nem editor completo. |
+| KUI-16 Text/LiveRegion | 138/138 | UIA opt-in estático, IDs estáveis, 128 nós, 255 UTF16; provider headless e COM histórico. Não expor texto ordinário nem prometer fala do Narrator. |
+| KUI-17 compact labels | 140/140 | 96 DPI 349→638/638 pixels; 144 DPI 791→1317/1337 (~98,5%), 18-DIP row, 14-DIP font; >=19 DIP recomendado. |
+| KUI-18 Alt/cancel rollback | 144/144 | 8 masks, move/resize snapshot, índice refit, orphan release ignorado, opt-in; comportamento legado permanece. |
+
+Neste rerun, o provider à base de snapshots passou stress 128 slots (129 Name/130 live/257 setting eventos no conjunto), 10/10 equivalências de pixels legadas sem divergência; rich spans offscreen 3 linhas/3 retângulos. Veja documentação [dos pilotos](UPSTREAM-PILOTS.md) e [validation](VALIDATION-UNRELEASED.md).
+
+## Separar benchmark do toolkit de benchmark do app
+
+- KovaUI **0.33.0** vs Tauri fixture equivalente 10k virtual list: RAM residente privada 16,234 vs 78,289 MiB; VRAM atribuída 17,887 vs 24,137 MiB; ready title 159 vs 501 ms. Histórico de fixture simples, não v0.36+ nem Anvil completo. [Fonte e método](TAURI-COMPARISON.md).
+- Aplicativos, **PKMS2 0.0.30 (KovaUI/Kova) vs referência Anvil Tauri 0.7.6 adaptada para isolamento**, fixture de 11 abas, viewport 1318×804/144 DPI: 18 snapshots por versão, RAM privada residente inicial 19,027/130,656 MiB, editor 19,566/152,781 MiB, redo 19,617/156,203 MiB. Redução observada entre 85,44–87,44% nestas fases. VRAM dedicada 24,199 vs 67,637–89,387 MiB nas medianas de estado; CPU total observada abaixo da resolução no Kova e 0,03015% Tauri, com ruído global em 4/18 e 5/18 intervalos. Esses números são de código de aplicativo completo e árvore de processos, não ganhos intrínsecos de KovaUI, linguagem ou benchmark ativo. Provas permanecem no projeto experimental PKMS2, arquivos reports/MATCHED-REPLAY-030.md e reports/RESOURCES-REPLAY-030.md. Sem comparação 1:1 integral/ISO de editor, GPU frame timing ou migração em produção.
+- O piloto PKMS2 0.0.31-pre valida edição rica sintética/dirty guard e cancelamento de arraste. Ainda precisa reproduzir UI e funções reais do editor Tauri, estados do drawer e preferências de estilo. Não converter a lista de testes em percentual de paridade.
+
+## Próximos passos
+
+1. Validar rich toolbar compacta/docked e estados UIA do documento no consumidor com viewport/DPI pareados; completar fonte/fundo, alinhamento, case, editor/atalhos e IME/clipboard isolado sem prometer recursos antes de integrar.
+2. Robustez: cancelamento/capture, múltiplas janelas, DPI, recuperação de target, long soak e rastreamento de alocações; testes reais Narrator/IME em ambiente autorizado. APIs opt-in, sem exposição de texto privado.
+3. Benchmark ativo pareado com fixtures 100/1000/4096 cards no aplicativo, trajetórias e pressupostos iguais; medir CPU/GPU/VRAM/EX2 e frame presentation somente com instrumentação válida. Não trazer 10k cards do toolkit para parser do app como prova de capacidade.
+4. Repetir toolkit standalone no mesmo escopo/versões em cenário leve e ativo, separar dados de apps. Revisar documentação, compatibilidade, releases e pacote só após suíte total.
+5. Continuar roteiro para 1.0 (layout/docking e semântica UIA global, plataforma real verificada, documentação, gestão de recursos). Não publicar automaticamente nem alterar fluxo do Anvil de produção.
+
+Painel local: execute painel-tecnico/atualizar.ps1 para regenerar o HTML a partir de status.json, painel-tecnico/testar.ps1 para verificar schema/links/reprodução; o launcher apenas abre manualmente o HTML local. Nada de rede, WebView ou dependência no runtime KovaUI.

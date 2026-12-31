@@ -1,8 +1,10 @@
 # KovaUI — histórico, roteiro até 1.0 e comparações
 
-Atualização: 30 de dezembro de 2026. Roteiro técnico do projeto, não promessa de prazo ou de compatibilidade. **Objetivo:** criar uma biblioteca nativa de interface para Kova, acelerada por GPU, leve em repouso e capaz de servir como candidata a substituir partes do frontend WebView do Anvil Space, após validação objetiva. Não é uma engine web, nem uma migração do Anvil já efetuada.
+Atualização: 31 de dezembro de 2026. Roteiro técnico do projeto, não promessa de prazo ou de compatibilidade. **Objetivo:** criar uma biblioteca nativa de interface para Kova, acelerada por GPU, leve em repouso e capaz de servir como candidata a substituir partes do frontend WebView do Anvil Space, após validação objetiva. Não é uma engine web, nem uma migração do Anvil já efetuada.
 
 ## 1. Estado atual e como testar
+
+**Fonte local 0.36.0 + Unreleased (8db86fc): 144/144 testes.** KUI-09–18 incorporam os retornos dos pilotos: controles semânticos customizados, texto centralizado, hover/double click, seleção múltipla e visibilidade AABB, spans ricos, UIA LiveRegion, rótulos compactos e Alt/cancel rollback. KUI-15/16/17/18 avançaram 136/138/140/144 testes, com QA WIC/DirectWrite offscreen, provider e thread de mensagens. Não é release 0.37 nem publicação. Ver [painel técnico](../painel-tecnico/index.html), [estado do desenvolvimento](DESENVOLVIMENTO.md) e [validação atual](VALIDATION-UNRELEASED.md).
 
 **v0.34.0: feedback dos pilotos reais integrado.** O marco v0.33 continua como base comparativa; renderização em HWND emprestado e texto centralizado foram adicionados. Ver [achados](UPSTREAM-PILOTS.md).
 
@@ -56,6 +58,8 @@ Atualização: 30 de dezembro de 2026. Roteiro técnico do projeto, não promess
 | 0.34 | Correções dos pilotos reais Órbita e PKMS 2 | Janela Win32 render-only, texto de controles sem corte; [evidência](UPSTREAM-PILOTS.md). |
 | 0.35 | Fechamento cancelável de janela | Solicitação com ID/serial, cancelamento, aceite e proteção contra confirmação obsoleta. |
 | 0.36 | Atualização de imagens dinâmicas | RGBA/BGRA, revisão por textura e upload reutilizado, recuperação e contadores. |
+| 0.36 + Unreleased | KUI-09–14: controles e interações reais de Canvas | 115→133 testes; custom paint, texto literal centrado, hover, duplo clique, multi-selection, visibility buffer. |
+| Unreleased | KUI-15–18: rich spans, status UIA, labels compactos, Alt/cancel | 136→138→140→144 testes; WIC offscreen, provider/COM histórico, rollback da geometria e oito máscaras. |
 
 As notas detalhadas por versão estão nos arquivos `VALIDATION*.md`. Os CSV/JSON brutos ficam em [benchmarks](benchmarks/). Resultados são do cenário/hardware indicado, não estimativas para todos os computadores. 0% medido significa abaixo da resolução da amostra, não inexistência de custo.
 
@@ -77,6 +81,8 @@ As notas detalhadas por versão estão nos arquivos `VALIDATION*.md`. Os CSV/JSO
 - Não instalar linguagem/toolchain atualizada diretamente em outros projetos. Fixar a versão da Kova e medir regressões antes de atualizar.
 
 ## 4. Roadmap provável até uma versão 1.0
+
+A numeração na tabela a seguir é histórica/indicativa de planejamento, não o mapa de releases entregues. Alguns ciclos 0.35–0.36 tiveram escopo diferente; o estado confirmado está na seção 2 e no painel.
 
 A ordem abaixo foi repriorizada após fechar a base de gráficos e o workbench Windows v0.26–0.32; os números são apenas propostas e podem mudar com os resultados. "Fim" significa um lançamento 1.0 utilizável e sustentável, não fim da manutenção. Cada milestone precisa de aceite, regressões, métricas e documentação. Não há obrigação de usar uma versão para cada linha.
 
@@ -162,4 +168,4 @@ Rodar 5–10 repetições em ordem alternada, sem outros apps pesados e com mesm
 
 ## 8. Próxima recomendação
 
-Depois da consolidação gráfica e do workbench, a prioridade para um piloto real é a acessibilidade semântica do documento e dos controles, IME e clipboard em ambiente isolado, cache de busca, árvores/docking e recuperação de workspace. Comparar o protótipo Tauri equivalente em cenários pareados antes de propor migração. O primeiro benchmark é estreito (janela e lista), não substitui a comparação de todas as funções do Anvil.
+Prioridade 1: semântica UIA de documento/Canvas e revisão de seleção rica (incluindo Narrator/IME/clipboard isolados); reduzir clipping e consolidar layout/docking responsivo, preservando defaults legados. Prioridade 2: tests de cancelamento/capture/snap em múltiplas janelas, DPI, recovery e soak, evidência de falhas por operação. Prioridade 3: benchmark ativo pareado 100/1000/4096 cards, validação de câmera/entrada e frame presentation; repetir pressões comparáveis. O comparativo PKMS2 0.0.30 de 11 abas já valida um fluxo específico, não paridade 1:1 nem substitui benchmark do toolkit. Manter versão de produção Tauri, rollback e gates de dados até cobertura representativa.

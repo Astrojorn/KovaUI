@@ -4,6 +4,8 @@ A small experimental native desktop UI toolkit for the [Kova language](https://g
 
 **v0.36.0 - technical preview.** Windows 11 x64, Kova 0.3.3. This is a foundation, not a complete GPUI or Blood UI replacement.
 
+**Local unreleased source checkpoint 8db86fc:** 144/144 model tests and targeted offscreen/native QA. See the [technical dashboard (PT-BR)](painel-tecnico/index.html), [development status](docs/DESENVOLVIMENTO.md), and [current validation](docs/VALIDATION-UNRELEASED.md). Existing v0.36.0 example binaries are the earlier local checkpoint, not this unreleased source.
+
 ## Try the examples
 
 v0.34–0.36 integrate findings from two real applications: [host window rendering, centered control text, cancelable close and dynamic image uploads](docs/UPSTREAM-PILOTS.md). The 0.33 measured Tauri comparison remains historical; no new performance claim.
