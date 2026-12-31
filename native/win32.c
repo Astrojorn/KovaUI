@@ -10,6 +10,7 @@
 #include <dwrite.h>
 #include <stdint.h>
 #include <stddef.h>
+#include <stdlib.h>
 #include <math.h>
 #include <string.h>
 #include <imm.h>
@@ -24,7 +25,7 @@ typedef struct IPrintDialogServices IPrintDialogServices;
 #include "text_style.h"
 #include <uiautomation.h>
 
-enum { DRAW=1, CLICK=2, KEY=3, SCROLL=4, RESIZE=5, TEXT_INPUT=6, IME_UPDATE=7, IME_COMMIT=8, POINTER_DOWN=9, POINTER_MOVE=10, POINTER_UP=11, POINTER_CANCEL=12, WINDOW_CLOSED=13, MENU=14, ACCESS_ACTION=15, ACCESS_FOCUS=16, ACCESS_TEXT=17, CLOSE_REQUEST=18, POINTER_HOVER=19, POINTER_LEAVE=20 };
+enum { DRAW=1, CLICK=2, KEY=3, SCROLL=4, RESIZE=5, TEXT_INPUT=6, IME_UPDATE=7, IME_COMMIT=8, POINTER_DOWN=9, POINTER_MOVE=10, POINTER_UP=11, POINTER_CANCEL=12, WINDOW_CLOSED=13, MENU=14, ACCESS_ACTION=15, ACCESS_FOCUS=16, ACCESS_TEXT=17, CLOSE_REQUEST=18, POINTER_HOVER=19, POINTER_LEAVE=20, POINTER_DOUBLE_CLICK=21 };
 #define WINDOW_LIMIT 8
 #define KUI_FRAME_TIMER ((UINT_PTR)0x4B55)
 typedef struct AccessibleState AccessibleState;
@@ -52,6 +53,8 @@ typedef struct WindowState {
     size_t composition_len;
     int capture_button, opened, close_deferred;
     int hover_enabled, hover_active, hover_x, hover_y;
+    int double_click_enabled, last_click_button, double_candidate, click_tracking, click_dragged;
+    int click_x, click_y, drag_dx, drag_dy;
     uint32_t close_pending;
     HMENU menu;
     AccessibleState *accessible;
@@ -272,7 +275,28 @@ static void hover_at(WindowState *w,int x,int y){
     }
     w->hover_x=x;w->hover_y=y;signal_event_for(w,POINTER_HOVER,x*96.f/w->scale,y*96.f/w->scale,0);
 }
+// Windows class style recognizes timing and the OS double-click rectangle.
+// Separately validate both completed press gestures so a drag/cancel is never
+// promoted to a double-click, even if Win32 supplied a DBLCLK on the second down.
+static void reset_click_tracking(WindowState *w){
+    w->last_click_button=0;w->double_candidate=0;w->click_tracking=0;w->click_dragged=0;
+}
+static int client_point(WindowState *w,int x,int y){
+    RECT r={0};return IsWindowVisible(w->hwnd)&&!IsIconic(w->hwnd)&&GetClientRect(w->hwnd,&r)&&x>=r.left&&y>=r.top&&x<r.right&&y<r.bottom;
+}
+static void begin_click_tracking(WindowState *w,int button,int native_double,int x,int y){
+    int previous=w->last_click_button;reset_click_tracking(w);
+    if(!w->double_click_enabled||!client_point(w,x,y))return;
+    w->click_tracking=1;w->double_candidate=native_double&&previous==button;
+    w->click_x=x;w->click_y=y;
+    w->drag_dx=GetSystemMetricsForDpi(SM_CXDRAG,(UINT)w->scale);if(w->drag_dx<1)w->drag_dx=1;
+    w->drag_dy=GetSystemMetricsForDpi(SM_CYDRAG,(UINT)w->scale);if(w->drag_dy<1)w->drag_dy=1;
+}
+static void move_click_tracking(WindowState *w,int x,int y){
+    if(w->click_tracking&&!w->click_dragged&&(abs(x-w->click_x)>w->drag_dx||abs(y-w->click_y)>w->drag_dy||!client_point(w,x,y)))w->click_dragged=1;
+}
 static void cancel_pointer_capture(HWND h){
+    reset_click_tracking(current);
     if(pointer_button){pointer_button=0;if(GetCapture()==h)ReleaseCapture();signal_event(POINTER_CANCEL,0,0,0);}
 }
 static LRESULT proc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
@@ -322,21 +346,29 @@ static LRESULT proc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
             }
         }
         InvalidateRect(h,NULL,FALSE);return 0;
-    case WM_DPICHANGED: stop_hover(current,1);dpi=(float)HIWORD(wp);if(dpi<=0)dpi=96;
+    case WM_DPICHANGED: stop_hover(current,1);reset_click_tracking(current);dpi=(float)HIWORD(wp);if(dpi<=0)dpi=96;
         if(target){if(drawing||current->ending)current->recreate_pending=1;else ID2D1HwndRenderTarget_SetDpi(target,dpi,dpi);}
         {RECT *r=(RECT*)lp;SetWindowPos(h,NULL,r->left,r->top,r->right-r->left,r->bottom-r->top,SWP_NOZORDER|SWP_NOACTIVATE);}return 0;
     case WM_SHOWWINDOW: if(!wp){cancel_scheduled_for(current);current->frame_tick_pending=0;stop_hover(current,1);cancel_pointer_capture(h);}break;
     case WM_KILLFOCUS: high_surrogate=0;stop_hover(current,1);cancel_pointer_capture(h);return DefWindowProcW(h,msg,wp,lp);
-    case WM_LBUTTONDOWN: case WM_MBUTTONDOWN: case WM_RBUTTONDOWN: {
+    case WM_LBUTTONDOWN: case WM_MBUTTONDOWN: case WM_RBUTTONDOWN:
+    case WM_LBUTTONDBLCLK: case WM_MBUTTONDBLCLK: case WM_RBUTTONDBLCLK: {
         if(pointer_button)return 0;
         stop_hover(current,1);
-        pointer_button=msg==WM_LBUTTONDOWN?1:msg==WM_MBUTTONDOWN?2:3;
+        pointer_button=(msg==WM_LBUTTONDOWN||msg==WM_LBUTTONDBLCLK)?1:(msg==WM_MBUTTONDOWN||msg==WM_MBUTTONDBLCLK)?2:3;
+        if(current->double_click_enabled){
+            int native_double=msg==WM_LBUTTONDBLCLK||msg==WM_MBUTTONDBLCLK||msg==WM_RBUTTONDBLCLK;
+            begin_click_tracking(current,pointer_button,native_double,GET_X_LPARAM(lp),GET_Y_LPARAM(lp));
+        }
         SetCapture(h);
         signal_event(POINTER_DOWN,GET_X_LPARAM(lp)*96.f/dpi,GET_Y_LPARAM(lp)*96.f/dpi,pointer_button);
         return 0;
     }
     case WM_MOUSEMOVE:
-        if(pointer_button){signal_event(POINTER_MOVE,GET_X_LPARAM(lp)*96.f/dpi,GET_Y_LPARAM(lp)*96.f/dpi,pointer_button);return 0;}
+        if(pointer_button){
+            if(current->double_click_enabled)move_click_tracking(current,GET_X_LPARAM(lp),GET_Y_LPARAM(lp));
+            signal_event(POINTER_MOVE,GET_X_LPARAM(lp)*96.f/dpi,GET_Y_LPARAM(lp)*96.f/dpi,pointer_button);return 0;
+        }
         if(current->hover_enabled){
             if(wp&(MK_LBUTTON|MK_MBUTTON|MK_RBUTTON|MK_XBUTTON1|MK_XBUTTON2))stop_hover(current,1);
             else hover_at(current,GET_X_LPARAM(lp),GET_Y_LPARAM(lp));
@@ -349,13 +381,22 @@ static LRESULT proc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     case WM_LBUTTONUP: case WM_MBUTTONUP: case WM_RBUTTONUP: {
         int button=msg==WM_LBUTTONUP?1:msg==WM_MBUTTONUP?2:3;
         if(pointer_button&&button!=pointer_button)return 0;
+        int x=GET_X_LPARAM(lp),y=GET_Y_LPARAM(lp),eligible=0,was_double=0;
+        if(current->double_click_enabled){
+            move_click_tracking(current,x,y);
+            eligible=pointer_button==button&&current->click_tracking&&!current->click_dragged&&client_point(current,x,y);
+            was_double=eligible&&current->double_candidate;
+            reset_click_tracking(current);
+        }
         pointer_button=0;if(GetCapture()==h)ReleaseCapture();
-        signal_event(button==1?CLICK:POINTER_UP,GET_X_LPARAM(lp)*96.f/dpi,GET_Y_LPARAM(lp)*96.f/dpi,button==1?0:button);
+        if(current->double_click_enabled&&eligible&&!was_double)current->last_click_button=button;
+        if(was_double)signal_event(POINTER_DOUBLE_CLICK,x*96.f/dpi,y*96.f/dpi,button);
+        else signal_event(button==1?CLICK:POINTER_UP,x*96.f/dpi,y*96.f/dpi,button==1?0:button);
         if(current->hover_enabled&&!(wp&(MK_LBUTTON|MK_MBUTTON|MK_RBUTTON|MK_XBUTTON1|MK_XBUTTON2)))hover_at(current,GET_X_LPARAM(lp),GET_Y_LPARAM(lp));
         return 0;
     }
     case WM_CAPTURECHANGED: case WM_CANCELMODE:
-        stop_hover(current,1);
+        stop_hover(current,1);reset_click_tracking(current);
         if(pointer_button){cancel_pointer_capture(h);return 0;}
         break;
     case WM_KEYDOWN: signal_event(KEY,0,0,(int)wp);return 0;
@@ -405,7 +446,7 @@ static LRESULT proc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         break;
     case WM_DESTROY:
         current->close_pending=0;
-        stop_hover(current,0);
+        stop_hover(current,0);reset_click_tracking(current);
         cancel_scheduled_for(current);
         pointer_button=0;
         if(drawing&&!current->ending){while(clips>0){ID2D1HwndRenderTarget_PopAxisAlignedClip(target);clips--;}ID2D1HwndRenderTarget_EndDraw(target,NULL,NULL);drawing=0;}
@@ -457,7 +498,7 @@ static int start_session(int borrowed){
     if(FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED,&IID_ID2D1Factory,NULL,(void**)&factory)))goto fail;
     if(FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED,&IID_IDWriteFactory,(IUnknown**)&writer)))goto fail;
     if(borrowed)return 1;
-    WNDCLASSW wc={0};wc.lpfnWndProc=winproc;wc.hInstance=GetModuleHandleW(NULL);wc.hCursor=LoadCursorW(NULL,IDC_ARROW);wc.lpszClassName=L"KovaUI.Window.01";
+    WNDCLASSW wc={0};wc.style=CS_DBLCLKS;wc.lpfnWndProc=winproc;wc.hInstance=GetModuleHandleW(NULL);wc.hCursor=LoadCursorW(NULL,IDC_ARROW);wc.lpszClassName=L"KovaUI.Window.01";
     if(!RegisterClassW(&wc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)goto fail;
     return 1;
 fail: release_all();owner=0;return 0;
@@ -537,6 +578,13 @@ int32_t kui_window_select(uint32_t id){
 int32_t kui_window_close(uint32_t id){
     if(hosted||owner!=GetCurrentThreadId()||(current&&drawing))return 0;
     WindowState *w=find_window(id);if(!w)return 0;return DestroyWindow(w->hwnd)!=0;
+}
+// WM_*DBLCLK still maps to the historical down/up path unless explicitly enabled.
+int32_t kui_window_double_click(uint32_t id,int32_t enabled){
+    if(hosted||!no_active_draw()||(enabled!=0&&enabled!=1))return 0;
+    WindowState *w=find_window(id);if(!w)return 0;
+    if(w->double_click_enabled!=enabled){reset_click_tracking(w);w->double_click_enabled=enabled;}
+    return 1;
 }
 // Opt in to passive pointer movement; the producer owns invalidation decisions.
 int32_t kui_window_pointer_hover(uint32_t id,int32_t enabled){

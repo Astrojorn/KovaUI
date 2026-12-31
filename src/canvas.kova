@@ -234,14 +234,14 @@ pub fn (s: mut Canvas)->event(e: Event, view: Rect) bool {
         s.mode = 0
         return changed
     }
-    if e.kind == EVENT_CLICK || e.kind == EVENT_POINTER_UP {
+    if e.is_pointer_release() {
         if s.mode != 0 {
             // Apply final pointer location before completing the drag.
             s->drag_to(p)
             s.mode = 0
             return true
         }
-        if e.kind == EVENT_CLICK && view.contains(p.x, p.y) {
+        if e.is_left_release() && view.contains(p.x, p.y) {
             s.selected = s.hit_test(view, p)
             return true
         }

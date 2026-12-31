@@ -98,3 +98,17 @@ test "selected card stays above later cards during overlapping drag" {
     let r: ?Rect = s.card_bounds(1)
     testing::expect(r != null && r.w == 180 && r.h == 120)
 }
+
+test "double-click terminal release clears canvas drag without another click" {
+    var s = Canvas.new()
+    s->add_card(1, Rect.new(10, 10, 100, 80), "card", 0, 0)
+    let view = Rect.new(0, 0, 400, 300)
+    testing::expect(s->event(pointer(EVENT_POINTER_DOWN, 30, 30, POINTER_LEFT), view))
+    testing::expect(s->event(pointer(EVENT_DOUBLE_CLICK, 30, 30, POINTER_LEFT), view))
+    testing::expect(!s->event(pointer(EVENT_POINTER_MOVE, 90, 90, POINTER_LEFT), view))
+    let bounds: ?Rect = s.card_bounds(1)
+    testing::expect(bounds != null && bounds.x == 10 && bounds.y == 10)
+    testing::expect(s->event(pointer(EVENT_POINTER_DOWN, 150, 150, POINTER_RIGHT), view))
+    testing::expect(s->event(pointer(EVENT_DOUBLE_CLICK, 150, 150, POINTER_RIGHT), view))
+    testing::expect(!s->event(pointer(EVENT_POINTER_MOVE, 190, 190, POINTER_RIGHT), view))
+}

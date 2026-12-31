@@ -168,3 +168,43 @@ test "passive hover and leave do not activate controls or mutate focus" {
     )
     testing::expect(leave.id == 0 && !leave.redraw && ui.focus_id() == 1)
 }
+
+test "routed left double release is one control action, not middle or right" {
+    var ui = Ui.new()
+    ui->button(1, Rect.new(0, 0, 50, 50), "Regular action", true)
+    let left: Action = ui->event(
+        Event{
+            kind: EVENT_DOUBLE_CLICK,
+            x: 10,
+            y: 10,
+            width: 100,
+            height: 100,
+            value: POINTER_LEFT,
+            ..
+        },
+    )
+    testing::expect(left.id == 1 && left.redraw && ui.focus_id() == 1)
+    let right: Action = ui->event(
+        Event{
+            kind: EVENT_DOUBLE_CLICK,
+            x: 10,
+            y: 10,
+            width: 100,
+            height: 100,
+            value: POINTER_RIGHT,
+            ..
+        },
+    )
+    let middle: Action = ui->event(
+        Event{
+            kind: EVENT_DOUBLE_CLICK,
+            x: 10,
+            y: 10,
+            width: 100,
+            height: 100,
+            value: POINTER_MIDDLE,
+            ..
+        },
+    )
+    testing::expect(right.id == 0 && !right.redraw && middle.id == 0 && !middle.redraw)
+}

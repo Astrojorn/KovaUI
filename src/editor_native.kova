@@ -130,13 +130,13 @@ pub fn (e: mut TextEdit)->event(input: Event, bounds: Rect, theme: Theme) bool {
         e->click_at(bounds, theme, input.x, input.y, true)
         return true
     }
-    if (input.kind == EVENT_CLICK || input.kind == EVENT_POINTER_UP) && e.drag_active {
+    if input.is_pointer_release() && e.drag_active {
         e->click_at(bounds, theme, input.x, input.y, true)
         e->cancel_pointer()
         return true
     }
     if (
-        ((input.kind == EVENT_POINTER_DOWN && input.value == 1) || input.kind == EVENT_CLICK)
+        ((input.kind == EVENT_POINTER_DOWN && input.value == 1) || input.is_left_release())
         && bounds.contains(input.x, input.y)
     ) {
         if e.has_composition() {

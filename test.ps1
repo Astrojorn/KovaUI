@@ -44,6 +44,11 @@ if(!$SkipGpu){
   & "$PSScriptRoot/dist/v0.36.0/pointer-hover-test.exe"
   if($LASTEXITCODE){throw 'Pointer hover QA failed'}
   Write-Host 'Pointer hover QA passed'
+  & clang.exe -std=c17 -O2 -Wall -Wextra "$PSScriptRoot/qa/double-click-test.c" "$PSScriptRoot/native/win32.c" "$PSScriptRoot/native/accessibility.c" -o "$PSScriptRoot/dist/v0.36.0/double-click-test.exe" -ld2d1 -ldwrite -ldxguid -lole32 -luser32 -lgdi32 -limm32 -lcomdlg32 -lwindowscodecs -luiautomationcore -loleaut32
+  if($LASTEXITCODE){throw 'Double click QA compile failed'}
+  & "$PSScriptRoot/dist/v0.36.0/double-click-test.exe"
+  if($LASTEXITCODE){throw 'Double click QA failed'}
+  Write-Host 'Double click QA passed'
   & clang.exe -std=c17 -O2 -Wall -Wextra "$PSScriptRoot/qa/wrap-test.c" "$PSScriptRoot/native/win32.c" "$PSScriptRoot/native/accessibility.c" -o "$PSScriptRoot/dist/v0.36.0/wrap-test.exe" -ld2d1 -ldwrite -ldxguid -lole32 -luser32 -lgdi32 -limm32 -lcomdlg32 -lwindowscodecs -luiautomationcore -loleaut32
   if($LASTEXITCODE){throw 'Wrap QA compile failed'}
   & "$PSScriptRoot/dist/v0.36.0/wrap-test.exe"

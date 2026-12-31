@@ -499,7 +499,7 @@ pub fn (ui: mut Ui)->event(e: Event) Action {
         }
         return Action{ .. }
     }
-    if e.kind == EVENT_CLICK {
+    if e.is_left_release() {
         // Last registered interactive control is topmost. An empty click clears focus; a disabled
         // control never emits an action.
         var i: usize = ui.items.len()

@@ -30,3 +30,56 @@ test "empty and invalid viewports" {
     testing::expect(clamp_scroll(2, 20, 100, 30) == 0)
     testing::expect(clamp_scroll(100, 20, 100, -1) == 0)
 }
+
+test "pointer release predicates preserve legacy and exclusive double terminal event" {
+    let click_release = Event{
+        kind: EVENT_CLICK,
+        x: 0,
+        y: 0,
+        width: 100,
+        height: 100,
+        value: 0,
+        ..
+    }
+    let up = Event{
+        kind: EVENT_POINTER_UP,
+        x: 0,
+        y: 0,
+        width: 100,
+        height: 100,
+        value: POINTER_MIDDLE,
+        ..
+    }
+    let left_double = Event{
+        kind: EVENT_DOUBLE_CLICK,
+        x: 0,
+        y: 0,
+        width: 100,
+        height: 100,
+        value: POINTER_LEFT,
+        ..
+    }
+    let right_double = Event{
+        kind: EVENT_DOUBLE_CLICK,
+        x: 0,
+        y: 0,
+        width: 100,
+        height: 100,
+        value: POINTER_RIGHT,
+        ..
+    }
+    let down = Event{
+        kind: EVENT_POINTER_DOWN,
+        x: 0,
+        y: 0,
+        width: 100,
+        height: 100,
+        value: POINTER_LEFT,
+        ..
+    }
+    testing::expect(click_release.is_pointer_release() && click_release.is_left_release())
+    testing::expect(up.is_pointer_release() && !up.is_left_release())
+    testing::expect(left_double.is_pointer_release() && left_double.is_left_release())
+    testing::expect(right_double.is_pointer_release() && !right_double.is_left_release())
+    testing::expect(!down.is_pointer_release() && !down.is_left_release())
+}

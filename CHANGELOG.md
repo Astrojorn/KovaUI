@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New opt-in `window_double_click` and `EVENT_DOUBLE_CLICK` per owned native window, Windows timing/location policy, exclusive valid second terminal release and drag/cancel rejection. Generic release predicates preserve Canvas, TextEdit and widget routing; default windows keep legacy click events.
 - New opt-in `window_pointer_hover` and `EVENT_POINTER_HOVER/LEAVE`, per owned window. Native TrackMouseEvent, duplicate/coalesced positions, capture separation and lifecycle cancellation; no polling, app timer, automatic repaint or default behavior change.
 - New `Rect.text_block_centered` draws literal Unicode text with native DirectWrite wrapping, horizontal and vertical centering, and rect clipping. Cache keys isolate centered blocks from unchanged standard labels; native pixel QA and hardware cache smoke cover the new path.
 - New consumer-painted semantic button API (`Ui.custom_button`) and opt-in `Ui.set_custom_paint` for buttons, checkboxes and toggles. `Ui.control_state` supplies bounds, enabled/focus and check state to custom painters while retaining native UI Automation and keyboard/pointer routing. No generic paint or overpainting required.

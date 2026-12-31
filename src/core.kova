@@ -22,6 +22,7 @@ pub const EVENT_ACCESS_TEXT: i32 = 17
 pub const EVENT_CLOSE_REQUEST: i32 = 18
 pub const EVENT_POINTER_HOVER: i32 = 19
 pub const EVENT_POINTER_LEAVE: i32 = 20
+pub const EVENT_DOUBLE_CLICK: i32 = 21
 
 pub struct Rect {
     pub x: f32,
@@ -87,6 +88,15 @@ pub struct Event {
     pub height: f32,
     pub value: i32,
     pub mods: u32 = 0,
+}
+
+// Capture-completion predicates also handle the opt-in double-click terminal release.
+pub fn (e: Event).is_pointer_release() bool {
+    return e.kind == EVENT_CLICK || e.kind == EVENT_POINTER_UP || e.kind == EVENT_DOUBLE_CLICK
+}
+
+pub fn (e: Event).is_left_release() bool {
+    return e.kind == EVENT_CLICK || (e.kind == EVENT_DOUBLE_CLICK && e.value == 1)
 }
 
 #c(thread_bound)

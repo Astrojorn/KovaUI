@@ -26,6 +26,17 @@ pub fn close_window(id: u32) bool {
     return c::kui_window_close(id) == 1
 }
 
+// Opt in to OS double-click recognition. A valid second release produces EVENT_DOUBLE_CLICK
+// (value = left 1, middle 2, right 3) instead of CLICK or POINTER_UP; capture is already released.
+#c(thread_bound)
+pub fn window_double_click(id: u32, enabled: bool) bool {
+    var flag: i32 = 0
+    if enabled {
+        flag = 1
+    }
+    return c::kui_window_double_click(id, flag) == 1
+}
+
 // Opt in to uncaptured pointer positions and one leave event per hover session. No invalidation or
 // timer is installed; consumers decide whether the hovered target changed.
 #c(thread_bound)

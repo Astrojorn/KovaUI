@@ -8,6 +8,7 @@ This is an experimental Kova API. Public geometry is in logical device-independe
 | close() | Destroy window, release text and drawing resources; required even after WM_CLOSE. |
 | next_event() | Wait for a native message, returning Event with kind, coordinates, client width/height and value. |
 | invalidate() | Request a future paint; redraw only after state changes. |
+| window_double_click(id,enabled) | Opt in per owned window to native `EVENT_DOUBLE_CLICK` (21), exclusive second release; `Event.is_pointer_release()` and `is_left_release()` support generic capture cleanup. See [Windows double click](WINDOWS.md#double-click-recognition-unreleased). |
 | window_pointer_hover(id,enabled) | Opt in per owned window to passive `EVENT_POINTER_HOVER` (19) and `EVENT_POINTER_LEAVE` (20), without automatic repaint or polling. See [Windows hover](WINDOWS.md#passive-pointer-hover-unreleased). |
 | set_title(title) | Change native window title; returns false on failure. |
 | begin_frame(rgb) | Start clearing and drawing; returns false if not possible. |

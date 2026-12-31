@@ -79,3 +79,24 @@ if e.kind == kovaui::EVENT_POINTER_HOVER || e.kind == kovaui::EVENT_POINTER_LEAV
 ```
 
 The Widgets sample uses this API to paint its counter's hover border and redraws only when the target changes. `qa/pointer-hover-test.c` opens isolated native windows, sends input solely to fixture HWNDs, checks actual Win32 TrackMouseEvent registration or generated leave, duplicates/coalescing, coordinate conversion, no invalidation, capture separation, lifecycle cleanup, per-window opt-in and idle message-loop behavior; it does not move the real pointer.
+
+## Double click recognition (unreleased)
+
+`window_double_click(window_id, enabled) bool` opts an owned window into native double-click recognition, outside an active frame on the owner thread. All windows default to disabled. A native `CS_DBLCLKS` class receives `WM_LBUTTONDBLCLK`, `WM_MBUTTONDBLCLK` or `WM_RBUTTONDBLCLK` on the second press, using Windows' user-configured double-click time and location tolerance. When not opted in, those messages are mapped to ordinary `EVENT_POINTER_DOWN` so existing two-click behavior is preserved. The render-only adapter continues to leave all input to its host.
+
+For opted-in windows, both first and second presses still capture and emit `EVENT_POINTER_DOWN`; the first completed click emits its normal terminal release (`EVENT_CLICK` left or `EVENT_POINTER_UP` middle/right). If the second native double-click press also completes validly, capture is released and the second terminal event is **only** `EVENT_DOUBLE_CLICK` (21), with client DIPs x/y and `value=1` left, `2` middle, `3` right. It replaces, rather than duplicates, the second CLICK/UP. It is never emitted on second down. The first single click is delivered immediately and is not delayed or revoked. A gesture moving outside the client or beyond the DPI-adjusted system drag threshold, even if it returns to the original point, or canceled/hidden/minimized/focus-lost/disabled, cannot qualify as a double click. A rejected candidate retains the original click/release behavior so existing drag cleanup is not skipped. Eligibility is window-local and requires the same button; the consumer additionally verifies that both clicks target the same semantic item/card because the OS recognizes only the native window and coordinates.
+
+`Event.is_pointer_release()` recognizes CLICK/UP/DOUBLE_CLICK; `Event.is_left_release()` recognizes historical CLICK and double left. Use those predicates for custom gesture completion. Canvas and TextEdit use them to release internal drag/selection; `Ui.event` treats a forwarded left double release as one normal control action, just as a single release. If handling double-click specially (e.g. inline editing), intercept it before forwarding to the ordinary action handler, but still terminate any logical gesture. TextEdit does not automatically implement word-selection semantics. There is no input polling, timer, asynchronous first-click buffering, automatic invalidate or global hook.
+
+```kova
+kovaui::window_double_click(kovaui::current_window(), true)
+// In the app event loop, route the gesture end, then dispatch specialized action:
+if e.is_pointer_release() {
+    // End any captured application gesture.
+    if e.kind == kovaui::EVENT_DOUBLE_CLICK && e.value == 1 {
+        // Open inline editing if both clicks hit the same card.
+    }
+}
+```
+
+`qa/double-click-test.c` uses native owned HWNDs and validates the class style and real WndProc message sequences without moving the global cursor or injecting system input. It covers all three buttons, default compatibility, exclusive terminal release/actual capture, both drag directions, out-and-back, cancellation, focus/hide, opt-in changes, per-window state and hover coexistence. Kova regressions cover generic release handling in widgets, Canvas and TextEdit.

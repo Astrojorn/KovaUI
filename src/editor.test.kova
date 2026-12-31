@@ -339,3 +339,19 @@ test "select all rich replacement uses first grapheme style" {
     e->select_all()
     testing::expect(e->insert("x") && e.style_at(0) == STYLE_BOLD)
 }
+
+test "double-click terminal release clears editor pointer selection" {
+    var e = TextEdit.new("abc")
+    e.drag_active = true
+    let input = Event{
+        kind: EVENT_DOUBLE_CLICK,
+        x: 10,
+        y: 10,
+        width: 100,
+        height: 40,
+        value: POINTER_LEFT,
+        ..
+    }
+    testing::expect(e->event(input, Rect.new(0, 0, 100, 40), Theme.dark()))
+    testing::expect(!e.dragging())
+}
