@@ -4,12 +4,12 @@
   "subtitle": "Toolkit nativo 2D • Windows x64 • Kova",
   "date": "31/12/2026",
   "sourceVersion": "0.36.0",
-  "checkpoint": "Unreleased; KUI-23 integrado, 2/2 focais (157 cadastrados); 155/155 anterior KUI-22",
-  "validatedRevision": "6d2b211c2206d294d69c5468716d128bab6334b8",
+  "checkpoint": "Unreleased; KUI-24 main check, 2/2 focais branch; suite integral anterior KUI-22",
+  "validatedRevision": "9f08c33312ab673bffac7e31b3f0a9a0c8787e6e",
   "publication": "Local; não é release nem novo pacote publicado",
   "modelPassed": 2,
   "modelTotal": 2,
-  "nativeChecks": 11,
+  "nativeChecks": 12,
   "milestones": [
     {
       "id": "KUI-15",
@@ -101,10 +101,21 @@
       "proof": "Branch b093dec: 2/2 focais de 157 cadastrados, Kova check, widgets release, COM hidden HWND novo e regressao TextPattern action queue. PKMS 7073170 check/build de adocao; sem GUI.",
       "limit": "128 nos UIA; lista visivel, sem selecao invisivel fabricada; Narrator e cliente UIA externo/GUI ainda pendentes. Nao equivale a 157/157 release.",
       "link": "../docs/tab-selection-accessibility.md"
+    },
+    {
+      "id": "KUI-24",
+      "title": "UIA geometria rich real",
+      "commit": "9f08c33312ab673bffac7e31b3f0a9a0c8787e6e",
+      "tests": 2,
+      "testScope": "focais (159 integrados)",
+      "description": "Snapshot imutavel owner-thread DWrite, offsets UTF8/UTF16, caret/rects/hit reais; range visivel, clip/scroll, atual layout/source/revisao.",
+      "proof": "Branch bcb6bfd check + 2/2 focais release, C Werror hidden provider real e legacy action queue; main 9f08c33 check. PKMS 18d9017: 14/14 focais, build desktop e hidden borrowed app exit0.",
+      "limit": "Sem GUI visivel/cliente externo/Narrator; viewport visivel simulado apenas nos helpers focal hidden. 2 rich views/128 nodes, 4096 bytes/4097 cells, nenhuma geometria falsa ou estilo UIA inventado.",
+      "link": "../docs/RICH-ACCESS-GEOMETRY.md"
     }
   ],
   "validation": [
-    "KUI-23 main fonte integrada; branch b093dec check/build + 2/2 focais de 157 cadastrados. KUI-22 155/155 release anterior; suite completa main nao repetida.",
+    "KUI-24 main check exit0, 2/2 focais release branch bcb6bfd; 159 testes cadastrados na integracao 9f08c33, suite integral nao repetida",
     "Rich spans WIC/DirectWrite offscreen",
     "Compact labels WIC 96/144 DPI",
     "Provider UIA estático headless",
@@ -114,7 +125,8 @@
     "KUI-20: hidden HWND wheel horizontal/vertical, 96/144 DPI e 19 EXEs compilados na branch; sem GUI visivel ou input real",
     "KUI-21: native key lifecycle 14 checks hidden HWND A/B (branch)",
     "KUI-22: WIC real backgrounds/selection/glyph e legacy equivalence; hidden consumer mixed paragraph geometry/slot rollback (branch)",
-    "KUI-23: provider COM hidden Tab/TabItem, single-selection, parent/siblings, foco claro, AddToSelection conflito/stale e TextPattern action regression."
+    "KUI-23: provider COM hidden Tab/TabItem, single-selection, parent/siblings, foco claro, AddToSelection conflito/stale e TextPattern action regression.",
+    "KUI-24: hidden provider snapshot real mixed Unicode, clip/hit/visible math, reuse/action identity/text-only fallback; legacy action queue PASS; PKMS hidden borrowed app path PASS."
   ],
   "comparative": [
     {
@@ -137,7 +149,7 @@
     }
   ],
   "next": [
-    "Editor rico: fundo/alinhamento native real e UIA TextPattern com snapshot geometry, popup/selecoes, foco e IME/clipboard isolados.",
+    "UIA rich real: cliente externo/Narrator, focus/scroll, reflow e limites em editor PKMS; habilitar somente geometria e acoes comprovadas.",
     "Adotar e validar TabItem com cliente UIA/Narrator real no PKMS; expandir semantica UIA Canvas/documento, multi-DPI e testes de foco.",
     "Robustez: input, capture, cancelamento, recovery, soak e métricas de falhas.",
     "Benchmark ativo pareado 100/1000/4096 cards e frame presentation; separar toolkit/app.",
@@ -187,7 +199,11 @@
     {
       "label": "Fundo e paragrafos nativos",
       "href": "../docs/SPAN-DECORATION.md"
+    },
+    {
+      "label": "UIA rich geometry (opt-in)",
+      "href": "../docs/RICH-ACCESS-GEOMETRY.md"
     }
   ],
-  "modelScope": "KUI-23: somente 2 testes focais release de 157 cadastrados; 155/155 anterior KUI-22"
+  "modelScope": "KUI-24: 2/2 focais release branch (157 cadastrados naquela base; 159 integrados KUI-24). 155/155 anterior KUI-22."
 }

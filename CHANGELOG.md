@@ -2,13 +2,15 @@
 
 ## Unreleased
 
-- Development checkpoint 6d2b211, source version 0.36.0: KUI-23 provider source integrated; 2/2 focal release tests of 157 registered on implementation branch, native COM hidden provider and TextPattern queue regression, widgets release build; earlier KUI-22 155/155 release not re-run. KUI-20 152/152 main already confirmed. [Current validation](docs/VALIDATION-UNRELEASED.md) and [panel](painel-tecnico/index.html); no new release or performance claim.
+- Development checkpoint KUI-24 9f08c33, source version 0.36.0: main check exit0, two focused release tests on branch bcb6bfd, 159 registered after integration; native hidden real rich snapshot and legacy action queue passed. KUI-23 2/2 focal; prior KUI-22 155/155 full not re-run. [Validation](docs/VALIDATION-UNRELEASED.md) and [panel](painel-tecnico/index.html); no new release or performance claim.
+
+- Actual opt-in rich UI Automation geometry snapshot from real DWrite spans/paragraphs, UTF8/UTF16 mapped caret/rect/hit, clipping/scroll, visible ranges and current-layout revision-bound actions. Text-only fallback on unsupported geometry; no fake format attrs. External visible UIA client and Narrator still pending. [Contract](docs/RICH-ACCESS-GEOMETRY.md).
 
 - Explicit `Ui.blur()` and genuine consumer-painted UIA Tab/TabItem, Selection/SelectionItem, native hierarchy and single-selection typed requests, host-owned committed state. [Contract](docs/tab-selection-accessibility.md).
 
 - Opt-in owned-window KEY_UP/CANCEL and native repeat modifier; hide/focus/cancel, per-window revoke and legacy down/text preserved. [Contract](docs/KEY-LIFECYCLE.md).
 
-- Native span backgrounds and alignment with separate background/selection/glyph layers, immutable geometry, mixed LF ParagraphSpanLayout with global offset/caret/hit/selection. Legacy API intact; 48 paragraphs/64 shared handles. UIA rich geometry publication not yet integrated. [Contract](docs/SPAN-DECORATION.md).
+- Native span backgrounds and alignment with separate background/selection/glyph layers, immutable geometry, mixed LF ParagraphSpanLayout with global offset/caret/hit/selection. Legacy API intact; 48 paragraphs/64 shared handles. Rich geometry publication is now opt-in in KUI-24; external visible client validation remains pending. [Contract](docs/SPAN-DECORATION.md).
 
 - Opt-in direct camera endpoint and configurable zoom floor for large scenes, guarded idle mutations preserving geometry/selection and legacy .125..4 default. Owned-window EVENT_SCROLL_HORIZONTAL preserves raw signed ticks, DIP anchor and modifiers with per-window queue purge. Native hidden-window branch QA. Host owns routing/calibration; no matched hardware/WebView2 or FPS claim. [API](docs/direct-camera.md).
 

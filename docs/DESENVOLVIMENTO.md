@@ -1,6 +1,6 @@
 # KovaUI — painel de desenvolvimento, 31/12/2026
 
-**Fonte local v0.36.0 + Unreleased (6d2b211). KUI-23 integrado: 2/2 testes focais release de 157 cadastrados, check/build e provider COM hidden na branch; suite release completa nao repetida (KUI-22 anterior 155/155).** KUI-20 ja tinha 152/152 main; KUI-21/22/23 trazem QA nativa direcionada. Onze verificacoes nativas acumuladas, sem GUI visivel, input global ou clipboard real. KUI-19 148/148 debug/release; nao e pacote/release publicada.
+**Checkpoint local v0.36.0 + Unreleased KUI-24 (9f08c33): main check exit0; 2/2 focais release na branch, 159 testes cadastrados na integracao.** KUI-23 2/2 focais; KUI-22 155/155 release anterior (suite completa nao repetida). KUI-24 snapshot UIA rich, 12 verificacoes nativas acumuladas; nenhum cliente externo/Narrator, GUI visivel ou input global. Nao e pacote/release publicada.
 
 [Abrir painel técnico local](../painel-tecnico/index.html) · [Histórico e roadmap](ROADMAP.md) · [Changelog](../CHANGELOG.md) · [Validação atual](VALIDATION-UNRELEASED.md)
 
@@ -17,6 +17,7 @@
 | KUI-21 key lifecycle | 152 baseline, check branch | KEY_UP/CANCEL, repeat opt-in e purge por janela; 14/14 checks hidden HWND A/B na branch 5f1f18a, sem input/foco global. [Contrato](KEY-LIFECYCLE.md). |
 | KUI-22 fundo/alinhamento | 155/155 release (branch) | WIC red441/blue1345, selection278/glyph225, clip745; alinhamento x0/3.99/7.98. Hidden consumer mixed/64-slot rollback exit0; 48 LF/64 slots globais, UIA rich ainda pendente. [Contrato](SPAN-DECORATION.md). |
 | KUI-23 TabItem + blur | 2/2 focais de 157 cadastrados (branch) | UIA Tab/TabItem + Selection/SelectionItem reais, foco explicito, COM hidden e regressao TextPattern. Main fonte 6d2b211 integrada, PKMS 7073170 check/build; sem cliente UIA externo/Narrator. [Contrato](tab-selection-accessibility.md). |
+| KUI-24 UIA rich geometry | 2/2 focais de 159 integrados | Branch bcb6bfd C Werror hidden provider actual mixed/UTF16/range/hit/clip/reuse/action identity; main 9f08c33 check. PKMS 18d9017 14/14 focal/build/hidden borrowed. Sem GUI/cliente externo/Narrator; viewport visivel simulado so em helper hidden. [Contrato](RICH-ACCESS-GEOMETRY.md). |
 
 No checkpoint KUI-18 anterior, o provider à base de snapshots passou stress 128 slots (129 Name/130 live/257 setting eventos no conjunto), 10/10 equivalências de pixels legadas sem divergência; rich spans offscreen 3 linhas/3 retângulos. Veja documentação [dos pilotos](UPSTREAM-PILOTS.md) e [validation](VALIDATION-UNRELEASED.md).
 

@@ -1,4 +1,4 @@
-# Validation — unreleased local checkpoint (0.36.0 source, 6d2b211; integrated source and branch/focal release evidence)
+# Validation - unreleased local checkpoint (0.36.0 source, KUI-24 9f08c33; main check confirmed, branch/focal release evidence)
 
 2026-12-31, Windows x64, Kova 0.3.3, LLVM-MinGW. This is the source checkpoint after the 0.36.0 local package, **not a new version/release**, nor a rerun of all native/interactive examples. No publish, no real clipboard, no visible GUI opened. Earlier KUI-18 revalidation used a fresh ignored test-output directory; KUI-19 used its separate source worktree, preserving release artifacts.
 
@@ -15,6 +15,7 @@
 | KUI-21 key lifecycle opt-in | b2d8b14950de4e8bc66dffbff19b30c3d4219717 | 152 baseline, check branch |
 | KUI-22 native span backgrounds/mixed paragraphs | 12a3d85caf9b54c62da714dc0bb3862f4ecccb56 | 155/155 release (branch) |
 | KUI-23 native Tab/SelectionItem + blur | 6d2b211c2206d294d69c5468716d128bab6334b8 | 2/2 focal release of 157 registered (branch; not full suite) |
+| KUI-24 actual rich UIA geometry | 9f08c33312ab673bffac7e31b3f0a9a0c8787e6e | 2/2 focal release branch; 159 registered integrated |
 
 Earlier native/model revalidation at 8db86fc (not rerun at KUI-19):
 - Kova release model suite: 144/144, exit 0.
@@ -47,3 +48,5 @@ KUI-21/22 branch/focal evidence (combined integrated main kova check exit 0 at 0
 The standalone native 0.33 fixture comparison remains historical; app measurements from PKMS 2 are independent workloads. No new toolkit-wide FPS, CPU/GPU, VRAM, build-time or memory superiority claim. Real screen-reader announcements, styled editor IME/clipboard, live multi-DPI native UI, high-load interaction and sustained soak still need dedicated matching procedures. The native APIs remain opt-in with legacy defaults; lossless Markdown, revision/undo, snap/save, focus routing and non-sensitive UIA exposure are consumer responsibilities. Windows x64 only in these results; do not assert other targets or production readiness.
 
 - KUI-23 implementation branch b093dec: Kova check, widgets release build, 2/2 focal tests of 157 registered, hidden synthetic HWND COM roles/parent/siblings/selection/immutable requests/blur/disabled and stale rejection, and prior native TextPattern action regression. Main source 6d2b211 integrated; KUI-22 previous full 155/155 not re-run. PKMS adoption 7073170 has check/build only. External UIA client and Narrator/visible replay remain pending. [Contract](tab-selection-accessibility.md).
+
+- KUI-24 branch bcb6bfd: Kova check, 2/2 focal release tests (157 registered on its branch base, 159 integrated KUI-24); C17 Werror real decorated mixed native hidden provider and legacy action regression. Hidden visibility behavior empty/unsupported; viewport visibility simulated only in pure geometry helpers. Source/UTF16/caret/clip/hit/visible/reuse/current layout action identity/text-only fallback verified. Main 9f08c33 Kova check exit0; full release suite not repeated. Consumer PKMS 18d9017 focal 14/14, desktop build and hidden borrowed actual editor geometry fixture exit0, no external provider in borrowed host. No visible GUI, external UIA client/Narrator or real user data. Historical 155/155 KUI-22 unchanged. [Contract](RICH-ACCESS-GEOMETRY.md).
