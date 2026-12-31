@@ -48,6 +48,16 @@ pub fn window_pointer_hover(id: u32, enabled: bool) bool {
     return c::kui_window_pointer_hover(id, flag) == 1
 }
 
+// Emit EVENT_SCROLL_HORIZONTAL only for explicit owned-window opt-in. Vertical scroll is unchanged.
+#c(thread_bound)
+pub fn window_horizontal_wheel(id: u32, enabled: bool) bool {
+    var flag: i32 = 0
+    if enabled {
+        flag = 1
+    }
+    return c::kui_window_horizontal_wheel(id, flag) == 1
+}
+
 // Opt in per owned window. A normal user close raises EVENT_CLOSE_REQUEST rather than destroying
 // the HWND. Resolve the event's positive value as a serial.
 #c(thread_bound)

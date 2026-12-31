@@ -25,7 +25,7 @@ typedef struct IPrintDialogServices IPrintDialogServices;
 #include "text_style.h"
 #include <uiautomation.h>
 
-enum { DRAW=1, CLICK=2, KEY=3, SCROLL=4, RESIZE=5, TEXT_INPUT=6, IME_UPDATE=7, IME_COMMIT=8, POINTER_DOWN=9, POINTER_MOVE=10, POINTER_UP=11, POINTER_CANCEL=12, WINDOW_CLOSED=13, MENU=14, ACCESS_ACTION=15, ACCESS_FOCUS=16, ACCESS_TEXT=17, CLOSE_REQUEST=18, POINTER_HOVER=19, POINTER_LEAVE=20, POINTER_DOUBLE_CLICK=21 };
+enum { DRAW=1, CLICK=2, KEY=3, SCROLL=4, RESIZE=5, TEXT_INPUT=6, IME_UPDATE=7, IME_COMMIT=8, POINTER_DOWN=9, POINTER_MOVE=10, POINTER_UP=11, POINTER_CANCEL=12, WINDOW_CLOSED=13, MENU=14, ACCESS_ACTION=15, ACCESS_FOCUS=16, ACCESS_TEXT=17, CLOSE_REQUEST=18, POINTER_HOVER=19, POINTER_LEAVE=20, POINTER_DOUBLE_CLICK=21, SCROLL_HORIZONTAL=22 };
 #define WINDOW_LIMIT 8
 #define SPAN_BRUSH_LIMIT 8
 #define KUI_FRAME_TIMER ((UINT_PTR)0x4B55)
@@ -57,6 +57,7 @@ typedef struct WindowState {
     size_t composition_len;
     int capture_button, opened, close_deferred;
     int hover_enabled, hover_active, hover_x, hover_y;
+    int horizontal_wheel_enabled;
     int double_click_enabled, last_click_button, double_candidate, click_tracking, click_dragged;
     int click_x, click_y, drag_dx, drag_dy;
     uint32_t close_pending;
@@ -447,6 +448,10 @@ static LRESULT proc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         if(ime_enabled){ime_len=0;signal_event(IME_UPDATE,0,0,0);return 0;}break;
     case WM_MOUSEWHEEL: {POINT pt={GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};ScreenToClient(h,&pt);
         signal_event(SCROLL,pt.x*96.f/dpi,pt.y*96.f/dpi,GET_WHEEL_DELTA_WPARAM(wp));return 0;}
+    case WM_MOUSEHWHEEL:
+        if(current->horizontal_wheel_enabled){POINT pt={GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};
+            if(ScreenToClient(h,&pt))signal_event(SCROLL_HORIZONTAL,pt.x*96.f/dpi,pt.y*96.f/dpi,GET_WHEEL_DELTA_WPARAM(wp));return 0;}
+        break;
     case WM_CLOSE:
         if(current->close_deferred){
             if(!current->close_pending&&next_close_serial<INT32_MAX){
@@ -609,6 +614,19 @@ int32_t kui_window_pointer_hover(uint32_t id,int32_t enabled){
     WindowState *w=find_window(id);if(!w)return 0;
     if(!enabled)stop_hover(w,1);
     w->hover_enabled=enabled;return 1;
+}
+// Per-window opt-in; preserve vertical SCROLL payload and revoke pending horizontal events on disable.
+int32_t kui_window_horizontal_wheel(uint32_t id,int32_t enabled){
+    if(hosted||!no_active_draw()||(enabled!=0&&enabled!=1))return 0;
+    WindowState *w=find_window(id);if(!w)return 0;
+    if(!enabled){unsigned kept=0;
+        for(unsigned i=0;i<event_count;i++){
+            KuiEvent e=events[(event_head+i)%EVENT_LIMIT];
+            if(e.kind!=SCROLL_HORIZONTAL||e.window!=id)events[(event_head+kept++)%EVENT_LIMIT]=e;
+        }
+        event_count=kept;
+    }
+    w->horizontal_wheel_enabled=enabled;return 1;
 }
 // Opt-in close request: leave the owned HWND alive until the application decides.
 // A process-monotonic serial prevents stale or cross-window confirmation.

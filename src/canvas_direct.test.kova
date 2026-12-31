@@ -1,0 +1,118 @@
+import std::testing
+import std::math
+
+test "direct camera is opt-in, bounds checked atomically and legacy floor restored explicitly" {
+    var scene = Canvas.new()
+    testing::expect(!scene->set_view_camera(5, 6, 1))
+    testing::expect(!scene->configure_direct_camera(true, 0.05))
+    testing::expect(scene->configure_direct_camera(true, CANVAS_DIRECT_MIN_ZOOM))
+    testing::expect(scene->set_view_camera(220.034843, 110.452962, 0.104529617))
+    let c: Camera = scene.view_camera()
+    testing::expect(
+        approx(c.offset().x, 220.034843)
+        && approx(c.offset().y, 110.452962)
+        && math::abs(f64(c.scale()) - 0.104529617) < 0.000001,
+    )
+    testing::expect(
+        !scene->set_view_camera(1000001, 0, 1)
+        && !scene->set_view_camera(0, -1000001, 1)
+        && !scene->set_view_camera(0, 0, 0.099)
+        && !scene->set_view_camera(0, 0, 4.01),
+    )
+    testing::expect(
+        !scene->configure_direct_camera(false, CANVAS_MIN_ZOOM)
+        && scene.view_camera().scale() == c.scale(),
+    )
+    scene->home()
+    testing::expect(scene->set_view_camera(0, 0, 0.1))
+    testing::expect(
+        scene->set_view_camera(0, 0, 1) && scene->configure_direct_camera(false, CANVAS_MIN_ZOOM),
+    )
+    testing::expect(!scene->set_view_camera(0, 0, 1))
+    scene->event(pointer(EVENT_SCROLL, 100, 100, -2880), Rect.new(0, 0, 400, 300))
+    testing::expect(scene.view_camera().scale() == CANVAS_MIN_ZOOM)
+}
+
+test "direct camera preserves single and multi selection, gesture rollback and orphan release" {
+    var scene = Canvas.new()
+    scene->add_card(1, Rect.new(10, 10, 100, 80), "one", 0, 0)
+    scene->add_card(2, Rect.new(200, 200, 100, 80), "two", 0, 0)
+    let view = Rect.new(0, 0, 400, 300)
+    scene->set_single_cancel_rollback(true)
+    scene->configure_direct_camera(true, 0.1)
+    scene->event(pointer(EVENT_POINTER_DOWN, 20, 20, POINTER_LEFT), view)
+    scene->event(pointer(EVENT_POINTER_MOVE, 30, 35, POINTER_LEFT), view)
+    testing::expect(
+        !scene->set_view_camera(8, 9, 1) && !scene->configure_direct_camera(false, 0.125),
+    )
+    scene->event(pointer(EVENT_POINTER_CANCEL, 30, 35, 0), view)
+    testing::expect(scene->set_view_camera(0, 0, 1) && scene.selected_id() == 1)
+    scene->event(pointer(EVENT_CLICK, 210, 210, 0), view)
+    let b: ?Rect = scene.card_bounds(1)
+    testing::expect(b != null && b.x == 10 && b.y == 10 && scene.selected_id() == 1)
+    scene->event(pointer(EVENT_POINTER_DOWN, 45, 45, POINTER_MIDDLE), view)
+    testing::expect(!scene->set_view_camera(0, 0, 1))
+    scene->event(pointer(EVENT_POINTER_CANCEL, 45, 45, 0), view)
+    scene->set_multi_selection(true)
+    scene->select_card(1, CANVAS_SELECT_REPLACE)
+    scene->select_card(2, CANVAS_SELECT_ADD)
+    testing::expect(scene->set_view_camera(20, 30, 0.1) && scene.selected_count() == 2)
+    scene->event(pointer(EVENT_POINTER_DOWN, 21, 31, POINTER_LEFT), view)
+    testing::expect(!scene->set_view_camera(0, 0, 1))
+    scene->event(pointer(EVENT_POINTER_CANCEL, 21, 31, 0), view)
+    testing::expect(scene->set_view_camera(0, 0, 1) && scene.selected_count() == 2)
+}
+
+test "4096-card direct endpoint matches reference fit with projected bounds and exact indexed visible ordering" {
+    var scene = Canvas.new()
+    scene->reserve_cards(4096)
+    for i in 0..<4096 {
+        scene->add_card(
+            u32(i) + 1,
+            Rect.new(f32(i % 64) * 120 - 200, f32(i / 64) * 90 - 100, 110, 70),
+            "card",
+            0,
+            0,
+        )
+    }
+    let viewport = Rect.new(40, 120, 1200, 800)
+    scene->configure_direct_camera(true, 0.1)
+    scene->select_card(1, CANVAS_SELECT_REPLACE)
+    testing::expect(scene->set_view_camera(220.034843, 110.452962, 0.104529617))
+    let first: ?Rect = scene.card_bounds(1)
+    let last: ?Rect = scene.card_bounds(4096)
+    testing::expect(first != null && last != null)
+    if first == null || last == null {
+        return
+    }
+    let c: Camera = scene.view_camera()
+    let a: Rect = c.project(viewport, first)
+    let z: Rect = c.project(viewport, last)
+    testing::expect(
+        approx(a.x - viewport.x, 199.12892)
+        && approx(a.y - viewport.y, 100)
+        && approx(z.y + z.h - viewport.y, 700),
+    )
+    let world: Point = c.to_world(viewport, Point{ x: a.x, y: a.y })
+    testing::expect(approx(world.x, first.x) && approx(world.y, first.y))
+    testing::expect(
+        scene.hit_test(viewport, Point{ x: a.x + 2, y: a.y + 2 }) == 1
+        && scene.visible_count(viewport) == 4096,
+    )
+    var buffer = CanvasVisibleBuffer.new()
+    buffer->reserve(4096)
+    testing::expect(scene.visible_matches_linear(viewport, mut buffer))
+}
+
+test "wheel calibration preserves axis, sign and fractional detents without modifying raw legacy event" {
+    let v: Event = pointer(EVENT_SCROLL, 10, 20, 60)
+    let h: Event = pointer(EVENT_SCROLL_HORIZONTAL, 10, 20, -30)
+    let a: ?Point = v.wheel_delta(100)
+    let b: ?Point = h.wheel_delta(100)
+    testing::expect(a != null && a.x == 0 && a.y == -50 && v.value == 60)
+    testing::expect(b != null && b.x == -25 && b.y == 0)
+    testing::expect(v.wheel_delta(0) == null && v.wheel_delta(10001) == null)
+    let outside: Event = pointer(EVENT_SCROLL, 10, 20, 32768)
+    let key_event: Event = pointer(EVENT_KEY, 10, 20, 60)
+    testing::expect(outside.wheel_delta(100) == null && key_event.wheel_delta(100) == null)
+}

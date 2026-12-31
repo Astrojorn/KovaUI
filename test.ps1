@@ -12,6 +12,11 @@ New-Item -ItemType Directory -Force -Path $modifierDir | Out-Null
 if($LASTEXITCODE){throw 'Modifier sampler QA compile failed'}
 & "$modifierDir/modifier-bits-test.exe"
 if($LASTEXITCODE){throw "Modifier sampler QA failed: $LASTEXITCODE"}
+# Hidden-window wheel message fixture, no visible window or global input.
+& clang.exe -std=c17 -O2 -Wall -Wextra "$PSScriptRoot/qa/wheel-horizontal-test.c" "$PSScriptRoot/native/accessibility.c" -o "$modifierDir/wheel-horizontal-test.exe" -ld2d1 -ldwrite -ldxguid -lole32 -luser32 -lgdi32 -limm32 -lcomdlg32 -lwindowscodecs -luiautomationcore -loleaut32
+if($LASTEXITCODE){throw 'Horizontal wheel QA compile failed'}
+& "$modifierDir/wheel-horizontal-test.exe"
+if($LASTEXITCODE){throw "Horizontal wheel QA failed: $LASTEXITCODE"}
 if(!$SkipGpu){
   & "$PSScriptRoot/build.ps1" -Kova $Kova -ClangBin $ClangBin
   & "$PSScriptRoot/dist/v0.36.0/smoke.exe"

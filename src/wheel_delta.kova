@@ -1,0 +1,23 @@
+import std::math
+
+// Convert raw Win32 wheel ticks to caller-calibrated logical deltas: positive X right, positive Y
+// down. No default is selected for the caller, nor is this a DOM equivalence claim.
+pub fn (e: Event).wheel_delta(logical_per_detent: f32) ?Point {
+    if (
+        !math::is_finite(logical_per_detent)
+        || logical_per_detent <= 0
+        || logical_per_detent > 10000
+        || e.value < -32768
+        || e.value > 32767
+    ) {
+        return null
+    }
+    let delta: f32 = f32(e.value) * logical_per_detent / 120
+    if e.kind == EVENT_SCROLL {
+        return Point{ x: 0, y: -delta }
+    }
+    if e.kind == EVENT_SCROLL_HORIZONTAL {
+        return Point{ x: delta, y: 0 }
+    }
+    return null
+}

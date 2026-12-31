@@ -4,6 +4,7 @@ pub const POINTER_LEFT: i32 = 1
 pub const POINTER_MIDDLE: i32 = 2
 pub const POINTER_RIGHT: i32 = 3
 pub const CANVAS_MIN_ZOOM: f32 = 0.125
+pub const CANVAS_DIRECT_MIN_ZOOM: f32 = 0.1
 pub const CANVAS_MAX_ZOOM: f32 = 4
 
 pub struct Point {
@@ -15,10 +16,11 @@ pub struct Camera {
     offset_x: f32,
     offset_y: f32,
     zoom: f32,
+    min_zoom: f32,
 }
 
 pub fn Camera.new() Camera {
-    return Camera{ offset_x: 0, offset_y: 0, zoom: 1 }
+    return Camera{ offset_x: 0, offset_y: 0, zoom: 1, min_zoom: CANVAS_MIN_ZOOM }
 }
 
 pub fn (c: Camera).scale() f32 {
@@ -73,8 +75,8 @@ pub fn (c: mut Camera)->zoom_at(view: Rect, p: Point, factor: f32) bool {
     }
     let world: Point = c.to_world(view, p)
     var next: f32 = c.zoom * factor
-    if next < CANVAS_MIN_ZOOM {
-        next = CANVAS_MIN_ZOOM
+    if next < c.min_zoom {
+        next = c.min_zoom
     }
     if next > CANVAS_MAX_ZOOM {
         next = CANVAS_MAX_ZOOM
@@ -115,6 +117,7 @@ pub struct Canvas {
     leaves: List<Bounds>,
     branches: List<Bounds>,
     camera: Camera,
+    direct_camera: bool,
     selected: u32,
     mode: i32,
     last: Point,
@@ -141,6 +144,7 @@ pub fn Canvas.new() Canvas {
         leaves: List<Bounds>.new(),
         branches: List<Bounds>.new(),
         camera: Camera.new(),
+        direct_camera: false,
         selected: 0,
         mode: 0,
         last: Point{ x: 0, y: 0 },
@@ -186,6 +190,46 @@ pub fn (s: Canvas).count() usize {
 
 pub fn (s: Canvas).view_camera() Camera {
     return s.camera
+}
+
+// Explicitly opt in to direct host camera transforms. Reject changing the range while captured, or
+// excluding the current zoom; caller may first raise zoom to restore defaults.
+pub fn (s: mut Canvas)->configure_direct_camera(enabled: bool, minimum: f32) bool {
+    if s.mode != 0 || !math::is_finite(minimum) || minimum < CANVAS_DIRECT_MIN_ZOOM || minimum > 1 {
+        return false
+    }
+    var floor: f32 = minimum
+    if !enabled {
+        floor = CANVAS_MIN_ZOOM
+    }
+    if s.camera.zoom < floor {
+        return false
+    }
+    s.direct_camera = enabled
+    s.camera.min_zoom = floor
+    return true
+}
+
+// Direct endpoint is atomic, idle-only, and never clamps or modifies scene geometry, capture
+// rollback flags, selection, or index. Same endpoint is accepted as valid no-op.
+pub fn (s: mut Canvas)->set_view_camera(offset_x: f32, offset_y: f32, zoom: f32) bool {
+    if (
+        !s.direct_camera
+        || s.mode != 0
+        || !math::is_finite(offset_x)
+        || !math::is_finite(offset_y)
+        || !math::is_finite(zoom)
+        || offset_x != bound_coord(offset_x)
+        || offset_y != bound_coord(offset_y)
+        || zoom < s.camera.min_zoom
+        || zoom > CANVAS_MAX_ZOOM
+    ) {
+        return false
+    }
+    s.camera.offset_x = offset_x
+    s.camera.offset_y = offset_y
+    s.camera.zoom = zoom
+    return true
 }
 
 pub fn (s: Canvas).selected_id() u32 {
@@ -300,7 +344,9 @@ pub fn (s: mut Canvas)->home() {
     if !s.multi_enabled {
         s->restore_single_origin()
     }
+    let floor: f32 = s.camera.min_zoom
     s.camera = Camera.new()
+    s.camera.min_zoom = floor
     s.mode = 0
 }
 
