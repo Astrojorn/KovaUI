@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.30.0 - Virtual table and scrollbar
+
+- High precision bounded scroll, capture, thumb geometry and virtual row selection/reveal. Up to a million addressable rows, at most 80 visible rows.
+- Workbench has 10,000 synthetic records, actual UIA row selection, page and Home/End navigation, captured scrollbar.
+- 107 tests and real GUI sample.
+
 ## 0.29.0 - Tab stacks and persistent popup menus
 
 - Reusable TabDeck and PopupMenu, stable identities, disabled item skipping, keyboard focus/reveal and bounded viewport.

@@ -1,0 +1,43 @@
+import std::testing
+
+test "scroll model clamps and maps captured thumb exactly to ends" {
+    var s = ScrollModel.new()
+    testing::expect(s->configure(10000, 100))
+    let track = Rect.new(0, 0, 12, 100)
+    let thumb: Rect = s.thumb(track)
+    testing::expect(thumb.h == 18 && s->begin(track, Point{ x: 6, y: 9 }))
+    testing::expect(s->drag(track, Point{ x: 6, y: 200 }) && s.offset() == 9900)
+    testing::expect(s->drag(track, Point{ x: 6, y: -10 }) && s.offset() == 0)
+    s->stop()
+    testing::expect(!s->drag(track, Point{ x: 6, y: 50 }))
+    s->set_offset(8000)
+    testing::expect(s->configure(10, 100) && s.offset() == 0 && s.maximum() == 0)
+}
+
+test "virtual million-row table retains selection and bounds visible materialization" {
+    var t = VirtualTable.new()
+    testing::expect(t->configure(1000000, 28, 100))
+    testing::expect(t->select(999999) && t.selected_index() == 999999)
+    let r: Range = t.visible()
+    testing::expect(r.end == 1000000 && r.end - r.first <= 5)
+    let last: ?Rect = t.row(Rect.new(0, 0, 200, 100), 999999)
+    if last != null {
+        testing::expect(last.y == 72 && last.h == 28)
+    } else {
+        testing::expect(false)
+    }
+    testing::expect(t->page(false) && t.selected_index() == 999999)
+    testing::expect(
+        t->configure(20, 28, 100) && t.selected_index() == 19 && t.scroll.maximum() == 460,
+    )
+    testing::expect(t->step(-100) && t.selected_index() == 0 && t.scroll.offset() == 0)
+    testing::expect(!t->configure(1000001, 28, 100))
+}
+
+test "virtual table caps materialization and rejects nonvisible row" {
+    var t = VirtualTable.new()
+    testing::expect(t->configure(10000, 8, 10000))
+    let range: Range = t.visible()
+    testing::expect(range.first == 0 && range.end == MAX_VISIBLE_TABLE_ROWS)
+    testing::expect(t.row(Rect.new(0, 0, 100, 10000), 81) == null)
+}

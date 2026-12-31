@@ -23,17 +23,17 @@ function Wait-Ratio([int]$prev,[bool]$up){$deadline=[DateTime]::UtcNow.AddSecond
 function Send([uint32]$m,[int]$w,[int]$x,[int]$y){$l=($x -band 0xffff) -bor (($y -band 0xffff) -shl 16);if(![KuiToolkitQA]::PostMessage($h,$m,[IntPtr]$w,[IntPtr]$l)){throw 'Post failed'}}
 $p=Start-Process -FilePath (Resolve-Path -LiteralPath $Exe) -PassThru
 try{
- Wait-State 'tab 10, menu 0/0/0, cursor 0'
+ Wait-State 'tab 10, menu 0/0/0,.*cursor 0'
  $h=$p.MainWindowHandle
- Button 1001;Wait-State 'tab 10, menu 1/11/0, cursor 100'
+ Button 1001;Wait-State 'tab 10, menu 1/11/0,.*cursor 100'
  for($i=100;$i -le 110;$i++){if(!(Element $i)){throw "Stacked item $i not published"}}
  Send 0x0200 0 10 10;Start-Sleep -Milliseconds 180;Wait-State 'menu 1/11/0'
- Button 110;Wait-State 'tab 110, menu 0/0/0, cursor 0'
+ Button 110;Wait-State 'tab 110, menu 0/0/0,.*cursor 0'
  if(Element 110){throw 'Popup item remained after close'}
- Button 1001;Wait-State 'tab 110, menu 1/11/0, cursor 110'
+ Button 1001;Wait-State 'tab 110, menu 1/11/0,.*cursor 110'
  Send 0x0100 38 0 0;Wait-State 'cursor 109$'
  Send 0x0100 13 0 0;Wait-State 'tab 109, menu 0/0/0'
- Button 1002;Wait-State 'tab 109, menu 2/2/0, cursor 200'
+ Button 1002;Wait-State 'tab 109, menu 2/2/0,.*cursor 200'
  Button 201;Wait-State 'tab 201, menu 0/0/0'
  Button 1001;Wait-State 'tab 201, menu 1/11/0'
  Send 0x0100 27 0 0;Wait-State 'tab 201, menu 0/0/0'

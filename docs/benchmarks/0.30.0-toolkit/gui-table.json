@@ -1,0 +1,14 @@
+{
+    "rows":  10000,
+    "maxNodes":  17,
+    "selection":  "pass",
+    "endHome":  "pass",
+    "offscreenRevoked":  "pass",
+    "page":  "pass",
+    "thumbCaptured":  "pass",
+    "scrollPreservedSelection":  "pass",
+    "idleSeconds":  3.0042386,
+    "cpuTotalPercent":  0,
+    "workingSetMiB":  45.188,
+    "privateCommitMiB":  68.441
+}

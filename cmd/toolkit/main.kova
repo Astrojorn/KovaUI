@@ -14,6 +14,10 @@ struct Workbench {
     menu_slots: usize,
     group_rect: kovaui::Rect,
     menu_rect: kovaui::Rect,
+    table: kovaui::VirtualTable,
+    table_area: kovaui::Rect,
+    table_track: kovaui::Rect,
+    table_focus: bool,
 }
 
 fn Workbench.new() Workbench {
@@ -36,6 +40,10 @@ fn Workbench.new() Workbench {
         menu_slots: 0,
         group_rect: rect,
         menu_rect: rect,
+        table: kovaui::VirtualTable.new(),
+        table_area: rect,
+        table_track: rect,
+        table_focus: false,
     }
 }
 
@@ -121,22 +129,44 @@ fn (w: mut Workbench)->compose(ui: mut kovaui::Ui, area: kovaui::Rect, theme: ko
     if grid != null {
         let head: ?kovaui::Rect = grid.cell(0, 0, 1, 2)
         if head != null {
-            ui->label(head, w.tabs.selected_label())
+            ui->label(head, "${w.tabs.selected_label()}  /  10,000 records")
         }
         let left: ?kovaui::Rect = grid.cell(1, 0, 1, 1)
         let right: ?kovaui::Rect = grid.cell(1, 1, 1, 1)
         let large: ?kovaui::Rect = grid.cell(2, 0, 1, 2)
         if left != null {
-            ui->button(4, left, "Fixed cap", true)
+            ui->button(4, left, "Page up", true)
         }
         if right != null {
-            ui->button(5, right, "Flexible", true)
+            ui->button(5, right, "Page down", true)
         }
         if large != null {
-            ui->label(
-                large,
-                "Grid spans two tracks. Drag the divider or use the buttons to resize.",
+            let sections: List<kovaui::Rect> = large.row(
+                4,
+                [2]kovaui::Slot([kovaui::Slot.flex(1), kovaui::Slot.fixed(12)]),
             )
+            w.table_area = sections[0]
+            w.table_track = sections[1]
+            w.table->configure(10000, 28, w.table_area.h)
+            let visible: kovaui::Range = w.table.visible()
+            for i in visible.first..<visible.end {
+                let r: ?kovaui::Rect = w.table.row(w.table_area, i)
+                if r != null {
+                    var state: i32 = kovaui::TOGGLE_OFF
+                    if w.table.selected_index() == i {
+                        state = kovaui::TOGGLE_ON
+                    }
+                    ui->toggle_state(
+                        10000 + u32(i),
+                        r,
+                        "Record ${i+1}  |  Local item  |  ${(i%64)+1} KiB",
+                        state,
+                        true,
+                    )
+                }
+            }
+            ui->panel(w.table_track)
+            ui->divider(w.table.scroll.thumb(w.table_track))
         }
     }
     let bottom: List<kovaui::Rect> = rows[2].row(
@@ -195,6 +225,10 @@ fn (w: mut Workbench)->compose(ui: mut kovaui::Ui, area: kovaui::Rect, theme: ko
         ui->focus(w.popup.focused())
     }
     w.menu_focus = false
+    if w.table_focus && !w.popup.is_open() && w.table.selected_index() >= 0 {
+        ui->focus(10000 + u32(w.table.selected_index()))
+    }
+    w.table_focus = false
     panes.divider.fill(2, theme.border)
     if w.split.dragging() {
         panes.divider.inset(2).fill(1, theme.accent)
@@ -208,8 +242,13 @@ fn (w: mut Workbench)->compose(ui: mut kovaui::Ui, area: kovaui::Rect, theme: ko
     if w.split.dragging() {
         dragging = 1
     }
+    let visible: kovaui::Range = w.table.visible()
+    var scrolling: i32 = 0
+    if w.table.scroll.dragging() {
+        scrolling = 1
+    }
     kovaui::set_title(
-        "KovaUI / Toolkit - split ${i32(panes.first.w)}, divider ${i32(panes.divider.x)}:${i32(panes.divider.y)}:${i32(panes.divider.h)}, ratio ${i32(w.split.fraction()*1000)}, compressed ${compact}, dragging ${dragging}, focus ${ui.focus_id()}, tab ${w.tabs.selected()}, menu ${w.menu_group}/${w.popup.count()}/${w.popup.first_index()}, cursor ${w.popup.focused()}",
+        "KovaUI / Toolkit - split ${i32(panes.first.w)}, divider ${i32(panes.divider.x)}:${i32(panes.divider.y)}:${i32(panes.divider.h)}, ratio ${i32(w.split.fraction()*1000)}, compressed ${compact}, dragging ${dragging}, focus ${ui.focus_id()}, tab ${w.tabs.selected()}, menu ${w.menu_group}/${w.popup.count()}/${w.popup.first_index()}, table ${visible.first}:${visible.end}/${w.table.row_count()}, row ${w.table.selected_index()}, offset ${i64(w.table.scroll.offset())}, track ${i32(w.table_track.x)}:${i32(w.table_track.y)}:${i32(w.table_track.h)}, scrolling ${scrolling}, cursor ${w.popup.focused()}",
     )
 }
 
@@ -227,6 +266,9 @@ fn main() u8 {
             break
         }
         if e.kind == kovaui::EVENT_DRAW {
+            if w.table.scroll.dragging() && !kovaui::pointer_captured() {
+                w.table.scroll->stop()
+            }
             if w.split.dragging() && !kovaui::pointer_captured() {
                 w.split->stop()
             }
@@ -279,6 +321,56 @@ fn main() u8 {
                 w.menu_group = 0
                 kovaui::invalidate()
                 continue
+            }
+        }
+        if !w.popup.is_open() {
+            if e.kind == kovaui::EVENT_SCROLL && w.table_area.contains(e.x, e.y) {
+                w.table.scroll->scroll(-f64(e.value) * 84 / 120)
+                kovaui::invalidate()
+                continue
+            }
+            if e.kind == kovaui::EVENT_POINTER_DOWN && e.value == 1 {
+                if w.table.scroll->begin(w.table_track, kovaui::Point{ x: e.x, y: e.y }) {
+                    kovaui::invalidate()
+                    continue
+                }
+            }
+            if w.table.scroll.dragging() {
+                if e.kind == kovaui::EVENT_POINTER_MOVE {
+                    w.table.scroll->drag(w.table_track, kovaui::Point{ x: e.x, y: e.y })
+                    kovaui::invalidate()
+                    continue
+                }
+                if (
+                    e.kind == kovaui::EVENT_POINTER_UP
+                    || e.kind == kovaui::EVENT_POINTER_CANCEL
+                    || e.kind == kovaui::EVENT_CLICK
+                    || (e.kind == kovaui::EVENT_KEY && e.value == 27)
+                ) {
+                    w.table.scroll->stop()
+                    kovaui::cancel_pointer_capture()
+                    kovaui::invalidate()
+                    continue
+                }
+            }
+            if e.kind == kovaui::EVENT_KEY && ui.focus_id() >= 10000 && ui.focus_id() < 20000 {
+                var handled: bool = true
+                if e.value == 38 {
+                    w.table->step(-1)
+                } else if e.value == 40 {
+                    w.table->step(1)
+                } else if e.value == 36 {
+                    w.table->select(0)
+                } else if e.value == 35 {
+                    w.table->select(w.table.row_count() - 1)
+                } else {
+                    handled = false
+                }
+                if handled {
+                    w.table_focus = true
+                    kovaui::invalidate()
+                    continue
+                }
             }
         }
         if e.kind == kovaui::EVENT_POINTER_DOWN && e.value == 1 && !w.popup.is_open() {
@@ -348,6 +440,13 @@ fn main() u8 {
             continue
         } else if action.id == 10 || action.id == 20 {
             w.tabs->select(action.id)
+        }
+        if action.id >= 10000 && action.id < 20000 {
+            w.table->select(i32(action.id - 10000))
+            w.table_focus = true
+        }
+        if action.id == 4 || action.id == 5 {
+            w.table->page(action.id == 5)
         }
         if action.id == 1 {
             w.split->adjust(-0.05)
