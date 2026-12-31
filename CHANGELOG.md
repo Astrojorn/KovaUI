@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- Development checkpoint 12a3d85, source version 0.36.0: 155/155 model tests release in KUI-22 branch, KUI-21 native hidden lifecycle and KUI-22 offscreen/hidden paragraph QA; combined integrated main kova check exit 0; full release suite not repeated. KUI-20 152/152 main already confirmed. [Current validation](docs/VALIDATION-UNRELEASED.md) and [panel](painel-tecnico/index.html); no new release or performance claim.
+- Development checkpoint 6d2b211, source version 0.36.0: KUI-23 provider source integrated; 2/2 focal release tests of 157 registered on implementation branch, native COM hidden provider and TextPattern queue regression, widgets release build; earlier KUI-22 155/155 release not re-run. KUI-20 152/152 main already confirmed. [Current validation](docs/VALIDATION-UNRELEASED.md) and [panel](painel-tecnico/index.html); no new release or performance claim.
+
+- Explicit `Ui.blur()` and genuine consumer-painted UIA Tab/TabItem, Selection/SelectionItem, native hierarchy and single-selection typed requests, host-owned committed state. [Contract](docs/tab-selection-accessibility.md).
 
 - Opt-in owned-window KEY_UP/CANCEL and native repeat modifier; hide/focus/cancel, per-window revoke and legacy down/text preserved. [Contract](docs/KEY-LIFECYCLE.md).
 

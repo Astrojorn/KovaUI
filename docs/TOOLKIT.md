@@ -24,7 +24,7 @@ Scope: Windows x64 native 2D application foundation. A toolkit for building a re
 
 `toolkit.exe --workspace "example.kuiwork" --dialog-dir "path-to-test-directory"` enables explicit path state; the picker is still explicit and no autosave. Save writes only the chosen or authorized workspace path. Reload invalid files leaves active controls/state intact and refuses silent overwrite of an untrusted file. Closing the workbench has no hidden background process.
 
-Tab/popup use accessible existing Button/Toggle patterns with stable ids; list rows register only visible toggles. Modal composition publishes only its controls to UIA, traps input via the app event router, cancels on Escape and restores focus. Full TabItem/SelectionItem, ExpandCollapse, RangeValue, Table/Grid/Scroll and global document TextPattern patterns are still future work. UIA actual actions and keyboard are validated; screen-reader certification and full IME are not claimed.
+Tab/popup use accessible existing Button/Toggle patterns with stable ids; list rows register only visible toggles. Modal composition publishes only its controls to UIA, traps input via the app event router, cancels on Escape and restores focus. KUI-23 adds opt-in native Tab/TabItem with Selection/SelectionItem and explicit Ui.blur() for custom-painted consumers; this existing high-level toolkit still uses Button/Toggle until adopted. ExpandCollapse, RangeValue, Table/Grid/Scroll and global document TextPattern remain future work. [Tab accessibility](tab-selection-accessibility.md). UIA actual actions and keyboard are validated; screen-reader certification and full IME are not claimed.
 
 ## Acceptance gates
 

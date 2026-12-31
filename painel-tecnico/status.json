@@ -4,12 +4,12 @@
   "subtitle": "Toolkit nativo 2D • Windows x64 • Kova",
   "date": "31/12/2026",
   "sourceVersion": "0.36.0",
-  "checkpoint": "Unreleased; main check confirmado, release 155/155 na branch",
-  "validatedRevision": "12a3d85caf9b54c62da714dc0bb3862f4ecccb56",
+  "checkpoint": "Unreleased; KUI-23 integrado, 2/2 focais (157 cadastrados); 155/155 anterior KUI-22",
+  "validatedRevision": "6d2b211c2206d294d69c5468716d128bab6334b8",
   "publication": "Local; não é release nem novo pacote publicado",
-  "modelPassed": 155,
-  "modelTotal": 155,
-  "nativeChecks": 10,
+  "modelPassed": 2,
+  "modelTotal": 2,
+  "nativeChecks": 11,
   "milestones": [
     {
       "id": "KUI-15",
@@ -90,10 +90,21 @@
       "proof": "Branch 72877a8: 155/155 release, WIC red441/blue1345, selection278/glyph225, clip745, x0/3.99/7.98; hidden mixed/rollback exit0. Main check combinado exit0.",
       "limit": "4096 bytes, 256 ranges, 48 paragrafos mistos/64 slots globais; sem GUI visivel, UIA rica ainda nao integrada.",
       "link": "../docs/SPAN-DECORATION.md"
+    },
+    {
+      "id": "KUI-23",
+      "title": "TabItem nativo e blur explicito",
+      "commit": "6d2b211c2206d294d69c5468716d128bab6334b8",
+      "tests": 2,
+      "testScope": "focal de 157",
+      "description": "UIA Tab/TabItem e Selection/SelectionItem reais, parent/routing, foco explicito sem clique falso; host publica selecao apos commit.",
+      "proof": "Branch b093dec: 2/2 focais de 157 cadastrados, Kova check, widgets release, COM hidden HWND novo e regressao TextPattern action queue. PKMS 7073170 check/build de adocao; sem GUI.",
+      "limit": "128 nos UIA; lista visivel, sem selecao invisivel fabricada; Narrator e cliente UIA externo/GUI ainda pendentes. Nao equivale a 157/157 release.",
+      "link": "../docs/tab-selection-accessibility.md"
     }
   ],
   "validation": [
-    "Main combinada kova check exit0; 155/155 release na branch KUI-22; suite main completa nao repetida",
+    "KUI-23 main fonte integrada; branch b093dec check/build + 2/2 focais de 157 cadastrados. KUI-22 155/155 release anterior; suite completa main nao repetida.",
     "Rich spans WIC/DirectWrite offscreen",
     "Compact labels WIC 96/144 DPI",
     "Provider UIA estático headless",
@@ -102,7 +113,8 @@
     "KUI-19: ABI nativa deny-only e Clang Werror; nenhum acesso ao clipboard real",
     "KUI-20: hidden HWND wheel horizontal/vertical, 96/144 DPI e 19 EXEs compilados na branch; sem GUI visivel ou input real",
     "KUI-21: native key lifecycle 14 checks hidden HWND A/B (branch)",
-    "KUI-22: WIC real backgrounds/selection/glyph e legacy equivalence; hidden consumer mixed paragraph geometry/slot rollback (branch)"
+    "KUI-22: WIC real backgrounds/selection/glyph e legacy equivalence; hidden consumer mixed paragraph geometry/slot rollback (branch)",
+    "KUI-23: provider COM hidden Tab/TabItem, single-selection, parent/siblings, foco claro, AddToSelection conflito/stale e TextPattern action regression."
   ],
   "comparative": [
     {
@@ -126,7 +138,7 @@
   ],
   "next": [
     "Editor rico: fundo/alinhamento native real e UIA TextPattern com snapshot geometry, popup/selecoes, foco e IME/clipboard isolados.",
-    "UIA semântica de Canvas/documento, Narrator real, multi-DPI e testes de foco.",
+    "Adotar e validar TabItem com cliente UIA/Narrator real no PKMS; expandir semantica UIA Canvas/documento, multi-DPI e testes de foco.",
     "Robustez: input, capture, cancelamento, recovery, soak e métricas de falhas.",
     "Benchmark ativo pareado 100/1000/4096 cards e frame presentation; separar toolkit/app.",
     "Layout/docking responsivo, caminho para 1.0 e pacote somente após revisão."
@@ -176,5 +188,6 @@
       "label": "Fundo e paragrafos nativos",
       "href": "../docs/SPAN-DECORATION.md"
     }
-  ]
+  ],
+  "modelScope": "KUI-23: somente 2 testes focais release de 157 cadastrados; 155/155 anterior KUI-22"
 }
