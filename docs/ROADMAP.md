@@ -4,14 +4,16 @@ Atualização: 30 de dezembro de 2026. Roteiro técnico do projeto, não promess
 
 ## 1. Estado atual e como testar
 
+**v0.34.0: feedback dos pilotos reais integrado.** O marco v0.33 continua como base comparativa; renderização em HWND emprestado e texto centralizado foram adicionados. Ver [achados](UPSTREAM-PILOTS.md).
+
 **v0.33.0: base gráfica 2D Windows consolidada e workbench funcional para protótipos de aplicações reais.** O ciclo 0.26–0.33 implementou primitivas, composição, layouts, splitters, abas empilhadas, popups, tabelas virtuais, formulários, modais, diálogos e workspace local. 112 testes de modelo e as regressões nativas/GUI passaram. A [comparação pareada](TAURI-COMPARISON.md) mostrou a vantagem no cenário simples avaliado. A maturidade de produto continua dependente de semântica UIA mais completa, IME/clipboard real e equivalência no fluxo do Anvil.
 
 - Linguagem e lógica: Kova 0.3.3 (28519f4115b5); camada nativa C com ABI pequena para Win32, Direct2D e DirectWrite; WIC para imagens, UI Automation e IMM32.
 - Plataforma efetivamente testada: Windows 11 x64. GPU Radeon RX 9060 XT, Ryzen 7 5700X, 16 threads, 16 GiB, 144 DPI, monitor 180 Hz.
 - Sem WebView, Chromium, Electron, servidor em segundo plano, rede ou elevação de privilégio em runtime. Renderização por invalidação, com agendamento one-shot apenas quando necessário.
-- Licença do projeto: MIT. Apenas v0.1.0 publicada no [GitHub do projeto](https://github.com/Astrojorn/KovaUI); evolução posterior local. Releases intermediárias 0.22–0.24 são checkpoints, não ZIPs publicados.
+- Licença do projeto: MIT. v0.1.0 e v0.33.0 publicadas como pré-release no [GitHub do projeto](https://github.com/Astrojorn/KovaUI); v0.34.0 é checkpoint local. Releases intermediárias 0.22–0.24 são checkpoints, não ZIPs publicados.
 - Documento: 1 MiB de conteúdo UTF-8, 1.024 blocos, 4.096 bytes/bloco; visualização virtualizada em até 80 segmentos; histórico compartilhado 512 KiB de payload/64 entradas. KUIDOC1 persiste texto, estilos e separadores de forma canônica.
-- Para testar a versão final deste ciclo: `dist/v0.33.0/document.exe ou dist/v0.33.0/toolkit.exe`, ou `document.exe --clipboard-local --file "amostra.kuidoc"` em arquivo descartável. O modo local é privado ao processo; não usa clipboard real.
+- Para testar a versão final deste ciclo: `dist/v0.34.0/document.exe ou dist/v0.34.0/toolkit.exe`, ou `document.exe --clipboard-local --file "amostra.kuidoc"` em arquivo descartável. O modo local é privado ao processo; não usa clipboard real.
 - `build.ps1` e `test.ps1` reproduzem builds/QA com toolchain Kova e LLVM-MinGW. Ver também [API](API.md), [Documento](DOCUMENT.md), [Componentes](COMPONENTS.md), [Canvas](CANVAS.md), [Recursos](RESOURCES.md), [Windows](WINDOWS.md), [Changelog](../CHANGELOG.md) e [SPEC](../SPEC.md).
 
 ## 2. Histórico de todo o desenvolvimento
@@ -51,6 +53,7 @@ Atualização: 30 de dezembro de 2026. Roteiro técnico do projeto, não promess
 | 0.31 | Combobox, slider e confirmação modal | 110 testes e isolação de ações/UIA no modal. |
 | 0.32 | Workspace atômico e diálogos de arquivo | 112 testes, abertura/gravação/cancelamento reais e proteção de inválido. |
 | 0.33 | Consolidação e fixture de comparação Tauri | Ver relatório e testes do ciclo. |
+| 0.34 | Correções dos pilotos reais Órbita e PKMS 2 | Janela Win32 render-only, texto de controles sem corte; [evidência](UPSTREAM-PILOTS.md). |
 
 As notas detalhadas por versão estão nos arquivos `VALIDATION*.md`. Os CSV/JSON brutos ficam em [benchmarks](benchmarks/). Resultados são do cenário/hardware indicado, não estimativas para todos os computadores. 0% medido significa abaixo da resolução da amostra, não inexistência de custo.
 
@@ -77,7 +80,7 @@ A ordem abaixo foi repriorizada após fechar a base de gráficos e o workbench W
 
 | Fase / proposta | Entrega | Critério objetivo de aceite |
 |---|---|---|
-| 0.34 | Busca mais eficiente e UX | Cache invalidado por revisão; número de resultados, indicação de wrap, Escape/atalhos, sublinhado de pesquisa e comparação KMP fria/quente. Sem RAM fixa desnecessária. |
+| Próxima | Busca mais eficiente e UX | Cache invalidado por revisão; número de resultados, indicação de wrap, Escape/atalhos, sublinhado de pesquisa e comparação KMP fria/quente. Sem RAM fixa desnecessária. |
 | 0.35 | Busca amigável a português/Unicode | Case-folding Unicode e opcionalmente equivalência de normalização; mapeamento exato para bytes/grafemas originais, testes PT-BR, turco, combinações, emoji. Sem cortar caracteres. |
 | 0.36 | Edição rica ampliada | Estilo por parágrafos, fontes/tamanhos/cores e ranges, com versão de esquema e carga retrocompatível; sem ampliar cegamente bytes por caractere. |
 | 0.37 | Acessibilidade global | TextPattern de documento inteiro paginado ou streaming, range/revision estável e seleção/scroll com UIA; Narrator real, controles nomeados e descritivos. Nenhuma exposição de campos não opt-in. |

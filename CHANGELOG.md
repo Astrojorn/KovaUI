@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.34.0 - Real application feedback: host windows and control labels
+
+- Opt-in render-only integration for a same-thread, same-process opaque Win32 HWND, without taking ownership of the window or message loop.
+- Control text uses available vertical space and real DirectWrite layout height; fixes clipped labels in normal buttons, toggles and checkboxes.
+- Native host lifetime, target recovery and text pixel regression QA. No transparent overlay support or claim of lower retained process memory.
+
 ## 0.33.0 - Windows toolkit milestone and matched Tauri comparison
 
 - Integrated native foundation, workbench and external package validation, 112 model tests and GPU pixel QA.

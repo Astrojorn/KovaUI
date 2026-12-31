@@ -73,3 +73,20 @@ test "three state toggle validates state and preserves boolean control compatibi
     testing::expect(ui->toggle(2, bounds, "Boolean", true, true))
     testing::expect(ui.items[1].checked == TOGGLE_ON && !ui.items[1].compact)
 }
+
+test "short controls reserve a full vertical line box without changing outer hit bounds" {
+    let heights: [4]i32 = [32, 36, 40, 48]
+    let themes: [2]Theme = [Theme.dark(), Theme.light()]
+    for h in heights {
+        let outer = Rect.new(24, 62, 130, f32(h))
+        for theme in themes {
+            let inner: Rect = outer.control_label_bounds(theme.padding, 0)
+            testing::expect(inner.x == 36 && inner.y == 64 && inner.w == 106)
+            testing::expect(inner.h == f32(h) - 4 && inner.h > theme.text_size)
+            let toggle: Rect = outer.control_label_bounds(theme.padding, 46)
+            testing::expect(toggle.x == 82 && toggle.w == 60 && toggle.h == inner.h)
+        }
+    }
+    testing::expect(Rect.new(0, 0, 8, 3).control_label_bounds(12, 0).w == 0)
+    testing::expect(Rect.new(0, 0, 100, 36).inset(12).h == 12)
+}

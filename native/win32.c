@@ -59,6 +59,8 @@ static unsigned live_windows;
 static KuiResourceStats resource_counts;
 static DWORD owner;
 static int stopping;
+static int hosted;
+static const WCHAR host_property[]=L"KovaUI.RenderOnly.01";
 static int com_init;
 static ID2D1Factory *factory;
 static IDWriteFactory *writer;
@@ -123,7 +125,9 @@ static void queue_event(KuiEvent e) {
 }
 static void ime_read(HWND h,DWORD flag,int event);
 
-static int valid(void){return current && win && owner==GetCurrentThreadId();}
+static int host_identity(void);
+static int valid(void){return current&&win&&owner==GetCurrentThreadId()&&(!hosted||drawing||host_identity());}
+static int native_input(void){return !hosted&&valid();}
 static int visible_drawing(void){return valid()&&drawing&&!suppressed;}
 static void cancel_scheduled_for(WindowState *w){
     if(w->scheduled_due&&w->hwnd)KillTimer(w->hwnd,KUI_FRAME_TIMER);
@@ -200,7 +204,7 @@ int32_t kui_reset_window_graphics(uint32_t id){
     if(!no_active_draw())return 0;
     WindowState *w=find_window(id);if(!w||w->render_failed)return 0;
     release_target_for(w);resource_counts.explicit_resets++;
-    if(IsWindowVisible(w->hwnd)&&!IsIconic(w->hwnd))InvalidateRect(w->hwnd,NULL,FALSE);
+    if(!hosted&&IsWindowVisible(w->hwnd)&&!IsIconic(w->hwnd))InvalidateRect(w->hwnd,NULL,FALSE);
     return 1;
 }
 static D2D1_COLOR_F color(uint32_t rgb){
@@ -367,21 +371,67 @@ static int ensure_target(void){
     resource_counts.target_creations++;
     return 1;
 }
-static int start_session(void){
+static int start_session(int borrowed){
     owner=GetCurrentThreadId();font_next=0;label_cache_enabled=1;resource_counts=(KuiResourceStats){0};event_head=event_count=0;event_overflow=0;stopping=0;
     HRESULT co=CoInitializeEx(NULL,COINIT_APARTMENTTHREADED);com_init=SUCCEEDED(co);
-    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    if(!borrowed)SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     if(FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED,&IID_ID2D1Factory,NULL,(void**)&factory)))goto fail;
     if(FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED,&IID_IDWriteFactory,(IUnknown**)&writer)))goto fail;
+    if(borrowed)return 1;
     WNDCLASSW wc={0};wc.lpfnWndProc=winproc;wc.hInstance=GetModuleHandleW(NULL);wc.hCursor=LoadCursorW(NULL,IDC_ARROW);wc.lpszClassName=L"KovaUI.Window.01";
     if(!RegisterClassW(&wc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)goto fail;
     return 1;
 fail: release_all();owner=0;return 0;
 }
+// Render-only integration into a host-owned HWND. No WndProc replacement,
+// process DPI policy, event loop, timers, focus, menus, or destruction of HWND.
+static int host_identity(void){
+    return hosted&&current&&win&&GetPropW(win,host_property)==(HANDLE)(uintptr_t)current->id;
+}
+static int host_sync(void){
+    if(!host_identity())return 0;
+    RECT r={0};
+    if(IsIconic(win)||!GetClientRect(win,&r)||r.right<=0||r.bottom<=0){
+        release_target();return 0;
+    }
+    float scale=(float)GetDpiForWindow(win);if(scale<=0)scale=96;
+    if(target&&dpi!=scale)release_target();
+    dpi=scale;
+    if(target&&((UINT32)r.right!=current->pixel_width||(UINT32)r.bottom!=current->pixel_height)){
+        D2D1_SIZE_U size={(UINT32)r.right,(UINT32)r.bottom};
+        resource_counts.resize_calls++;
+        if(FAILED(ID2D1HwndRenderTarget_Resize(target,&size))){
+            resource_counts.resize_failures++;release_target();
+        }else{current->pixel_width=size.width;current->pixel_height=size.height;}
+    }
+    return ensure_target();
+}
+int32_t kui_host_attach(size_t handle){
+    if(owner||!handle||next_window_id==UINT32_MAX)return 0;
+    HWND h=(HWND)(uintptr_t)handle;DWORD pid=0;
+    if(GetWindowThreadProcessId(h,&pid)!=GetCurrentThreadId()||pid!=GetCurrentProcessId()||
+       (GetWindowLongPtrW(h,GWL_EXSTYLE)&WS_EX_LAYERED)||GetPropW(h,host_property))return 0;
+    RECT r={0};if(!GetClientRect(h,&r)||r.right<=0||r.bottom<=0)return 0;
+    if(!start_session(1))return 0;
+    hosted=1;current=&windows[0];*current=(WindowState){0};
+    current->id=++next_window_id;current->hwnd=h;current->scale=96;live_windows=1;
+    if(!SetPropW(h,host_property,(HANDLE)(uintptr_t)current->id)||!host_sync()){
+        kui_host_detach();return 0;
+    }
+    return 1;
+}
+int32_t kui_host_detach(void){
+    if(!hosted||owner!=GetCurrentThreadId()||!current||drawing||current->ending)return 0;
+    if(host_identity())RemovePropW(win,host_property);
+    release_target();*current=(WindowState){0};current=NULL;live_windows=0;
+    release_all();hosted=0;owner=0;event_head=event_count=0;
+    return 1;
+}
+
 uint32_t kui_window_open(const char *title,int32_t w,int32_t h){
-    if((owner&&(owner!=GetCurrentThreadId()||!live_windows))||(current&&drawing)||!title||w<160||h<120||w>8192||h>8192||next_window_id==UINT32_MAX)return 0;
+    if(hosted||(owner&&(owner!=GetCurrentThreadId()||!live_windows))||(current&&drawing)||!title||w<160||h<120||w>8192||h>8192||next_window_id==UINT32_MAX)return 0;
     WCHAR name[256];if(!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,title,-1,name,256))return 0;
-    int first=!owner;if(first&&!start_session())return 0;
+    int first=!owner;if(first&&!start_session(0))return 0;
     WindowState *slot=NULL;
     for(unsigned i=0;i<WINDOW_LIMIT;i++)if(!windows[i].hwnd){slot=&windows[i];break;}
     if(!slot)return 0;
@@ -402,21 +452,22 @@ fail:
 int32_t kui_open(const char *title,int32_t w,int32_t h){return !owner&&kui_window_open(title,w,h)!=0;}
 uint32_t kui_window_current(void){return valid()?current->id:0;}
 int32_t kui_window_select(uint32_t id){
-    if(owner!=GetCurrentThreadId()||(current&&drawing))return 0;
+    if(hosted||owner!=GetCurrentThreadId()||(current&&drawing))return 0;
     WindowState *w=find_window(id);if(!w)return 0;current=w;return 1;
 }
 int32_t kui_window_close(uint32_t id){
-    if(owner!=GetCurrentThreadId()||(current&&drawing))return 0;
+    if(hosted||owner!=GetCurrentThreadId()||(current&&drawing))return 0;
     WindowState *w=find_window(id);if(!w)return 0;return DestroyWindow(w->hwnd)!=0;
 }
 void kui_close(void){
     if(owner!=GetCurrentThreadId())return;
+    if(hosted){kui_host_detach();return;}
     stopping=1;
     for(unsigned i=0;i<WINDOW_LIMIT;i++)if(windows[i].hwnd)DestroyWindow(windows[i].hwnd);
     release_all();owner=0;current=NULL;event_head=event_count=0;
 }
 KuiEvent kui_next(void){
-    if(owner!=GetCurrentThreadId()||event_overflow||(current&&(drawing||failed)))return (KuiEvent){0};
+    if(hosted||owner!=GetCurrentThreadId()||event_overflow||(current&&(drawing||failed)))return (KuiEvent){0};
     MSG m;
     for(;;){
         while(event_count){
@@ -432,9 +483,9 @@ KuiEvent kui_next(void){
         if(event_overflow)return (KuiEvent){0};
     }
 }
-void kui_invalidate(void){if(valid()){cancel_scheduled_for(current);current->frame_tick_pending=0;InvalidateRect(win,NULL,FALSE);}}
+void kui_invalidate(void){if(native_input()){cancel_scheduled_for(current);current->frame_tick_pending=0;InvalidateRect(win,NULL,FALSE);}}
 int32_t kui_schedule_frame(uint32_t delay_ms){
-    if(!valid()||drawing||current->ending||failed||delay_ms>60000||IsIconic(win)||!IsWindowVisible(win))return 0;
+    if(!native_input()||drawing||current->ending||failed||delay_ms>60000||IsIconic(win)||!IsWindowVisible(win))return 0;
     cancel_scheduled_for(current);current->frame_tick_pending=0;
     if(!delay_ms){return InvalidateRect(win,NULL,FALSE)!=0;}
     // Win32 clamps SetTimer below USER_TIMER_MINIMUM; no global time-resolution change.
@@ -444,16 +495,16 @@ int32_t kui_schedule_frame(uint32_t delay_ms){
     current->scheduled_due=due;return 1;
 }
 int32_t kui_cancel_scheduled_frame(void){
-    if(!valid()||drawing||current->ending)return 0;
+    if(!native_input()||drawing||current->ending)return 0;
     cancel_scheduled_for(current);current->frame_tick_pending=0;return 1;
 }
-int32_t kui_frame_scheduled(void){return valid()&&current->scheduled_due!=0;}
-int32_t kui_take_frame_tick(void){if(!valid()||drawing)return 0;int fired=current->frame_tick_pending;current->frame_tick_pending=0;return fired;}
-int32_t kui_pointer_captured(void){return valid()&&pointer_button==1&&GetCapture()==win&&IsWindowVisible(win)&&!IsIconic(win);}
-int32_t kui_cancel_pointer_capture(void){if(!valid()||drawing)return 0;cancel_pointer_capture(win);return 1;}
+int32_t kui_frame_scheduled(void){return native_input()&&current->scheduled_due!=0;}
+int32_t kui_take_frame_tick(void){if(!native_input()||drawing)return 0;int fired=current->frame_tick_pending;current->frame_tick_pending=0;return fired;}
+int32_t kui_pointer_captured(void){return native_input()&&pointer_button==1&&GetCapture()==win&&IsWindowVisible(win)&&!IsIconic(win);}
+int32_t kui_cancel_pointer_capture(void){if(!native_input()||drawing)return 0;cancel_pointer_capture(win);return 1;}
 
 int32_t kui_choose_file(int32_t save,const uint8_t *initial,size_t initial_len,const uint8_t *extension,size_t ext_len,uint8_t *out,size_t cap){
-    if(!valid()||drawing||current->ending||(save!=0&&save!=1)||!out||cap==0||cap>32768||!extension||!ext_len||ext_len>16||initial_len>32768)return -1;
+    if(!native_input()||drawing||current->ending||(save!=0&&save!=1)||!out||cap==0||cap>32768||!extension||!ext_len||ext_len>16||initial_len>32768)return -1;
     WCHAR ext[17]={0},filter[100]={0},pattern[20]=L"*.";
     for(size_t i=0;i<ext_len;i++){
         unsigned char ch=extension[i];if(!((ch>='a'&&ch<='z')||(ch>='A'&&ch<='Z')||(ch>='0'&&ch<='9')))return -1;
@@ -488,9 +539,9 @@ done:
     HeapFree(GetProcessHeap(),0,path);return result;
 }
 
-int32_t kui_title(const char* title){WCHAR text[512];if(!valid()||!title||!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,title,-1,text,512))return 0;return SetWindowTextW(win,text)!=0;}
+int32_t kui_title(const char* title){WCHAR text[512];if(!native_input()||!title||!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,title,-1,text,512))return 0;return SetWindowTextW(win,text)!=0;}
 int32_t kui_menu_add(const char *group,const char *name,uint32_t command){
-    if(!valid()||drawing||!group||!name||!command||command>65535)return 0;
+    if(!native_input()||drawing||!group||!name||!command||command>65535)return 0;
     WCHAR g[128],n[128];
     if(!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,group,-1,g,128)||!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,name,-1,n,128)||!g[0]||!n[0])return 0;
     HMENU bar=current->menu;int fresh=!bar;
@@ -507,19 +558,19 @@ int32_t kui_menu_add(const char *group,const char *name,uint32_t command){
     DrawMenuBar(win);InvalidateRect(win,NULL,FALSE);return 1;
 }
 void kui_access_begin(uint32_t focused){
-    if(!valid())return;
+    if(!native_input())return;
     if(!current->accessible)current->accessible=access_new(win,current->id);
     access_begin(current->accessible,focused);
 }
 int32_t kui_access_add(uint32_t id,int32_t kind,const uint8_t *text,size_t len,float x,float y,float w,float h,int32_t enabled,int32_t checked){
-    return valid()?access_add(current->accessible,id,kind,text,len,x,y,w,h,enabled,checked):0;
+    return native_input()?access_add(current->accessible,id,kind,text,len,x,y,w,h,enabled,checked):0;
 }
-int32_t kui_access_value(uint32_t id,const uint8_t *text,size_t len){return valid()?access_value(current->accessible,id,text,len):0;}
-int32_t kui_access_document(uint32_t id,const uint8_t *text,size_t len,const uint8_t *boundary,size_t left,size_t right){return valid()?access_document(current->accessible,id,text,len,boundary,left,right):0;}
-int32_t kui_access_style(uint32_t id,const uint8_t *text,size_t len,const uint8_t *style,size_t style_len){return valid()?access_style(current->accessible,id,text,len,style,style_len):0;}
-int32_t kui_access_view(uint32_t id,float x,float y,float w,float h,float size,float scroll_x,float scroll_y,float wrap_width){return valid()?access_view(current->accessible,id,x,y,w,h,size,scroll_x,scroll_y,wrap_width):0;}
-KuiTextAction kui_access_take(uint32_t serial,uint32_t id,const uint8_t *text,size_t len){return valid()?access_take(current->accessible,serial,id,text,len):(KuiTextAction){0};}
-void kui_access_commit(void){if(valid())access_commit(current->accessible);}
+int32_t kui_access_value(uint32_t id,const uint8_t *text,size_t len){return native_input()?access_value(current->accessible,id,text,len):0;}
+int32_t kui_access_document(uint32_t id,const uint8_t *text,size_t len,const uint8_t *boundary,size_t left,size_t right){return native_input()?access_document(current->accessible,id,text,len,boundary,left,right):0;}
+int32_t kui_access_style(uint32_t id,const uint8_t *text,size_t len,const uint8_t *style,size_t style_len){return native_input()?access_style(current->accessible,id,text,len,style,style_len):0;}
+int32_t kui_access_view(uint32_t id,float x,float y,float w,float h,float size,float scroll_x,float scroll_y,float wrap_width){return native_input()?access_view(current->accessible,id,x,y,w,h,size,scroll_x,scroll_y,wrap_width):0;}
+KuiTextAction kui_access_take(uint32_t serial,uint32_t id,const uint8_t *text,size_t len){return native_input()?access_take(current->accessible,serial,id,text,len):(KuiTextAction){0};}
+void kui_access_commit(void){if(native_input())access_commit(current->accessible);}
 static D2D1_MATRIX_3X2_F matrix_identity(void){D2D1_MATRIX_3X2_F m={.m11=1,.m22=1};return m;}
 static int matrix_ok(D2D1_MATRIX_3X2_F m){
     const float v[]={m.m11,m.m12,m.m21,m.m22,m.dx,m.dy};
@@ -547,8 +598,9 @@ int32_t kui_transform_pop(void){
 uint32_t kui_transform_depth(void){return valid()&&drawing?current->transform_count:0;}
 
 int32_t kui_begin(uint32_t rgb){
-    if(!valid()||drawing||failed||IsIconic(win))return 0;
-    if(!ensure_target()){failed=1;return 0;}
+    if(!valid()||drawing||failed)return 0;
+    if(hosted){if(!host_sync())return 0;}
+    else {if(IsIconic(win))return 0;if(!ensure_target()){failed=1;return 0;}}
     D2D1_COLOR_F bg=color(rgb);ID2D1HwndRenderTarget_BeginDraw(target);
     D2D1_MATRIX_3X2_F identity=matrix_identity();ID2D1HwndRenderTarget_SetTransform(target,&identity);current->transform_count=0;
     ID2D1HwndRenderTarget_Clear(target,&bg);drawing=1;clips=0;suppressed=0;return 1;
@@ -572,19 +624,20 @@ int32_t kui_end(void){
     w->ending=1;HRESULT hr=ID2D1HwndRenderTarget_EndDraw(pinned,NULL,NULL);
     w->ending=0;w->is_drawing=0;ID2D1HwndRenderTarget_Release(pinned);
     if(!w->hwnd)return 0;
+    if(hosted&&!host_identity()){release_target_for(w);return 0;}
 #ifdef KUI_TEST_FAULTS
     if(w->inject_recreate){w->inject_recreate=0;if(SUCCEEDED(hr))hr=D2DERR_RECREATE_TARGET;}
 #endif
     if(hr==D2DERR_RECREATE_TARGET){
         resource_counts.target_losses++;release_target_for(w);
-        if(IsWindowVisible(w->hwnd)&&!IsIconic(w->hwnd))InvalidateRect(w->hwnd,NULL,FALSE);
+        if(!hosted&&IsWindowVisible(w->hwnd)&&!IsIconic(w->hwnd))InvalidateRect(w->hwnd,NULL,FALSE);
         return 0;
     }
     if(FAILED(hr)){w->render_failed=1;release_target_for(w);return -1;}
     if(w->recreate_pending){
         if(IsIconic(w->hwnd))resource_counts.minimized_releases++;
         release_target_for(w);
-        if(IsWindowVisible(w->hwnd)&&!IsIconic(w->hwnd))InvalidateRect(w->hwnd,NULL,FALSE);
+        if(!hosted&&IsWindowVisible(w->hwnd)&&!IsIconic(w->hwnd))InvalidateRect(w->hwnd,NULL,FALSE);
         return 0;
     }
     if(w->nframes<INT32_MAX)w->nframes++;return 1;
@@ -734,6 +787,31 @@ void kui_label(const uint8_t* bytes,size_t len,float x,float y,float w,float h,f
     D2D1_RECT_F r=rect(x,y,w,h);tint(rgb);
     ID2D1HwndRenderTarget_DrawText(target,buffer,(UINT32)n,f,&r,(ID2D1Brush*)brush,D2D1_DRAW_TEXT_OPTIONS_CLIP,DWRITE_MEASURING_MODE_NATURAL);
 }
+// Single-line controls need their actual DirectWrite line height, not font-size
+// as a substitute. Preserve the immutable cached layout and clip to content area.
+int32_t kui_label_centered(const uint8_t* bytes,size_t len,float x,float y,float w,float h,float size,uint32_t rgb,int32_t bold){
+    if(!visible_drawing()||!geometry(x,y,w,h)||!isfinite(size)||size<1||size>256||!bytes||!len||len>4096||w>32768||h>32768)return 0;
+    IDWriteTextLayout *layout=cached_label(bytes,len,w,h,size,bold!=0);
+    int temporary=0;
+    if(!layout){
+        WCHAR wide[4096];int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,(const char*)bytes,(int)len,wide,4096);
+        if(!n)return 0;
+        IDWriteTextFormat *f=format(size,bold!=0);if(!f)return 0;
+        if(FAILED(IDWriteFactory_CreateTextLayout(writer,wide,(UINT32)n,f,w,h,&layout)))return 0;
+        temporary=1;
+    }
+    DWRITE_TEXT_METRICS m;HRESULT hr=IDWriteTextLayout_GetMetrics(layout,&m);
+    if(SUCCEEDED(hr)&&isfinite(m.height)&&m.height>=0){
+        float offset=fmaxf(0,(h-m.height)*.5f);
+        D2D1_RECT_F clip=rect(x,y,w,h);
+        ID2D1HwndRenderTarget_PushAxisAlignedClip(target,&clip,D2D1_ANTIALIAS_MODE_ALIASED);
+        D2D1_POINT_2F origin={x,y+offset};tint(rgb);
+        ID2D1HwndRenderTarget_DrawTextLayout(target,origin,layout,(ID2D1Brush*)brush,D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        ID2D1HwndRenderTarget_PopAxisAlignedClip(target);
+    }
+    if(temporary)IDWriteTextLayout_Release(layout);
+    return SUCCEEDED(hr);
+}
 int32_t kui_try_clip(float x,float y,float w,float h){
     if(!visible_drawing()||clips>=64||!geometry(x,y,w,h))return 0;
     D2D1_RECT_F r=rect(x,y,w,h);
@@ -788,12 +866,12 @@ static void ime_read(HWND h,DWORD flag,int event){
     signal_event(event,0,0,0);
 }
 int32_t kui_read_ime(uint8_t *out,size_t cap){
-    if(!valid()||!out||cap<ime_len)return -1;
+    if(!native_input()||!out||cap<ime_len)return -1;
     if(ime_len)memcpy(out,ime_buffer,ime_len);
     return (int32_t)ime_len;
 }
 void kui_ime_focus(int32_t active){
-    if(!valid())return;
+    if(!native_input())return;
     active=active!=0;
     if(ime_enabled&&!active){
         ime_enabled=0;
@@ -803,7 +881,7 @@ void kui_ime_focus(int32_t active){
     }else ime_enabled=active;
 }
 void kui_ime_position(float x,float y,float h){
-    if(!valid()||!ime_enabled||!isfinite(x)||!isfinite(y)||!isfinite(h)||fabsf(x)>32768||fabsf(y)>32768||h<0||h>4096)return;
+    if(!native_input()||!ime_enabled||!isfinite(x)||!isfinite(y)||!isfinite(h)||fabsf(x)>32768||fabsf(y)>32768||h<0||h>4096)return;
     HIMC ctx=ImmGetContext(win);
     if(!ctx)return;
     POINT pt={(LONG)(x*dpi/96.f),(LONG)((y+h)*dpi/96.f)};
@@ -842,7 +920,7 @@ static int clipboard_decode(const WCHAR *s,size_t limit,uint8_t *out,size_t cap)
     return result==SIZE_MAX?-1:(int)result;
 }
 int32_t kui_clipboard_write(const uint8_t *text,size_t len){
-    if(!valid())return 0;
+    if(!native_input())return 0;
     WCHAR buffer[8193];int count=clipboard_encode(text,len,buffer,8193);if(count<0)return 0;
     HGLOBAL mem=GlobalAlloc(GMEM_MOVEABLE,((size_t)count+1)*sizeof(WCHAR));if(!mem)return 0;
     WCHAR* dst=GlobalLock(mem);if(!dst){GlobalFree(mem);return 0;}
@@ -853,7 +931,7 @@ int32_t kui_clipboard_write(const uint8_t *text,size_t len){
     CloseClipboard();if(mem)GlobalFree(mem);return ok;
 }
 int32_t kui_clipboard_read(uint8_t *out,size_t cap){
-    if(!valid()||!out||!cap||cap>4096||!OpenClipboard(win))return -1;
+    if(!native_input()||!out||!cap||cap>4096||!OpenClipboard(win))return -1;
     int result=-1;
     HANDLE mem=GetClipboardData(CF_UNICODETEXT);
     if(mem){
@@ -938,7 +1016,7 @@ static KuiDocumentClipboardData document_rich_decode(const uint8_t *data,size_t 
     memcpy(out,data+4,len);return (KuiDocumentClipboardData){out,len,1};
 }
 int32_t kui_document_clipboard_write(const uint8_t *rich,size_t rich_len,const uint8_t *plain,size_t plain_len){
-    if(!valid())return 0;
+    if(!native_input())return 0;
     UINT fmt=document_clipboard_format();if(!fmt)return 0;
     HGLOBAL r=document_rich_encode(rich,rich_len);if(!r)return 0;
     HGLOBAL p=document_plain_encode(plain,plain_len);if(!p){GlobalFree(r);return 0;}
@@ -953,7 +1031,7 @@ int32_t kui_document_clipboard_write(const uint8_t *rich,size_t rich_len,const u
 }
 KuiDocumentClipboardData kui_document_clipboard_read(void){
     KuiDocumentClipboardData result={NULL,0,0};
-    if(!valid()||!OpenClipboard(win))return result;
+    if(!native_input()||!OpenClipboard(win))return result;
     UINT fmt=document_clipboard_format();
     if(fmt&&IsClipboardFormatAvailable(fmt)){
         result.kind=-1;

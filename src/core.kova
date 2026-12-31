@@ -166,6 +166,39 @@ pub fn (r: Rect).label(text: String, size: f32, color: u32, bold: bool) {
     }
 }
 
+// Preserve horizontal padding and the control border, but don't consume a short control's vertical
+// line box with two full theme insets.
+pub fn (r: Rect).control_label_bounds(padding: f32, reserved_left: f32) Rect {
+    let p: f32 = nonneg(padding)
+    let left: f32 = p + nonneg(reserved_left)
+    if left >= r.w || r.w - left <= p || r.h <= 4 {
+        return Rect.new(r.x, r.y, 0, 0)
+    }
+    return Rect.new(r.x + left, r.y + 2, r.w - left - p, r.h - 4)
+}
+
+#c(thread_bound)
+pub fn (r: Rect).label_centered(text: String, size: f32, color: u32, bold: bool) bool {
+    var weight: i32 = 0
+    if bold {
+        weight = 1
+    }
+    return (
+        c::kui_label_centered(
+            text.bytes(),
+            text.bytes().len(),
+            r.x,
+            r.y,
+            r.w,
+            r.h,
+            size,
+            color,
+            weight,
+        )
+        == 1
+    )
+}
+
 #c(thread_bound)
 pub fn (r: Rect).clip() {
     c::kui_clip(r.x, r.y, r.w, r.h)

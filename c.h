@@ -25,6 +25,8 @@ typedef struct KuiTextAction { int32_t kind; uint32_t left,right; } KuiTextActio
 KuiTextAction kui_access_take(uint32_t serial,uint32_t id,const uint8_t *text,size_t len);
 void kui_access_commit(void);
 int32_t kui_open(const char *title, int32_t width, int32_t height);
+int32_t kui_host_attach(size_t hwnd);
+int32_t kui_host_detach(void);
 void kui_close(void);
 KuiEvent kui_next(void);
 void kui_invalidate(void);
@@ -54,6 +56,7 @@ KuiTextCacheStats kui_text_cache_stats(void);
 int32_t kui_text_cache_enable(int32_t enabled);
 int32_t kui_text_cache_clear(void);
 void kui_label(const uint8_t *bytes, size_t len,float x,float y,float w,float h,float size,uint32_t rgb,int32_t bold);
+int32_t kui_label_centered(const uint8_t *bytes,size_t len,float x,float y,float w,float h,float size,uint32_t rgb,int32_t bold);
 void kui_clip(float x,float y,float w,float h);
 void kui_unclip(void);
 int32_t kui_frames(void);

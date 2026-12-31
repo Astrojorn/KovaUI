@@ -1,0 +1,14 @@
+import c
+
+// Borrow a same-thread, same-process opaque Win32 HWND for drawing only. The caller owns window
+// lifetime, its message loop and all input.
+#c(thread_bound)
+pub fn host_attach(hwnd: usize) bool {
+    return c::kui_host_attach(hwnd) == 1
+}
+
+// Detach outside a frame; releases toolkit resources without closing the HWND.
+#c(thread_bound)
+pub fn host_detach() bool {
+    return c::kui_host_detach() == 1
+}

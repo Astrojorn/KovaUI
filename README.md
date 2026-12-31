@@ -2,11 +2,13 @@
 
 A small experimental native desktop UI toolkit for the [Kova language](https://github.com/kovalang-org/kova). Kova owns geometry, event handling and application state; a platform adapter draws directly through Windows Direct2D and DirectWrite. No Chromium, WebView, Electron or browser runtime.
 
-**v0.33.0 - technical preview.** Windows 11 x64, Kova 0.3.3. This is a foundation, not a complete GPUI or Blood UI replacement.
+**v0.34.0 - technical preview.** Windows 11 x64, Kova 0.3.3. This is a foundation, not a complete GPUI or Blood UI replacement.
 
 ## Try the examples
 
-Run `dist/v0.33.0/toolkit.exe` for the native Windows workbench (tabs, splitter, 10k rows, forms and workspace settings); `primitives.exe` for 2D composition and `compare.exe` for the matched benchmark. See the [toolkit API](docs/TOOLKIT.md) and [measured Tauri comparison](docs/TAURI-COMPARISON.md). The Tauri fixture is separate from KovaUI and not bundled.
+v0.34 integrates findings from two real applications: [host window rendering and centered control text](docs/UPSTREAM-PILOTS.md). The 0.33 measured Tauri comparison remains historical; no new performance claim.
+
+Run `dist/v0.34.0/toolkit.exe` for the native Windows workbench (tabs, splitter, 10k rows, forms and workspace settings); `primitives.exe` for 2D composition and `compare.exe` for the matched benchmark. See the [toolkit API](docs/TOOLKIT.md) and [measured Tauri comparison](docs/TAURI-COMPARISON.md). The Tauri fixture is separate from KovaUI and not bundled.
 
 Build locally to try the Windows toolkit workbench (v0.26–0.32: 2D graphics, composition, grid, split panes, tab stacks, virtual tables, form controls, modal and native file dialogs/workspace), v0.25 atomic bulk replace, v0.24 selected replacement, v0.23 native global find, v0.22 global search model, v0.21 compressed structural history, v0.20 structured rich clipboard, v0.19 global rich formatting and compact style-only history, v0.18 global visual vertical navigation and captured edge autoscroll, v0.17 continuous virtual block viewport and cross-block pointer selection, v0.16 global segmented document selection and transactional editing, v0.15 virtual block navigation, local document history and streaming save, v0.14 documents up to 1 MiB with styled block persistence, v0.13 rich text and Unicode word editing, v0.12 UIA text geometry, selection and scroll actions, text/selection notifications, v0.11 automatic wrapping, drag selection and opt-in read-only UIA text ranges, v0.10 native multiline editing and opt-in accessible text values, v0.9 scene reservation and frame scheduling, v0.8 resource controls and stability QA, the v0.7 spatial hierarchy and text-layout cache, run the v0.6 native performance benchmark and try the v0.5 multiple-window and accessible UI demo, v0.4 canvas, v0.3 native editor, v0.2 component gallery or v0.1 virtual-list gallery. The canvas has 10,000 cards, zoom anchored at the cursor, pan, selection, drag/resize and native bitmap drawing. The 10,000-item list draws only visible rows (plus at most one overscan row). The idle event loop waits for Windows messages instead of drawing every display refresh.
 
@@ -21,22 +23,22 @@ With Kova and LLVM-MinGW binaries in PATH:
 
 ```powershell
 .\build.ps1
-.\dist\v0.33.0\windows.exe
+.\dist\v0.34.0\windows.exe
 .\test.ps1
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\qa\multiline-interaction.ps1 -Exe .\dist\v0.33.0\multiline.exe
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\qa\wrapped-interaction.ps1 -Exe .\dist\v0.33.0\multiline.exe
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\qa\text-automation.ps1 -Exe .\dist\v0.33.0\multiline.exe
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\qa\rich-interaction.ps1 -Exe .\dist\v0.33.0\multiline.exe
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\qa\windows-interaction.ps1 -Exe .\dist\v0.33.0\windows.exe
-pwsh -NoProfile -File .\qa\benchmark.ps1 -Exe .\dist\v0.33.0\benchmark.exe
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\qa\multiline-interaction.ps1 -Exe .\dist\v0.34.0\multiline.exe
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\qa\wrapped-interaction.ps1 -Exe .\dist\v0.34.0\multiline.exe
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\qa\text-automation.ps1 -Exe .\dist\v0.34.0\multiline.exe
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\qa\rich-interaction.ps1 -Exe .\dist\v0.34.0\multiline.exe
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\qa\windows-interaction.ps1 -Exe .\dist\v0.34.0\windows.exe
+pwsh -NoProfile -File .\qa\benchmark.ps1 -Exe .\dist\v0.34.0\benchmark.exe
 pwsh -NoProfile -File .\qa\stability.ps1
 ```
 
-For the opt-in low-commit profile, run `pwsh -NoProfile -File .\qa\launch-low-memory.ps1 -Exe .\dist\v0.33.0\canvas.exe`.
+For the opt-in low-commit profile, run `pwsh -NoProfile -File .\qa\launch-low-memory.ps1 -Exe .\dist\v0.34.0\canvas.exe`.
 
 Alternatively set `KOVA_EXE` and `KOVA_CLANG_BIN` to existing tool locations. No toolchain is bundled and no installation or elevated runtime is needed.
 
-The build generates `document.exe` (continuous virtual rich document editor with global selection), `document_profile.exe` (document edit/save benchmark), `stability.exe` (bounded multi-window soak), `profile.exe` (isolated canvas/text profiling), `text_cache_smoke.exe` (cache lifecycle test), `benchmark.exe` (deterministic performance test), `windows.exe` (two-window and UIA demo), `window_smoke.exe` (window lifecycle test), `dist/v0.33.0/canvas.exe` (canvas gallery), `multiline.exe` (rich, wrapped and accessible document demo), `editor.exe` (single-line editor), `widgets.exe` (component gallery), `gallery.exe` (virtual list gallery), `image_smoke.exe` (image test) and `smoke.exe` (GPU test) in the versioned build directory. Kova programs can import the package as `kovaui`. For development in a second local package, add `kovaui = { path = "../KovaUI" }` under `[deps]` using the actual relative path.
+The build generates `document.exe` (continuous virtual rich document editor with global selection), `document_profile.exe` (document edit/save benchmark), `stability.exe` (bounded multi-window soak), `profile.exe` (isolated canvas/text profiling), `text_cache_smoke.exe` (cache lifecycle test), `benchmark.exe` (deterministic performance test), `windows.exe` (two-window and UIA demo), `window_smoke.exe` (window lifecycle test), `dist/v0.34.0/canvas.exe` (canvas gallery), `multiline.exe` (rich, wrapped and accessible document demo), `editor.exe` (single-line editor), `widgets.exe` (component gallery), `gallery.exe` (virtual list gallery), `image_smoke.exe` (image test) and `smoke.exe` (GPU test) in the versioned build directory. Kova programs can import the package as `kovaui`. For development in a second local package, add `kovaui = { path = "../KovaUI" }` under `[deps]` using the actual relative path.
 
 ## Architecture
 

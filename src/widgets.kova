@@ -499,11 +499,11 @@ fn (w: Widget).paint(t: Theme, focus: bool) {
         fg = t.muted
     }
     if w.kind == KIND_BUTTON && w.compact {
-        r.inset(3).label(w.text, t.text_size - 1, fg, true)
+        r.control_label_bounds(3, 0).label_centered(w.text, t.text_size - 1, fg, true)
         return
     }
     if w.kind == KIND_BUTTON {
-        r.inset(t.padding).label(w.text, t.text_size, fg, true)
+        r.control_label_bounds(t.padding, 0).label_centered(w.text, t.text_size, fg, true)
         return
     }
     if w.kind == KIND_TOGGLE && w.compact {
@@ -516,7 +516,7 @@ fn (w: Widget).paint(t: Theme, focus: bool) {
         } else if w.checked == TOGGLE_MIXED {
             Rect.new(r.x + 5, r.y + r.h - 5, r.w - 10, 2).fill(1, t.accent)
         }
-        r.inset(3).label(w.text, t.text_size - 1, fg, true)
+        r.control_label_bounds(3, 0).label_centered(w.text, t.text_size - 1, fg, true)
         return
     }
     if w.kind == KIND_TOGGLE {
@@ -531,15 +531,7 @@ fn (w: Widget).paint(t: Theme, focus: bool) {
             knob_x = track.x + 10
         }
         Rect.new(knob_x, track.y + 2, 16, 16).fill(8, t.surface)
-        (
-            Rect
-            .new(
-                r.x + t.padding + 46,
-                r.y + t.padding,
-                r.w - t.padding * 2 - 46,
-                r.h - t.padding * 2,
-            )
-        ).label(w.text, t.text_size, fg, true)
+        r.control_label_bounds(t.padding, 46).label_centered(w.text, t.text_size, fg, true)
         return
     }
     if w.kind == KIND_CHECK {
@@ -547,19 +539,11 @@ fn (w: Widget).paint(t: Theme, focus: bool) {
         mark.fill(5, t.border)
         if w.checked == TOGGLE_ON {
             mark.inset(2).fill(4, t.accent)
-            mark.inset(3).label("✓", 13, t.on_accent, true)
+            mark.control_label_bounds(3, 0).label_centered("✓", 13, t.on_accent, true)
         } else {
             mark.inset(2).fill(4, t.surface)
         }
-        (
-            Rect
-            .new(
-                r.x + t.padding + 32,
-                r.y + t.padding,
-                r.w - t.padding * 2 - 32,
-                r.h - t.padding * 2,
-            )
-        ).label(w.text, t.text_size, fg, true)
+        r.control_label_bounds(t.padding, 32).label_centered(w.text, t.text_size, fg, true)
     }
 }
 
