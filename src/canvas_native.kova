@@ -118,3 +118,27 @@ fn (card: Card).paint(camera: Camera, view: Rect, theme: Theme, selected: bool) 
     }
     return picture
 }
+
+#c(thread_bound)
+pub fn (r: Rect).image_region(id: u32, source: Rect, opacity: f32, nearest: bool) bool {
+    var mode: i32 = 0
+    if nearest {
+        mode = 1
+    }
+    return (
+        c::kui_image_region(
+            id,
+            r.x,
+            r.y,
+            r.w,
+            r.h,
+            source.x,
+            source.y,
+            source.w,
+            source.h,
+            opacity,
+            mode,
+        )
+        == 1
+    )
+}

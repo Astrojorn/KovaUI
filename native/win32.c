@@ -31,6 +31,8 @@ typedef struct WindowState {
     ID2D1Bitmap *bitmaps[16];
     int is_drawing, nframes, nclips, render_failed, ending, recreate_pending;
     size_t suppressed_clips;
+    D2D1_MATRIX_3X2_F transforms[16];
+    uint32_t transform_count;
     UINT32 pixel_width,pixel_height;
     ULONGLONG scheduled_due;
     int frame_tick_pending;
@@ -476,10 +478,37 @@ int32_t kui_access_style(uint32_t id,const uint8_t *text,size_t len,const uint8_
 int32_t kui_access_view(uint32_t id,float x,float y,float w,float h,float size,float scroll_x,float scroll_y,float wrap_width){return valid()?access_view(current->accessible,id,x,y,w,h,size,scroll_x,scroll_y,wrap_width):0;}
 KuiTextAction kui_access_take(uint32_t serial,uint32_t id,const uint8_t *text,size_t len){return valid()?access_take(current->accessible,serial,id,text,len):(KuiTextAction){0};}
 void kui_access_commit(void){if(valid())access_commit(current->accessible);}
+static D2D1_MATRIX_3X2_F matrix_identity(void){D2D1_MATRIX_3X2_F m={.m11=1,.m22=1};return m;}
+static int matrix_ok(D2D1_MATRIX_3X2_F m){
+    const float v[]={m.m11,m.m12,m.m21,m.m22,m.dx,m.dy};
+    for(unsigned i=0;i<6;i++)if(!isfinite(v[i])||fabsf(v[i])>1000000.f)return 0;
+    float det=m.m11*m.m22-m.m12*m.m21;return isfinite(det)&&fabsf(det)>1e-8f;
+}
+static D2D1_MATRIX_3X2_F matrix_then(D2D1_MATRIX_3X2_F a,D2D1_MATRIX_3X2_F b){
+    D2D1_MATRIX_3X2_F m={.m11=a.m11*b.m11+a.m12*b.m21,.m12=a.m11*b.m12+a.m12*b.m22,
+        .m21=a.m21*b.m11+a.m22*b.m21,.m22=a.m21*b.m12+a.m22*b.m22,
+        .dx=a.dx*b.m11+a.dy*b.m21+b.dx,.dy=a.dx*b.m12+a.dy*b.m22+b.dy};return m;
+}
+int32_t kui_transform_push(float a,float b,float c,float d,float tx,float ty){
+    if(!visible_drawing()||clips||current->transform_count>=16)return 0;
+    D2D1_MATRIX_3X2_F m={.m11=a,.m12=b,.m21=c,.m22=d,.dx=tx,.dy=ty},parent;
+    if(!matrix_ok(m))return 0;
+    ID2D1HwndRenderTarget_GetTransform(target,&parent);
+    D2D1_MATRIX_3X2_F composed=matrix_then(m,parent);if(!matrix_ok(composed))return 0;
+    current->transforms[current->transform_count++]=parent;
+    ID2D1HwndRenderTarget_SetTransform(target,&composed);return 1;
+}
+int32_t kui_transform_pop(void){
+    if(!visible_drawing()||clips||!current->transform_count)return 0;
+    ID2D1HwndRenderTarget_SetTransform(target,&current->transforms[--current->transform_count]);return 1;
+}
+uint32_t kui_transform_depth(void){return valid()&&drawing?current->transform_count:0;}
+
 int32_t kui_begin(uint32_t rgb){
     if(!valid()||drawing||failed||IsIconic(win))return 0;
     if(!ensure_target()){failed=1;return 0;}
     D2D1_COLOR_F bg=color(rgb);ID2D1HwndRenderTarget_BeginDraw(target);
+    D2D1_MATRIX_3X2_F identity=matrix_identity();ID2D1HwndRenderTarget_SetTransform(target,&identity);current->transform_count=0;
     ID2D1HwndRenderTarget_Clear(target,&bg);drawing=1;clips=0;suppressed=0;return 1;
 }
 #ifdef KUI_TEST_FAULTS
@@ -493,6 +522,7 @@ int32_t kui_end(void){
     WindowState *w=current;
     while(clips>0){ID2D1HwndRenderTarget_PopAxisAlignedClip(target);clips--;}
     suppressed=0;
+    D2D1_MATRIX_3X2_F identity=matrix_identity();ID2D1HwndRenderTarget_SetTransform(target,&identity);current->transform_count=0;
     // EndDraw may call COM/window machinery. Pin the target against reentrant
     // destruction and do not end the same drawing transaction twice.
     ID2D1HwndRenderTarget *pinned=w->rt;
@@ -1123,16 +1153,20 @@ void kui_image_release(uint32_t id){
 uint32_t kui_image_width(uint32_t id){ImageSlot *s=valid()?image_find(id):NULL;return s?s->width:0;}
 uint32_t kui_image_height(uint32_t id){ImageSlot *s=valid()?image_find(id):NULL;return s?s->height:0;}
 size_t kui_image_bytes(void){return valid()?image_bytes:0;}
-int32_t kui_image_draw(uint32_t id,float x,float y,float w,float h){
-    if(!valid()||!drawing||!geometry(x,y,w,h))return 0;
-    ImageSlot *s=image_find(id);if(!s)return 0;
-    if(suppressed)return 1;
+int32_t kui_image_region(uint32_t id,float x,float y,float w,float h,float sx,float sy,float sw,float sh,float opacity,int32_t nearest){
+    if(!valid()||!drawing||!geometry(x,y,w,h)||!geometry(sx,sy,sw,sh)||sx<0||sy<0||!isfinite(opacity)||opacity<0||opacity>1||(nearest!=0&&nearest!=1))return 0;
+    ImageSlot *s=image_find(id);if(!s||sx+sw>s->width||sy+sh>s->height)return 0;
+    if(suppressed||opacity==0)return 1;
     ID2D1Bitmap **bm=&current->bitmaps[s-images];if(!*bm){
         D2D1_SIZE_U size={s->width,s->height};
         D2D1_BITMAP_PROPERTIES p={{DXGI_FORMAT_B8G8R8A8_UNORM,D2D1_ALPHA_MODE_PREMULTIPLIED},96.f,96.f};
         if(FAILED(ID2D1HwndRenderTarget_CreateBitmap(target,size,s->pixels,s->width*4,&p,bm)))return 0;
     }
-    D2D1_RECT_F dest=rect(x,y,w,h);
-    ID2D1HwndRenderTarget_DrawBitmap(target,*bm,&dest,1.f,D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,NULL);
+    D2D1_RECT_F dest=rect(x,y,w,h),source=rect(sx,sy,sw,sh);
+    ID2D1HwndRenderTarget_DrawBitmap(target,*bm,&dest,opacity,nearest?D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR:D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,&source);
     return 1;
+}
+int32_t kui_image_draw(uint32_t id,float x,float y,float w,float h){
+    ImageSlot *s=valid()?image_find(id):NULL;
+    return s?kui_image_region(id,x,y,w,h,0,0,(float)s->width,(float)s->height,1,0):0;
 }

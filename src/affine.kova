@@ -1,0 +1,126 @@
+import c
+import std::math
+
+// Row-vector affine transform in logical DIP coordinates.
+pub struct Affine {
+    pub a: f32,
+    pub b: f32,
+    pub c: f32,
+    pub d: f32,
+    pub tx: f32,
+    pub ty: f32,
+}
+
+pub fn Affine.identity() Affine {
+    return Affine{ a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 }
+}
+
+pub fn Affine.translation(x: f32, y: f32) Affine {
+    return Affine{ a: 1, b: 0, c: 0, d: 1, tx: x, ty: y }
+}
+
+pub fn Affine.scale(x: f32, y: f32) Affine {
+    return Affine{ a: x, b: 0, c: 0, d: y, tx: 0, ty: 0 }
+}
+
+fn matrix_value(x: f32) bool {
+    return math::is_finite(x) && x >= -1000000 && x <= 1000000
+}
+
+pub fn (m: Affine).valid() bool {
+    if (
+        !matrix_value(m.a)
+        || !matrix_value(m.b)
+        || !matrix_value(m.c)
+        || !matrix_value(m.d)
+        || !matrix_value(m.tx)
+        || !matrix_value(m.ty)
+    ) {
+        return false
+    }
+    let det: f32 = m.a * m.d - m.b * m.c
+    return math::is_finite(det) && (det > 0.00000001 || det < -0.00000001)
+}
+
+pub fn (m: Affine).map(p: Point) Point {
+    return Point{ x: p.x * m.a + p.y * m.c + m.tx, y: p.x * m.b + p.y * m.d + m.ty }
+}
+
+// Apply self first, next second, matching the Direct2D row-vector convention.
+pub fn (m: Affine).then(n: Affine) Affine {
+    return Affine{
+        a: m.a * n.a + m.b * n.c,
+        b: m.a * n.b + m.b * n.d,
+        c: m.c * n.a + m.d * n.c,
+        d: m.c * n.b + m.d * n.d,
+        tx: m.tx * n.a + m.ty * n.c + n.tx,
+        ty: m.tx * n.b + m.ty * n.d + n.ty,
+    }
+}
+
+pub fn (m: Affine).inverse() ?Affine {
+    if !m.valid() {
+        return null
+    }
+    let det: f32 = m.a * m.d - m.b * m.c
+    let out = Affine{
+        a: m.d / det,
+        b: -m.b / det,
+        c: -m.c / det,
+        d: m.a / det,
+        tx: (m.ty * m.c - m.tx * m.d) / det,
+        ty: (m.tx * m.b - m.ty * m.a) / det,
+    }
+    if !out.valid() {
+        return null
+    }
+    return out
+}
+
+// Axis-aligned envelope of a transformed rectangle, not a rotated clip.
+pub fn (m: Affine).bounds(r: Rect) Rect {
+    let points: [4]Point = [
+        m.map(Point{ x: r.x, y: r.y }),
+        m.map(Point{ x: r.x + r.w, y: r.y }),
+        m.map(Point{ x: r.x, y: r.y + r.h }),
+        m.map(Point{ x: r.x + r.w, y: r.y + r.h }),
+    ]
+    var x: f32 = points[0].x
+    var y: f32 = points[0].y
+    var right: f32 = x
+    var bottom: f32 = y
+    for p in points {
+        if p.x < x {
+            x = p.x
+        }
+        if p.x > right {
+            right = p.x
+        }
+        if p.y < y {
+            y = p.y
+        }
+        if p.y > bottom {
+            bottom = p.y
+        }
+    }
+    return Rect.new(x, y, right - x, bottom - y)
+}
+
+// Checked scope. With nested matrices the local transform is applied before its parent.
+#c(thread_bound)
+pub fn (m: Affine).push() bool {
+    if !m.valid() {
+        return false
+    }
+    return c::kui_transform_push(m.a, m.b, m.c, m.d, m.tx, m.ty) == 1
+}
+
+#c(thread_bound)
+pub fn pop_transform() bool {
+    return c::kui_transform_pop() == 1
+}
+
+#c(thread_bound)
+pub fn transform_depth() u32 {
+    return c::kui_transform_depth()
+}

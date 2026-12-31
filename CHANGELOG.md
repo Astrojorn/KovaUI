@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.27.0 - Scoped affine composition and image regions
+
+- Pure affine map, composition, inverse and bounds, 16 checked native transform scopes reset each frame.
+- Cropped pixel-coordinate image draw with opacity and nearest/linear filtering, preserving prior image APIs.
+- Actual GPU pixel validation of composition and crop, 97 model tests.
+
 ## 0.26.0 - Native graphics primitives and balanced clipping
 
 - ARGB fill, rounded stroke, ellipse, line, gradient and bounded polygon/path via Direct2D.

@@ -1,0 +1,23 @@
+import std::testing
+
+test "affine composition and inverse preserve exact point and envelope" {
+    let m: Affine = Affine.scale(2, 3).then(Affine.translation(10, 20))
+    let p: Point = m.map(Point{ x: 5, y: 7 })
+    testing::expect(p.x == 20 && p.y == 41)
+    let inv: ?Affine = m.inverse()
+    testing::expect(inv != null)
+    if inv != null {
+        let back: Point = inv.map(p)
+        testing::expect(back.x > 4.9999 && back.x < 5.0001 && back.y > 6.9999 && back.y < 7.0001)
+    }
+    let r: Rect = m.bounds(Rect.new(0, 0, 10, 10))
+    testing::expect(r.x == 10 && r.y == 20 && r.w == 20 && r.h == 30)
+}
+
+test "affine rotation reflection and singular rejection" {
+    let m = Affine{ a: 0, b: 1, c: -1, d: 0, tx: 0, ty: 0 }
+    let r: Rect = m.bounds(Rect.new(2, 3, 4, 5))
+    testing::expect(r.x == -8 && r.y == 2 && r.w == 5 && r.h == 4)
+    testing::expect(Affine.scale(0, 1).inverse() == null)
+    testing::expect(!Affine.translation(1000001, 0).valid())
+}

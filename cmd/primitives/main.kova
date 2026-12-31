@@ -46,6 +46,10 @@ fn main() u8 {
             top[2].fill(12, 0x19232d)
             top[2].inset(18).ellipse(4, 0xffffc96b)
             low[0].fill(8, 0x19232d)
+            if kovaui::Affine.translation(low[0].x + 8, low[0].y + 8).push() {
+                kovaui::Rect.new(0, 0, 12, 12).fill_argb(3, 0xffffc96b)
+                kovaui::pop_transform()
+            }
             let a = kovaui::Point{ x: low[0].x + 12, y: low[0].y + low[0].h - 12 }
             let b = kovaui::Point{ x: low[0].x + low[0].w - 12, y: low[0].y + 12 }
             a.draw_line(b, 4, 0xff75e0ad)

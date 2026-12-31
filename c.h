@@ -45,6 +45,9 @@ int32_t kui_line_argb(float x1,float y1,float x2,float y2,float width,uint32_t a
 int32_t kui_gradient_argb(float x,float y,float w,float h,uint32_t from,uint32_t to,int32_t horizontal);
 int32_t kui_poly_argb(const float *xy,size_t count,int32_t closed,float width,uint32_t argb);
 int32_t kui_try_clip(float x,float y,float w,float h);
+int32_t kui_transform_push(float a,float b,float c,float d,float tx,float ty);
+int32_t kui_transform_pop(void);
+uint32_t kui_transform_depth(void);
 typedef struct KuiTextCacheStats { uint64_t hits,misses,bypasses,evictions,entries; } KuiTextCacheStats;
 KuiTextCacheStats kui_text_cache_stats(void);
 int32_t kui_text_cache_enable(int32_t enabled);
@@ -86,4 +89,5 @@ uint32_t kui_image_width(uint32_t id);
 uint32_t kui_image_height(uint32_t id);
 size_t kui_image_bytes(void);
 int32_t kui_image_draw(uint32_t id,float x,float y,float w,float h);
+int32_t kui_image_region(uint32_t id,float x,float y,float w,float h,float sx,float sy,float sw,float sh,float opacity,int32_t nearest);
 #endif

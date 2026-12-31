@@ -57,3 +57,5 @@ Version 0.24.0 acceptance: exact current selected-match replacement, validated p
 Version 0.25.0 acceptance: bounded atomic replace-all over non-overlapping original exact matches, 4096 matches max. Reconstruct affected block span once, preserve unmatched text/style and structural separators, first-selected style inheritance, no-op and no partial mutation on invalid query/cap/size/history. Native Replace all with count, one undo/redo and exact persistence; full 1 MiB profile, GUI and previous regressions; no remote publication or app migration.
 
 Version 0.26.0 acceptance: native ARGB primitives with validated finite coordinates, bounded paths, checked clip push and safe balanced legacy invalid/over-depth scopes; GPU pixel, clip depth and lifecycle QA; opaque RGB API retained.
+
+Version 0.27.0 acceptance: validated invertible affine map/composition/inverse/envelope and bounded native stack, 16 scopes, reject push/pop while clip active without mutation, reset every frame. Image source crop, opacity and interpolation with strict bounds, real GPU pixel samples and target recovery.
