@@ -23,6 +23,8 @@ pub const EVENT_CLOSE_REQUEST: i32 = 18
 pub const EVENT_POINTER_HOVER: i32 = 19
 pub const EVENT_POINTER_LEAVE: i32 = 20
 pub const EVENT_DOUBLE_CLICK: i32 = 21
+// Additive native modifier bit; Shift=1 and Ctrl=2 remain unchanged.
+pub const MOD_ALT: u32 = 4
 
 pub struct Rect {
     pub x: f32,

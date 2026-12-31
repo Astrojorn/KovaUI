@@ -259,9 +259,16 @@ int32_t kui_reset_window_graphics(uint32_t id){
 static D2D1_COLOR_F color(uint32_t rgb){
     return (D2D1_COLOR_F){((rgb>>16)&255)/255.f,((rgb>>8)&255)/255.f,(rgb&255)/255.f,1.f};
 }
+// Sample the owning message thread at dispatch, not process-global asynchronous keys.
+// Shift/Ctrl retain their public bits; Alt uses previously unused bit 2.
+static uint32_t modifier_bits(void){
+    return ((GetKeyState(VK_SHIFT)<0)?1u:0u)|
+           ((GetKeyState(VK_CONTROL)<0)?2u:0u)|
+           ((GetKeyState(VK_MENU)<0)?4u:0u);
+}
 static void signal_event_for(WindowState *w,int kind,float x,float y,int value){
     RECT r={0};GetClientRect(w->hwnd,&r);
-    queue_event((KuiEvent){kind,x,y,(r.right-r.left)*96.f/w->scale,(r.bottom-r.top)*96.f/w->scale,value,((GetKeyState(VK_SHIFT)<0)?1u:0u)|((GetKeyState(VK_CONTROL)<0)?2u:0u),w->id});
+    queue_event((KuiEvent){kind,x,y,(r.right-r.left)*96.f/w->scale,(r.bottom-r.top)*96.f/w->scale,value,modifier_bits(),w->id});
 }
 static void signal_event(int kind,float x,float y,int value){signal_event_for(current,kind,x,y,value);}
 // Cancel OS tracking and revoke queued transient samples on hide, focus loss,

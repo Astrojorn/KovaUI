@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Additive Windows MOD_ALT=4 on native event dispatch; existing Shift/Ctrl bits remain. Opt-in Canvas single-card move/resize rollback on cancellation, with spatial refit and stale release suppression; default legacy unchanged. Unit and offscreen message-thread sampler QA.
+
 - Opt-in single-line compact static labels and UIA statuses preserve full row height and use native DirectWrite vertical centering. Legacy labels retain original 3-DIP inset on all sides; no semantic or accessibility event changes. Offscreen 96/144 DPI short-row pixel QA.
 
 - Explicit UIA Text/LiveRegion labels, statuses and consumer-painted semantic text (`Ui.accessible_label/status/text`, LIVE_OFF/POLITE/ASSERTIVE). Enabled and nonfocusable, stable runtime IDs, no fake button/actions or private-label exposure; coalesced Name or LiveRegion notification after changed snapshots.

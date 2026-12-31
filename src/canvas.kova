@@ -118,6 +118,10 @@ pub struct Canvas {
     selected: u32,
     mode: i32,
     last: Point,
+    single_rollback: bool,
+    single_origin: ?Rect,
+    single_origin_id: u32,
+    single_ignore_release: bool,
     multi_enabled: bool,
     selection_flags: List<u8>,
     selection_order: List<usize>,
@@ -140,6 +144,10 @@ pub fn Canvas.new() Canvas {
         selected: 0,
         mode: 0,
         last: Point{ x: 0, y: 0 },
+        single_rollback: false,
+        single_origin: null,
+        single_origin_id: 0,
+        single_ignore_release: false,
         multi_enabled: false,
         selection_flags: List<u8>.new(),
         selection_order: List<usize>.new(),
@@ -246,9 +254,51 @@ pub fn (s: mut Canvas)->add_card(
     return true
 }
 
+// Opt-in preserves historical single-select cancellation for existing callers. The policy can only
+// change at rest; pan and multi-select retain existing behavior.
+pub fn (s: mut Canvas)->set_single_cancel_rollback(enabled: bool) bool {
+    if s.mode != 0 {
+        return false
+    }
+    s.single_rollback = enabled
+    s.single_origin = null
+    s.single_origin_id = 0
+    if !enabled {
+        s.single_ignore_release = false
+    }
+    return true
+}
+
+pub fn (s: Canvas).single_cancel_rollback() bool {
+    return s.single_rollback
+}
+
+fn (s: mut Canvas)->discard_single_origin() {
+    s.single_origin = null
+    s.single_origin_id = 0
+}
+
+fn (s: mut Canvas)->restore_single_origin() bool {
+    if !s.single_rollback || s.single_origin == null {
+        return false
+    }
+    let idx: ?usize = s.ids.get(s.single_origin_id)
+    if idx != null {
+        let bounds: Rect = s.single_origin
+        s.cards[idx].bounds = bounds
+        s->index_refit(idx)
+    }
+    s->discard_single_origin()
+    s.single_ignore_release = true
+    return true
+}
+
 pub fn (s: mut Canvas)->home() {
     if s.multi_enabled && s.mode != 0 {
         s.selection_ignore_release = true
+    }
+    if !s.multi_enabled {
+        s->restore_single_origin()
     }
     s.camera = Camera.new()
     s.mode = 0
@@ -281,6 +331,14 @@ pub fn (s: Canvas).visible_count(view: Rect) usize {
 
 pub fn (s: mut Canvas)->event(e: Event, view: Rect) bool {
     let p = Point{ x: e.x, y: e.y }
+    if !s.multi_enabled && s.single_rollback {
+        if e.kind == EVENT_POINTER_DOWN && e.value == POINTER_LEFT && view.contains(p.x, p.y) {
+            s.single_ignore_release = false
+        } else if s.mode == 0 && e.is_left_release() && s.single_ignore_release {
+            // Ignore orphan releases until a fresh accepted left press.
+            return false
+        }
+    }
     if s.multi_enabled {
         let handled: ?bool = s->multi_selection_event(e, view, p)
         if handled != null {
@@ -289,6 +347,9 @@ pub fn (s: mut Canvas)->event(e: Event, view: Rect) bool {
     }
     if e.kind == EVENT_POINTER_CANCEL {
         let changed: bool = s.mode != 0
+        if !s.multi_enabled {
+            s->restore_single_origin()
+        }
         s.mode = 0
         return changed
     }
@@ -297,6 +358,7 @@ pub fn (s: mut Canvas)->event(e: Event, view: Rect) bool {
             // Apply final pointer location before completing the drag.
             s->drag_to(p)
             s.mode = 0
+            s->discard_single_origin()
             return true
         }
         if e.is_left_release() && view.contains(p.x, p.y) {
@@ -322,6 +384,10 @@ pub fn (s: mut Canvas)->event(e: Event, view: Rect) bool {
         s.mode = 1
         let idx: ?usize = s.ids.get(s.selected)
         if idx != null {
+            if s.single_rollback {
+                s.single_origin = s.cards[idx].bounds
+                s.single_origin_id = s.selected
+            }
             let r: Rect = s.camera.project(view, s.cards[idx].bounds)
             if Rect.new(r.x + r.w - 14, r.y + r.h - 14, 14, 14).contains(p.x, p.y) {
                 s.mode = 3

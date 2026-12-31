@@ -32,12 +32,14 @@ pub fn (s: mut Canvas)->set_multi_selection(enabled: bool) bool {
     if s.multi_enabled == enabled {
         return false
     }
+    let rolled_back: bool = s->restore_single_origin()
     s.mode = 0
-    s.selection_ignore_release = false
+    s.selection_ignore_release = rolled_back
     s.multi_enabled = enabled
     s.selection_flags = List<u8>.new()
     s.selection_order = List<usize>.new()
     if enabled {
+        s.single_ignore_release = false
         s.selection_flags->reserve(s.cards.len())
         for i in 0..<s.cards.len() {
             if s.cards[i].id == s.selected {

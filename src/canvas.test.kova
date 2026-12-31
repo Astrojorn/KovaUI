@@ -112,3 +112,83 @@ test "double-click terminal release clears canvas drag without another click" {
     testing::expect(s->event(pointer(EVENT_DOUBLE_CLICK, 150, 150, POINTER_RIGHT), view))
     testing::expect(!s->event(pointer(EVENT_POINTER_MOVE, 190, 190, POINTER_RIGHT), view))
 }
+
+test "opt-in single drag cancel restores bounds and spatial index, suppresses orphan click" {
+    var s = Canvas.new()
+    s->add_card(1, Rect.new(10, 10, 100, 80), "one", 0, 0)
+    s->add_card(2, Rect.new(210, 20, 100, 80), "two", 0, 0)
+    let view = Rect.new(0, 0, 400, 300)
+    testing::expect(!s.single_cancel_rollback())
+    testing::expect(s->set_single_cancel_rollback(true))
+    s->event(pointer(EVENT_POINTER_DOWN, 20, 20, POINTER_LEFT), view)
+    testing::expect(!s->set_single_cancel_rollback(false))
+    s->event(pointer(EVENT_POINTER_MOVE, 200, 130, POINTER_LEFT), view)
+    let moved: ?Rect = s.card_bounds(1)
+    testing::expect(moved != null && moved.x == 190 && moved.y == 120)
+    testing::expect(s.hit_test(view, Point{ x: 200, y: 130 }) == 1)
+    testing::expect(s->event(pointer(EVENT_POINTER_CANCEL, 200, 130, 0), view))
+    let restored: ?Rect = s.card_bounds(1)
+    testing::expect(restored != null && restored.x == 10 && restored.y == 10 && restored.w == 100)
+    testing::expect(
+        s.hit_test(view, Point{ x: 20, y: 20 }) == 1
+        && s.hit_test(view, Point{ x: 200, y: 130 }) == 0,
+    )
+    testing::expect(!s->event(pointer(EVENT_CLICK, 230, 30, 0), view) && s.selected_id() == 1)
+    testing::expect(!s->event(pointer(EVENT_CLICK, 230, 30, 0), view) && s.selected_id() == 1)
+    s->event(pointer(EVENT_POINTER_DOWN, 230, 30, POINTER_LEFT), view)
+    s->event(pointer(EVENT_CLICK, 230, 30, 0), view)
+    testing::expect(s.selected_id() == 2)
+}
+
+test "opt-in single resize cancel and home rollback, release still commits geometry" {
+    var s = Canvas.new()
+    s->add_card(1, Rect.new(10, 10, 100, 80), "one", 0, 0)
+    let view = Rect.new(0, 0, 400, 300)
+    s->set_single_cancel_rollback(true)
+    s->event(pointer(EVENT_POINTER_DOWN, 109, 89, POINTER_LEFT), view)
+    s->event(pointer(EVENT_POINTER_MOVE, 200, 180, POINTER_LEFT), view)
+    let mid: ?Rect = s.card_bounds(1)
+    testing::expect(mid != null && mid.w == 191 && mid.h == 171)
+    s->event(pointer(EVENT_POINTER_CANCEL, 200, 180, 0), view)
+    let old: ?Rect = s.card_bounds(1)
+    testing::expect(old != null && old.w == 100 && old.h == 80)
+    s->event(pointer(EVENT_POINTER_DOWN, 109, 89, POINTER_LEFT), view)
+    s->event(pointer(EVENT_CLICK, 119, 99, 0), view)
+    let committed: ?Rect = s.card_bounds(1)
+    testing::expect(committed != null && committed.w == 110 && committed.h == 90)
+    s->event(pointer(EVENT_POINTER_DOWN, 20, 20, POINTER_LEFT), view)
+    s->event(pointer(EVENT_POINTER_MOVE, 100, 100, POINTER_LEFT), view)
+    s->home()
+    let after: ?Rect = s.card_bounds(1)
+    testing::expect(after != null && after.x == 10 && after.y == 10 && after.w == 110)
+}
+
+test "opt-in transition to multi cancels old single drag, default legacy cancellation and pan unchanged" {
+    var s = Canvas.new()
+    s->add_card(1, Rect.new(10, 10, 100, 80), "one", 0, 0)
+    let view = Rect.new(0, 0, 400, 300)
+    s->event(pointer(EVENT_POINTER_DOWN, 20, 20, POINTER_LEFT), view)
+    s->event(pointer(EVENT_POINTER_MOVE, 45, 45, POINTER_LEFT), view)
+    s->event(pointer(EVENT_POINTER_CANCEL, 45, 45, 0), view)
+    let legacy: ?Rect = s.card_bounds(1)
+    testing::expect(legacy != null && legacy.x == 35 && legacy.y == 35)
+    s->set_single_cancel_rollback(true)
+    s->event(pointer(EVENT_POINTER_DOWN, 45, 45, POINTER_LEFT), view)
+    s->event(pointer(EVENT_POINTER_MOVE, 100, 100, POINTER_LEFT), view)
+    testing::expect(s->set_multi_selection(true))
+    let saved: ?Rect = s.card_bounds(1)
+    testing::expect(saved != null && saved.x == 35 && saved.y == 35)
+    testing::expect(!s->event(pointer(EVENT_CLICK, 100, 100, 0), view) && s.selected_id() == 1)
+    s->set_multi_selection(false)
+    s->event(pointer(EVENT_POINTER_DOWN, 200, 200, POINTER_MIDDLE), view)
+    s->event(pointer(EVENT_POINTER_MOVE, 220, 240, POINTER_MIDDLE), view)
+    s->event(pointer(EVENT_POINTER_CANCEL, 220, 240, 0), view)
+    testing::expect(s.view_camera().offset().x == 20 && s.view_camera().offset().y == 40)
+}
+
+test "modifier bits remain additive and Alt does not alter legacy multi-selection operation" {
+    testing::expect(MOD_SHIFT == 1 && MOD_CTRL == 2 && MOD_ALT == 4)
+    testing::expect(selection_operation_for(MOD_ALT) == CANVAS_SELECT_REPLACE)
+    testing::expect(selection_operation_for(MOD_ALT | MOD_SHIFT) == CANVAS_SELECT_ADD)
+    testing::expect(selection_operation_for(MOD_ALT | MOD_CTRL) == CANVAS_SELECT_TOGGLE)
+}

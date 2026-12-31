@@ -5,6 +5,13 @@ if(!$Kova){$Kova=(Get-Command kova -ErrorAction Stop).Source}
 if($ClangBin){$env:Path="$ClangBin;$env:Path"}
 & $Kova test --release
 if($LASTEXITCODE){throw 'Unit tests failed'}
+# Native modifier sampler uses only a hidden noninteractive HWND and message-thread keyboard state.
+$modifierDir=Join-Path $PSScriptRoot 'dist/v0.36.0'
+New-Item -ItemType Directory -Force -Path $modifierDir | Out-Null
+& clang.exe -std=c17 -O2 -Wall -Wextra "$PSScriptRoot/qa/modifier-bits-test.c" "$PSScriptRoot/native/accessibility.c" -o "$modifierDir/modifier-bits-test.exe" -ld2d1 -ldwrite -ldxguid -lole32 -luser32 -lgdi32 -limm32 -lcomdlg32 -lwindowscodecs -luiautomationcore -loleaut32
+if($LASTEXITCODE){throw 'Modifier sampler QA compile failed'}
+& "$modifierDir/modifier-bits-test.exe"
+if($LASTEXITCODE){throw "Modifier sampler QA failed: $LASTEXITCODE"}
 if(!$SkipGpu){
   & "$PSScriptRoot/build.ps1" -Kova $Kova -ClangBin $ClangBin
   & "$PSScriptRoot/dist/v0.36.0/smoke.exe"
