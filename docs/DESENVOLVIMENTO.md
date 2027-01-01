@@ -45,3 +45,7 @@ No checkpoint KUI-18 anterior, o provider à base de snapshots passou stress 128
 5. Continuar roteiro para 1.0 (layout/docking e semântica UIA global, plataforma real verificada, documentação, gestão de recursos). Não publicar automaticamente nem alterar fluxo do Anvil de produção.
 
 Painel local: execute painel-tecnico/atualizar.ps1 para regenerar o HTML a partir de status.json, painel-tecnico/testar.ps1 para verificar schema/links/reprodução; o launcher apenas abre manualmente o HTML local. Nada de rede, WebView ou dependência no runtime KovaUI.
+
+KUI-34: TransientNotice, 1/1 focal (172 cadastrados); componente de notificações temporárias sem idle polling; consumidor dd78f93. KUI35 RangeValue em integração.
+
+KUI-35 (62118f6): Slider/RangeValue nativo real, entrada local e eventos tipados com quantizacao e guarda de owner/sessao/revisao. Validacao focal 3/3 de175 cadastrados e duas fixtures C ocultas (COM e wire). Consumidor grafico PKMS2 ac1c56b, 2/2 focais e build; ajustes reais do grafo preservam preview temporario e commit no release, sem Invoke artificial. Zoom preserva os botoes da referencia. Sem novo pacote, GUI visivel ou comparacao de performance. Ver RANGE-SLIDER.md.

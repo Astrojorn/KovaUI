@@ -124,6 +124,10 @@ pub fn (ui: Ui).publish_accessibility() {
             if w.enabled {
                 enabled = 1
             }
+            if w.kind == KIND_SLIDER {
+                ui.publish_slider_access(w, enabled)
+                continue
+            }
             if w.kind == KIND_MENU || w.kind == KIND_MENU_ITEM {
                 var submenu: i32 = 0
                 if w.menu_submenu {

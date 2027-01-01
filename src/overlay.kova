@@ -389,6 +389,14 @@ pub fn (s: mut OverlayScope)->route(ui: mut Ui, e: Event) OverlayInput {
     if e.kind == EVENT_KEY && e.value == KEY_TAB {
         return OverlayInput{ kind: OVERLAY_OWNED, action: ui->event(e), .. }
     }
+    if e.kind == EVENT_ACCESS_RANGE {
+        for w in ui.items {
+            if w.kind == KIND_SLIDER && w.id == u32(e.value) && w.interactive() {
+                return OverlayInput{ kind: OVERLAY_OWNED, content: true, .. }
+            }
+        }
+        return OverlayInput{ kind: OVERLAY_OWNED, .. }
+    }
     if e.kind == EVENT_ACCESS_TEXT {
         // Rich/plain document action must still be validated by the actual editor against native
         // geometry/serial; this only checks that the active overlay owns the field.

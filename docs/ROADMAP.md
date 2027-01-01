@@ -179,3 +179,5 @@ KUI-31: composição por parágrafo com tamanho/inset reais e UIA geometric x/ac
 KUI-32: bounded metadata-only raster dimensions WIC GetSize, consumed by PKMS local crop copy/paste without a renderer slot or full-size reencode. Next: external raster interoperability only with explicit opt-in and isolated test; no system read or DIB now. [Contract](RASTER-CLIPBOARD.md).
 
 KUI-33: bounded WIC actual aspect-fit thumbnails (max 256, first frame, no upscale) for native media galleries. PKMS current-Space proof adopted 160px thumbnails with page-scoped release and original asset validation; expand gallery indexing and benchmark matched visual interaction later. [Contract](RASTER-CLIPBOARD.md).
+
+KUI-35: actual Slider/RangeValue reusable native property and typed one-shot event, local keyboard/drag/cancel and stale owner/session/revision guards. Adopt in real graph range options (PKMS ac1c56b); use scaled integer audio/zoom only when source interaction is a genuine range. Next: isolated external UIA client, multi-DPI/keyboard and screen-reader review; no new performance claim. [Contract](RANGE-SLIDER.md).

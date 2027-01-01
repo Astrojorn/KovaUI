@@ -25,7 +25,7 @@ typedef struct IPrintDialogServices IPrintDialogServices;
 #include "text_style.h"
 #include <uiautomation.h>
 
-enum { DRAW=1, CLICK=2, KEY=3, SCROLL=4, RESIZE=5, TEXT_INPUT=6, IME_UPDATE=7, IME_COMMIT=8, POINTER_DOWN=9, POINTER_MOVE=10, POINTER_UP=11, POINTER_CANCEL=12, WINDOW_CLOSED=13, MENU=14, ACCESS_ACTION=15, ACCESS_FOCUS=16, ACCESS_TEXT=17, CLOSE_REQUEST=18, POINTER_HOVER=19, POINTER_LEAVE=20, POINTER_DOUBLE_CLICK=21, SCROLL_HORIZONTAL=22, KEY_UP=23, KEY_CANCEL=24, ACCESS_SELECT=25, ACCESS_SELECT_ADD=26, ACCESS_SELECT_REMOVE=27, ACCESS_MENU_INVOKE=28, ACCESS_MENU_EXPAND=29, ACCESS_MENU_COLLAPSE=30, ACCESS_MENU_FOCUS=31 };
+enum { DRAW=1, CLICK=2, KEY=3, SCROLL=4, RESIZE=5, TEXT_INPUT=6, IME_UPDATE=7, IME_COMMIT=8, POINTER_DOWN=9, POINTER_MOVE=10, POINTER_UP=11, POINTER_CANCEL=12, WINDOW_CLOSED=13, MENU=14, ACCESS_ACTION=15, ACCESS_FOCUS=16, ACCESS_TEXT=17, CLOSE_REQUEST=18, POINTER_HOVER=19, POINTER_LEAVE=20, POINTER_DOUBLE_CLICK=21, SCROLL_HORIZONTAL=22, KEY_UP=23, KEY_CANCEL=24, ACCESS_SELECT=25, ACCESS_SELECT_ADD=26, ACCESS_SELECT_REMOVE=27, ACCESS_MENU_INVOKE=28, ACCESS_MENU_EXPAND=29, ACCESS_MENU_COLLAPSE=30, ACCESS_MENU_FOCUS=31, ACCESS_RANGE=32 };
 #define WINDOW_LIMIT 8
 #define SPAN_BRUSH_LIMIT 8
 #define KUI_FRAME_TIMER ((UINT_PTR)0x4B55)
@@ -379,6 +379,12 @@ static LRESULT proc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
             RECT r={0};GetClientRect(h,&r);int kind=m.kind==1?ACCESS_MENU_INVOKE:m.kind==2?ACCESS_MENU_EXPAND:m.kind==3?ACCESS_MENU_COLLAPSE:ACCESS_MENU_FOCUS;
             queue_event((KuiEvent){kind,0,0,r.right*96.f/dpi,r.bottom*96.f/dpi,(int32_t)m.id,m.session,current->id});
         }}return 0;
+    }
+    case KUI_ACCESS_RANGE: {
+        uint32_t serial=(uint32_t)wp;
+        if((uint32_t)lp==current->id){uint32_t id=access_range_id(current->accessible,serial);
+            if(id){RECT r={0};GetClientRect(h,&r);queue_event((KuiEvent){ACCESS_RANGE,0,0,r.right*96.f/dpi,r.bottom*96.f/dpi,(int32_t)id,serial,current->id});}
+        }return 0;
     }
     case KUI_ACCESS_TEXT: {
         uint32_t serial=(uint32_t)wp;
@@ -844,6 +850,8 @@ int32_t kui_access_document(uint32_t id,const uint8_t *text,size_t len,const uin
 int32_t kui_access_style(uint32_t id,const uint8_t *text,size_t len,const uint8_t *style,size_t style_len){return native_input()?access_style(current->accessible,id,text,len,style,style_len):0;}
 int32_t kui_access_view(uint32_t id,float x,float y,float w,float h,float size,float scroll_x,float scroll_y,float wrap_width){return native_input()?access_view(current->accessible,id,x,y,w,h,size,scroll_x,scroll_y,wrap_width):0;}
 KuiTextAction kui_access_take(uint32_t serial,uint32_t id,const uint8_t *text,size_t len){return native_input()?access_take(current->accessible,serial,id,text,len):(KuiTextAction){0};}
+int32_t kui_access_add_range(uint32_t id,uint32_t session,uint64_t revision,const uint8_t *text,size_t len,float x,float y,float w,float h,int32_t enabled,int32_t readonly,int32_t lower,int32_t upper,int32_t step,int32_t value){return native_input()?access_add_range(current->accessible,id,session,revision,text,len,x,y,w,h,enabled,readonly,lower,upper,step,value):0;}
+KuiRangeAction kui_access_take_range(uint32_t serial,uint32_t id,uint32_t session,uint64_t revision,int32_t lower,int32_t upper,int32_t step,int32_t value){return native_input()?access_take_range(current->accessible,serial,id,session,revision,lower,upper,step,value):(KuiRangeAction){0};}
 void kui_access_commit(void){if(native_input())access_commit(current->accessible);}
 static D2D1_MATRIX_3X2_F matrix_identity(void){D2D1_MATRIX_3X2_F m={.m11=1,.m22=1};return m;}
 static int matrix_ok(D2D1_MATRIX_3X2_F m){

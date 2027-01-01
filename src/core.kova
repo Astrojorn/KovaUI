@@ -33,6 +33,7 @@ pub const EVENT_ACCESS_MENU_INVOKE: i32 = 28
 pub const EVENT_ACCESS_MENU_EXPAND: i32 = 29
 pub const EVENT_ACCESS_MENU_COLLAPSE: i32 = 30
 pub const EVENT_ACCESS_MENU_FOCUS: i32 = 31
+pub const EVENT_ACCESS_RANGE: i32 = 32
 // Only on EVENT_KEY in a key-lifecycle opt-in window: native repeat bit.
 pub const MOD_KEY_REPEAT: u32 = 8
 // Additive native modifier bit; Shift=1 and Ctrl=2 remain unchanged.

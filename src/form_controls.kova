@@ -6,10 +6,20 @@ pub struct Slider {
     increment: i32,
     current: i32,
     captured: bool,
+    capture_start: i32,
+    revision: u64,
 }
 
 pub fn Slider.percent() Slider {
-    return Slider{ lower: 0, upper: 100, increment: 5, current: 50, captured: false }
+    return Slider{
+        lower: 0,
+        upper: 100,
+        increment: 5,
+        current: 50,
+        captured: false,
+        capture_start: 50,
+        revision: 1,
+    }
 }
 
 pub fn Slider.new(lower: i32, upper: i32, step: i32, value: i32) ?Slider {
@@ -17,7 +27,15 @@ pub fn Slider.new(lower: i32, upper: i32, step: i32, value: i32) ?Slider {
     if width <= 0 || width > 1000000 || step <= 0 || width % i64(step) != 0 {
         return null
     }
-    var s = Slider{ lower: lower, upper: upper, increment: step, current: lower, captured: false }
+    var s = Slider{
+        lower: lower,
+        upper: upper,
+        increment: step,
+        current: lower,
+        captured: false,
+        capture_start: lower,
+        revision: 1,
+    }
     s->set_value(value)
     return s
 }
@@ -49,6 +67,13 @@ pub fn (s: mut Slider)->set_value(value: i32) bool {
     let next: i32 = i32(snap)
     let changed: bool = next != s.current
     s.current = next
+    if changed && s.revision != 0 {
+        if s.revision == 0xffffffffffffffff {
+            s.revision = 0
+        } else {
+            s.revision += 1
+        }
+    }
     return changed
 }
 
@@ -76,6 +101,7 @@ pub fn (s: mut Slider)->begin(track: Rect, p: Point) bool {
     if !track.contains(p.x, p.y) || track.w <= 0 {
         return false
     }
+    s.capture_start = s.current
     s.captured = true
     s->set_fraction((p.x - track.x) / track.w)
     return true
@@ -90,6 +116,31 @@ pub fn (s: mut Slider)->drag(track: Rect, p: Point) bool {
 
 pub fn (s: mut Slider)->stop() {
     s.captured = false
+}
+
+pub fn (s: mut Slider)->cancel() bool {
+    if !s.captured {
+        return false
+    }
+    let start: i32 = s.capture_start
+    s.captured = false
+    return s->set_value(start)
+}
+
+pub fn (s: Slider).minimum() i32 {
+    return s.lower
+}
+
+pub fn (s: Slider).maximum() i32 {
+    return s.upper
+}
+
+pub fn (s: Slider).step() i32 {
+    return s.increment
+}
+
+pub fn (s: Slider).value_revision() u64 {
+    return s.revision
 }
 
 pub struct ChoiceSelect {

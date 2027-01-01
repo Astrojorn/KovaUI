@@ -10,6 +10,7 @@
 #define KUI_ACCESS_SELECT_ADD (WM_APP+45)
 #define KUI_ACCESS_SELECT_REMOVE (WM_APP+46)
 #define KUI_ACCESS_MENU_REQUEST (WM_APP+47)
+#define KUI_ACCESS_RANGE (WM_APP+48)
 typedef struct MenuRequest {uint32_t id,session;int kind;} MenuRequest;
 #include "../c.h"
 typedef struct AccessibleState AccessibleState;
@@ -33,6 +34,9 @@ int access_rich_geometry(AccessibleState *s,uint32_t id,const uint8_t *text,size
 uint32_t access_action_id(AccessibleState *s,uint32_t serial);
 KuiTextAction access_take(AccessibleState *s,uint32_t serial,uint32_t id,const uint8_t *text,size_t len);
 KuiTextAction access_take_rich(AccessibleState *s,uint32_t serial,uint32_t id,const uint8_t *text,size_t len,uint64_t geometry_key);
+int access_add_range(AccessibleState *s,uint32_t id,uint32_t session,uint64_t revision,const uint8_t *text,size_t len,float x,float y,float w,float h,int enabled,int readonly,int32_t lower,int32_t upper,int32_t step,int32_t value);
+uint32_t access_range_id(AccessibleState *s,uint32_t serial);
+KuiRangeAction access_take_range(AccessibleState *s,uint32_t serial,uint32_t id,uint32_t session,uint64_t revision,int32_t lower,int32_t upper,int32_t step,int32_t value);
 void access_commit(AccessibleState *s);
 int access_enabled(AccessibleState *s,uint32_t id,int invoke);
 LRESULT access_getobject(AccessibleState *s,WPARAM wp,LPARAM lp);

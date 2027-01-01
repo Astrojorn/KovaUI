@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- KUI-35: native Slider RangeValue control, integer quantization, keyboard/pointer/cancel, typed guarded owner-thread action; no fabricated Invoke/Value. 3/3 focused model tests, two native hidden provider/wire fixtures, toolkit release build. [Contract](docs/RANGE-SLIDER.md).
+
+- KUI-34: TransientNotice one-shot lifetime without periodic idle polling; check and 1/1 focused model test. docs/TRANSIENT-NOTICE.md.
+
 - KUI-29: reusable ActionIdSequence for non-recycled dynamic semantic row IDs and stale-event rejection; 2/2 focused model/UI dispatch tests. See docs/ACTION-ID-SEQUENCE.md.
 
 - Development checkpoint KUI-28 6e17749, source version 0.36.0: Kova check + C17 native compile and two hidden owned-window focal cursor tests. No new model tests executed; prior KUI-27 3/3 focal and KUI-22 155/155 full not repeated. [Validation](docs/VALIDATION-UNRELEASED.md) and [panel](painel-tecnico/index.html); no new release or performance claim.

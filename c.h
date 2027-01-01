@@ -34,6 +34,9 @@ int32_t kui_access_style(uint32_t id,const uint8_t *text,size_t len,const uint8_
 int32_t kui_access_view(uint32_t id,float x,float y,float w,float h,float size,float scroll_x,float scroll_y,float wrap_width);
 typedef struct KuiTextAction { int32_t kind; uint32_t left,right; } KuiTextAction;
 KuiTextAction kui_access_take(uint32_t serial,uint32_t id,const uint8_t *text,size_t len);
+typedef struct KuiRangeAction { int32_t valid,value; } KuiRangeAction;
+int32_t kui_access_add_range(uint32_t id,uint32_t session,uint64_t revision,const uint8_t *text,size_t len,float x,float y,float w,float h,int32_t enabled,int32_t readonly,int32_t lower,int32_t upper,int32_t step,int32_t value);
+KuiRangeAction kui_access_take_range(uint32_t serial,uint32_t id,uint32_t session,uint64_t revision,int32_t lower,int32_t upper,int32_t step,int32_t value);
 void kui_access_commit(void);
 int32_t kui_open(const char *title, int32_t width, int32_t height);
 int32_t kui_host_attach(size_t hwnd);

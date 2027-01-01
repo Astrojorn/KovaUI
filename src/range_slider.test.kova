@@ -1,0 +1,139 @@
+import std::testing
+
+fn slider_test_event(kind: i32, x: f32, y: f32, value: i32, mods: u32) Event {
+    return Event{ kind: kind, x: x, y: y, width: 150, height: 40, value: value, mods: mods }
+}
+
+test "slider real model quantization revision and drag cancellation" {
+    var s: Slider = Slider.new(-15, 105, 5, 10) ?? Slider.percent()
+    testing::expect(s.minimum() == -15 && s.maximum() == 105 && s.step() == 5 && s.value() == 10)
+    let rev: u64 = s.value_revision()
+    testing::expect(!s->set_value(11) && s.value_revision() == rev)
+    testing::expect(s->set_value(13) && s.value() == 15 && s.value_revision() > rev)
+    let track = Rect.new(0, 0, 100, 20)
+    let down: SliderInput = s->local_event(
+        slider_test_event(EVENT_POINTER_DOWN, 75, 10, POINTER_LEFT, 0),
+        track,
+        true,
+        true,
+        true,
+        false,
+    )
+    testing::expect(down.owned && down.changed && s.dragging() && s.value() == 75)
+    let move: SliderInput = s->local_event(
+        slider_test_event(EVENT_POINTER_MOVE, 20, 10, 0, 0),
+        track,
+        true,
+        true,
+        true,
+        false,
+    )
+    testing::expect(move.owned && move.changed && s.value() == 10)
+    let canceled: SliderInput = s->local_event(
+        slider_test_event(EVENT_POINTER_CANCEL, 0, 0, 0, 0),
+        track,
+        true,
+        false,
+        true,
+        false,
+    )
+    testing::expect(
+        canceled.owned && canceled.changed && canceled.finished && s.value() == 15 && !s.dragging(),
+    )
+}
+
+test "slider registered real control uses keyboard and rejects generic invoke" {
+    var s: Slider = Slider.percent()
+    var ui = Ui.new()
+    let bounds = Rect.new(0, 0, 100, 24)
+    testing::expect(ui->custom_slider(7, bounds, "Volume", s, 41, true, false))
+    testing::expect(!ui->slider(7, bounds, "Duplicate", s, 41, true, false))
+    testing::expect(!ui->slider(8, bounds, "No session", s, 0, true, false))
+    testing::expect(ui.control_state(7).enabled && ui.control_state(7).custom_painted)
+    let down: SliderInput = ui->slider_event(
+        7,
+        41,
+        mut s,
+        slider_test_event(EVENT_POINTER_DOWN, 72, 12, POINTER_LEFT, 0),
+        true,
+        true,
+        false,
+    )
+    testing::expect(down.owned && down.changed && s.value() == 70 && ui.focus_id() == 7)
+    let up: SliderInput = ui->slider_event(
+        7,
+        41,
+        mut s,
+        slider_test_event(EVENT_POINTER_UP, 72, 12, POINTER_LEFT, 0),
+        true,
+        true,
+        false,
+    )
+    testing::expect(up.owned && up.finished && !s.dragging())
+    testing::expect(ui->event(slider_test_event(EVENT_CLICK, 72, 12, 0, 0)).id == 0)
+    testing::expect(ui->event(slider_test_event(EVENT_ACCESS_ACTION, 0, 0, 7, 0)).id == 0)
+    let keyboard_result: SliderInput = ui->slider_event(
+        7,
+        41,
+        mut s,
+        slider_test_event(EVENT_KEY, 0, 0, 37, 0),
+        false,
+        true,
+        false,
+    )
+    testing::expect(keyboard_result.owned && keyboard_result.changed && s.value() == 65)
+    ui->slider_event(7, 41, mut s, slider_test_event(EVENT_KEY, 0, 0, 36, 0), false, true, false)
+    testing::expect(s.value() == 0)
+    ui->slider_event(7, 41, mut s, slider_test_event(EVENT_KEY, 0, 0, 33, 0), false, true, false)
+    testing::expect(s.value() == 50)
+    let ro: SliderInput = ui->slider_event(
+        7,
+        41,
+        mut s,
+        slider_test_event(EVENT_KEY, 0, 0, 35, 0),
+        false,
+        true,
+        true,
+    )
+    testing::expect(!ro.changed && s.value() == 50)
+    let wrong: SliderInput = ui->slider_event(
+        7,
+        42,
+        mut s,
+        slider_test_event(EVENT_KEY, 0, 0, 35, 0),
+        false,
+        true,
+        false,
+    )
+    testing::expect(!wrong.owned && s.value() == 50)
+    let fake_serial: SliderInput = ui->slider_event(
+        7,
+        41,
+        mut s,
+        slider_test_event(EVENT_ACCESS_RANGE, 0, 0, 7, 999),
+        false,
+        true,
+        false,
+    )
+    testing::expect(fake_serial.owned && !fake_serial.changed && s.value() == 50)
+}
+
+test "overlay routes only actual typed range requests to registered slider" {
+    var ui = Ui.new()
+    let r = Rect.new(0, 0, 160, 100)
+    var scope = OverlayScope.new()
+    ui->button(1, r, "anchor", true)
+    testing::expect(scope->open(mut ui, 7, true))
+    testing::expect(scope->begin_layout(mut ui, r, r))
+    let s: Slider = Slider.percent()
+    testing::expect(ui->slider(7, Rect.new(10, 10, 120, 40), "Volume", s, 41, true, false))
+    testing::expect(scope->finish_layout(mut ui))
+    let ok: OverlayInput = scope->route(mut ui, slider_test_event(EVENT_ACCESS_RANGE, 0, 0, 7, 100))
+    testing::expect(ok.kind == OVERLAY_OWNED && ok.content && ok.action.id == 0)
+    let stale: OverlayInput = scope->route(
+        mut ui,
+        slider_test_event(EVENT_ACCESS_RANGE, 0, 0, 1, 100),
+    )
+    testing::expect(stale.kind == OVERLAY_OWNED && !stale.content && stale.action.id == 0)
+    testing::expect(scope->close(mut ui))
+}

@@ -26,6 +26,7 @@ const KIND_LIST: i32 = 11
 const KIND_LIST_ITEM: i32 = 12
 const KIND_MENU: i32 = 13
 const KIND_MENU_ITEM: i32 = 14
+const KIND_SLIDER: i32 = 15
 
 pub struct Theme {
     pub background: u32,
@@ -123,6 +124,7 @@ pub struct Ui {
     focused: u32,
     focused_menu_session: u32,
     rich_views: List<RichAccessView>,
+    range_views: List<SliderAccessView>,
 }
 
 pub fn Ui.new() Ui {
@@ -131,6 +133,7 @@ pub fn Ui.new() Ui {
         focused: 0,
         focused_menu_session: 0,
         rich_views: List<RichAccessView>.new(),
+        range_views: List<SliderAccessView>.new(),
     }
 }
 
@@ -139,6 +142,7 @@ pub fn Ui.new() Ui {
 pub fn (ui: mut Ui)->clear() {
     ui.items->clear()
     ui.rich_views->clear()
+    ui.range_views->clear()
 }
 
 pub fn (ui: mut Ui)->focus(id: u32) bool {
@@ -178,6 +182,7 @@ fn (w: Widget).control_kind() bool {
         || w.kind == KIND_TAB_ITEM
         || w.kind == KIND_LIST_ITEM
         || w.kind == KIND_MENU_ITEM
+        || w.kind == KIND_SLIDER
     )
 }
 
@@ -218,6 +223,7 @@ fn (ui: mut Ui)->add(
             || kind == KIND_LIST_ITEM
             || kind == KIND_MENU
             || kind == KIND_MENU_ITEM
+            || kind == KIND_SLIDER
             || (kind == KIND_LABEL && id != 0)
         )
         && (id == 0 || ui.has_id(id))
@@ -487,6 +493,7 @@ pub fn (ui: mut Ui)->set_custom_paint(id: u32, custom: bool) bool {
                 ui.items[i].kind == KIND_BUTTON
                 || ui.items[i].kind == KIND_CHECK
                 || ui.items[i].kind == KIND_TOGGLE
+                || ui.items[i].kind == KIND_SLIDER
             )
         ) {
             if custom && ui.items[i].text.len() == 0 {
@@ -868,6 +875,9 @@ pub fn (ui: mut Ui)->focus_next(reverse: bool) bool {
 }
 
 pub fn (ui: mut Ui)->event(e: Event) Action {
+    if e.kind == EVENT_ACCESS_RANGE {
+        return Action{ .. }
+    }
     if (
         e.kind == EVENT_ACCESS_MENU_INVOKE
         || e.kind == EVENT_ACCESS_MENU_EXPAND
@@ -895,6 +905,7 @@ pub fn (ui: mut Ui)->event(e: Event) Action {
                     || (
                         e.kind == EVENT_ACCESS_ACTION
                         && w.kind != KIND_FIELD
+                        && w.kind != KIND_SLIDER
                         && w.kind != KIND_TAB_ITEM
                         && w.kind != KIND_LIST_ITEM
                     )
@@ -921,6 +932,9 @@ pub fn (ui: mut Ui)->event(e: Event) Action {
                 let id: u32 = w.id
                 ui.focused = id
                 ui.focused_menu_session = w.menu_session
+                if w.kind == KIND_SLIDER {
+                    return Action{ redraw: true, .. }
+                }
                 return Action{ id: id, redraw: true }
             }
         }
@@ -939,6 +953,7 @@ pub fn (ui: mut Ui)->event(e: Event) Action {
                 && w.menu_session == ui.focused_menu_session
                 && w.interactive()
                 && w.kind != KIND_FIELD
+                && w.kind != KIND_SLIDER
             ) {
                 return Action{ id: w.id, redraw: true }
             }
@@ -964,6 +979,10 @@ fn (w: Widget).paint(t: Theme, focus: bool) {
         return
     }
     if w.kind == KIND_FIELD || w.custom_painted {
+        return
+    }
+    if w.kind == KIND_SLIDER {
+        w.paint_slider(t, focus)
         return
     }
     if w.kind == KIND_PANEL {

@@ -1,0 +1,330 @@
+import c
+import std::math
+
+struct SliderAccessView {
+    id: u32,
+    session: u32,
+    revision: u64,
+    lower: i32,
+    upper: i32,
+    step: i32,
+    value: i32,
+    readonly: bool,
+}
+
+pub struct SliderInput {
+    pub owned: bool,
+    pub changed: bool,
+    pub finished: bool,
+}
+
+fn slider_input(owned: bool, changed: bool, finished: bool) SliderInput {
+    return SliderInput{ owned: owned, changed: changed, finished: finished }
+}
+
+fn (bounds: Rect).slider_track() Rect {
+    return Rect.new(bounds.x + 8, bounds.y + bounds.h / 2 + 3, bounds.w - 16, 8)
+}
+
+fn (s: Slider).access_view(id: u32, session: u32, readonly: bool) SliderAccessView {
+    return SliderAccessView{
+        id: id,
+        session: session,
+        revision: s.revision,
+        lower: s.lower,
+        upper: s.upper,
+        step: s.increment,
+        value: s.current,
+        readonly: readonly,
+    }
+}
+
+// Caller owns Slider and session identity. A replacement control must use a fresh nonzero session.
+// Ui stores only a value snapshot, never a mutable model pointer.
+pub fn (ui: mut Ui)->slider(
+    id: u32,
+    bounds: Rect,
+    name: String,
+    s: Slider,
+    session: u32,
+    enabled: bool,
+    readonly: bool,
+) bool {
+    if (
+        id == 0
+        || id > 0x7fffffff
+        || session == 0
+        || session > 0x7fffffff
+        || name == ""
+        || name.len() > 4096
+        || name.contains("\0")
+        || !math::is_finite(bounds.x)
+        || !math::is_finite(bounds.y)
+        || !math::is_finite(bounds.x + bounds.w)
+        || !math::is_finite(bounds.y + bounds.h)
+        || !math::is_finite(bounds.w)
+        || !math::is_finite(bounds.h)
+        || bounds.w <= 0
+        || bounds.h <= 0
+        || s.revision == 0
+        || !ui->add(KIND_SLIDER, id, bounds, name.clone(), enabled, false, s.fraction())
+    ) {
+        return false
+    }
+    ui.items[ui.items.len() - 1].value = "${s.value()}"
+    ui.range_views->push(s.access_view(id, session, readonly))
+    return true
+}
+
+pub fn (ui: mut Ui)->custom_slider(
+    id: u32,
+    bounds: Rect,
+    name: String,
+    s: Slider,
+    session: u32,
+    enabled: bool,
+    readonly: bool,
+) bool {
+    if !ui->slider(id, bounds, name, s, session, enabled, readonly) {
+        return false
+    }
+    ui->set_custom_paint(id, true)
+    return true
+}
+
+fn (ui: Ui).range_view(id: u32) ?SliderAccessView {
+    for item in ui.range_views {
+        if item.id == id {
+            return item
+        }
+    }
+    return null
+}
+
+#c(thread_bound)
+fn (ui: Ui).publish_slider_access(w: Widget, enabled: i32) {
+    let view: ?SliderAccessView = ui.range_view(w.id)
+    if view == null {
+        return
+    }
+    var ro: i32 = 0
+    if view.readonly {
+        ro = 1
+    }
+    c::kui_access_add_range(
+        w.id,
+        view.session,
+        view.revision,
+        w.text.bytes(),
+        w.text.len(),
+        w.bounds.x,
+        w.bounds.y,
+        w.bounds.w,
+        w.bounds.h,
+        enabled,
+        ro,
+        view.lower,
+        view.upper,
+        view.step,
+        view.value,
+    )
+}
+
+fn (w: Widget).paint_slider(t: Theme, focused: bool) {
+    let bounds: Rect = w.bounds
+    let track: Rect = bounds.slider_track()
+    if focused {
+        bounds.stroke(5, 1, t.accent)
+    }
+    var color: u32 = t.text
+    if !w.enabled {
+        color = t.muted
+    }
+    Rect.new(bounds.x + 4, bounds.y + 1, bounds.w - 8, bounds.h / 2).label(
+        "${w.text}: ${w.value}",
+        12,
+        color,
+        false,
+    )
+    if track.w > 0 {
+        track.fill(4, t.border)
+        let x: f32 = track.x + track.w * w.fraction
+        Rect.new(track.x, track.y, track.w * w.fraction, track.h).fill(4, t.accent)
+        Rect.new(x - 5, track.y - 1, 10, 10).fill(5, color)
+    }
+}
+
+// Consume the typed native serial exactly once against the caller's live model revision and
+// descriptor. A stale queued request is never a generic button invocation.
+#c(thread_bound)
+pub fn (s: mut Slider)->access_action(
+    input: Event,
+    id: u32,
+    session: u32,
+    enabled: bool,
+    readonly: bool,
+) SliderInput {
+    if input.kind != EVENT_ACCESS_RANGE || input.value != i32(id) {
+        return slider_input(false, false, false)
+    }
+    let a: c::KuiRangeAction = c::kui_access_take_range(
+        input.mods,
+        id,
+        session,
+        s.revision,
+        s.lower,
+        s.upper,
+        s.increment,
+        s.current,
+    )
+    if a.valid != 1 || !enabled || readonly {
+        return slider_input(true, false, false)
+    }
+    return slider_input(true, s->set_value(a.value), true)
+}
+
+// Handle local keyboard/pointer actions using the same quantization as native RangeValue.
+pub fn (s: mut Slider)->local_event(
+    input: Event,
+    track: Rect,
+    focused: bool,
+    captured: bool,
+    enabled: bool,
+    readonly: bool,
+) SliderInput {
+    if !enabled || readonly {
+        if s.captured {
+            return slider_input(true, s->cancel(), true)
+        }
+        return slider_input(false, false, false)
+    }
+    if (
+        s.captured
+        && (
+            input.kind == EVENT_POINTER_CANCEL
+            || input.kind == EVENT_KEY_CANCEL
+            || input.kind == EVENT_RESIZE
+            || (input.kind == EVENT_KEY && input.value == 27)
+            || (input.kind == EVENT_POINTER_MOVE && !captured)
+        )
+    ) {
+        return slider_input(true, s->cancel(), true)
+    }
+    if (
+        input.kind == EVENT_POINTER_DOWN
+        && input.value == POINTER_LEFT
+        && track.contains(input.x, input.y)
+    ) {
+        let before: i32 = s.current
+        if s->begin(track, Point{ x: input.x, y: input.y }) {
+            return slider_input(true, before != s.current, false)
+        }
+    }
+    if s.captured && input.kind == EVENT_POINTER_MOVE {
+        return slider_input(true, s->drag(track, Point{ x: input.x, y: input.y }), false)
+    }
+    if (
+        s.captured
+        && (
+            (input.kind == EVENT_POINTER_UP && input.value == POINTER_LEFT)
+            || input.is_left_release()
+        )
+    ) {
+        let changed: bool = s->drag(track, Point{ x: input.x, y: input.y })
+        s->stop()
+        return slider_input(true, changed, true)
+    }
+    if focused && input.kind == EVENT_KEY {
+        if input.value == 37 || input.value == 40 {
+            return slider_input(true, s->adjust(-1), true)
+        }
+        if input.value == 38 || input.value == 39 {
+            return slider_input(true, s->adjust(1), true)
+        }
+        if input.value == 36 {
+            let minimum: i32 = s.lower
+            return slider_input(true, s->set_value(minimum), true)
+        }
+        if input.value == 35 {
+            let maximum: i32 = s.upper
+            return slider_input(true, s->set_value(maximum), true)
+        }
+        if input.value == 33 {
+            return slider_input(true, s->adjust(10), true)
+        }
+        if input.value == 34 {
+            return slider_input(true, s->adjust(-10), true)
+        }
+    }
+    return slider_input(false, false, false)
+}
+
+// Dispatch against the actually registered slider; no value is applied to another ID/session.
+#c(thread_bound)
+pub fn (ui: mut Ui)->slider_event(
+    id: u32,
+    session: u32,
+    s: mut Slider,
+    input: Event,
+    captured: bool,
+    current_enabled: bool,
+    current_readonly: bool,
+) SliderInput {
+    let view: ?SliderAccessView = ui.range_view(id)
+    if (
+        view == null
+        || view.session != session
+        || view.lower != s.lower
+        || view.upper != s.upper
+        || view.step != s.increment
+    ) {
+        if input.kind == EVENT_ACCESS_RANGE && input.value == i32(id) {
+            return s->access_action(input, id, session, false, true)
+        }
+        if s.dragging() {
+            return slider_input(true, s->cancel(), true)
+        }
+        return slider_input(false, false, false)
+    }
+    var item_index: ?usize = null
+    for i in 0..<ui.items.len() {
+        if ui.items[i].id == id && ui.items[i].kind == KIND_SLIDER {
+            item_index = i
+            break
+        }
+    }
+    if item_index == null {
+        return slider_input(false, false, false)
+    }
+    let w: Widget = ui.items[item_index]
+    if input.kind == EVENT_ACCESS_RANGE {
+        return s->access_action(
+            input,
+            id,
+            session,
+            w.enabled && current_enabled,
+            view.readonly || current_readonly,
+        )
+    }
+    var track: Rect = w.bounds
+    if !w.custom_painted {
+        track = w.bounds.slider_track()
+    }
+    let enabled: bool = w.enabled && current_enabled
+    if (
+        input.kind == EVENT_POINTER_DOWN
+        && input.value == POINTER_LEFT
+        && track.contains(input.x, input.y)
+        && enabled
+    ) {
+        ui->focus(id)
+    }
+    return s->local_event(
+        input,
+        track,
+        ui.focus_id() == id,
+        captured,
+        enabled,
+        view.readonly || current_readonly,
+    )
+}

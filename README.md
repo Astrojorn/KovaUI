@@ -2,9 +2,9 @@
 
 A small experimental native desktop UI toolkit for the [Kova language](https://github.com/kovalang-org/kova). Kova owns geometry, event handling and application state; a platform adapter draws directly through Windows Direct2D and DirectWrite. No Chromium, WebView, Electron or browser runtime.
 
-**v0.36.0 - technical preview.** Windows 11 x64, Kova 0.3.3. This is a foundation, not a complete GPUI or Blood UI replacement.
+**v0.36.0 - technical preview.** Windows 11 x64; historical validation used Kova 0.3.3, and this checkpoint was rebuilt with 0.4.0. This is a foundation, not a complete GPUI or Blood UI replacement.
 
-**Public source checkpoint KUI-33 (5fabb60):** bounded WIC aspect-fit raster thumbnails, check + 1/1 focused release test and extended headless exact-pixel/crop/metadata fixture. No visible GUI, global clipboard or full-suite rerun. See the [raster contract](docs/RASTER-CLIPBOARD.md), [technical dashboard (PT-BR)](painel-tecnico/index.html), [development status](docs/DESENVOLVIMENTO.md), and [current validation](docs/VALIDATION-UNRELEASED.md). The most recent downloadable tagged release is v0.33.0. This is a source-only checkpoint; example binaries built from earlier checkpoints do not represent this source.
+**Public source checkpoint KUI-35:** one-shot transient notices and guarded native integer sliders with UIA RangeValue. This source was independently rebuilt with Kova 0.4.0: 175/175 release tests, hidden provider/event fixtures, and all example builds passed. No visible GUI or global clipboard test. See the [slider contract](docs/RANGE-SLIDER.md), [technical dashboard (PT-BR)](painel-tecnico/index.html), [development status](docs/DESENVOLVIMENTO.md), and [current validation](docs/VALIDATION-UNRELEASED.md). The most recent downloadable tagged release remains v0.33.0; this checkpoint is source only, without a new packaged binary or tag.
 
 ## Try the examples
 
