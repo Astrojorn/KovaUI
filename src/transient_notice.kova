@@ -1,0 +1,56 @@
+// Pure monotonic one-shot notice state. Observe a changed application message, not every paint;
+// re-observing the same message never keeps a toast alive. The host composes remaining_ms with its
+// existing schedule_frame deadlines, so this adds no periodic idle wake.
+pub struct TransientNotice {
+    previous: String,
+    text: String,
+    deadline: i64,
+}
+
+pub fn TransientNotice.new() TransientNotice {
+    return TransientNotice{ previous: "", text: "", deadline: 0 }
+}
+
+pub fn (n: mut TransientNotice)->observe(message: String, monotonic_ms: i64, duration_ms: u32) {
+    if message == n.previous {
+        return
+    }
+    n.previous = message.clone()
+    n.text = ""
+    n.deadline = 0
+    if (
+        message == ""
+        || monotonic_ms < 0
+        || duration_ms == 0
+        || duration_ms > 60000
+        || monotonic_ms > 9223372036854775807 - i64(duration_ms)
+    ) {
+        return
+    }
+    n.text = message.clone()
+    n.deadline = monotonic_ms + i64(duration_ms)
+}
+
+pub fn (n: TransientNotice).visible(monotonic_ms: i64) String {
+    if n.text == "" || monotonic_ms < 0 || monotonic_ms >= n.deadline {
+        return ""
+    }
+    return n.text.clone()
+}
+
+pub fn (n: TransientNotice).remaining_ms(monotonic_ms: i64) u32 {
+    if n.text == "" || monotonic_ms < 0 || monotonic_ms >= n.deadline {
+        return 0
+    }
+    let remaining: i64 = n.deadline - monotonic_ms
+    if remaining > 60000 {
+        return 0
+    }
+    return u32(remaining)
+}
+
+pub fn (n: mut TransientNotice)->clear() {
+    n.previous = ""
+    n.text = ""
+    n.deadline = 0
+}

@@ -2,7 +2,11 @@
 
 ## Unreleased
 
-- Development checkpoint KUI-27 1754156, source version 0.36.0: 3/3 focused release of 165 registered (162 +3) on branch de77fb6, check; PKMS 04ceb99 Space picker/create check/build and 2/2 focal. Prior KUI-26 hidden native Menu provider and last full KUI-22 155/155 retained, no full suite rerun. [Validation](docs/VALIDATION-UNRELEASED.md) and [panel](painel-tecnico/index.html); no new release or performance claim.
+- KUI-29: reusable ActionIdSequence for non-recycled dynamic semantic row IDs and stale-event rejection; 2/2 focused model/UI dispatch tests. See docs/ACTION-ID-SEQUENCE.md.
+
+- Development checkpoint KUI-28 6e17749, source version 0.36.0: Kova check + C17 native compile and two hidden owned-window focal cursor tests. No new model tests executed; prior KUI-27 3/3 focal and KUI-22 155/155 full not repeated. [Validation](docs/VALIDATION-UNRELEASED.md) and [panel](painel-tecnico/index.html); no new release or performance claim.
+
+- Native opt-in `window_cursor_shape` in owned HWND, ten standard shared cursor shapes and client WM_SETCURSOR, invalid/borrowed/drawing refusal, per-window state/reset. No global hooks, movement or focus transfer. [Contract](docs/CURSOR-SHAPE.md).
 
 - Opt-in `OverlayScope`: finite centered/anchored geometry, active registry/accessibility exclusion, confined keyboard focus, press/release guard, dismiss request and return focus. One layer per Ui; host commits, native Window/Dialog provider and stack support not implied. [Contract](docs/OVERLAY-SCOPE.md).
 

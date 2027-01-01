@@ -278,3 +278,21 @@ pub fn (ui: Ui).publish_accessibility() {
     }
     c::kui_access_commit()
 }
+
+pub const CURSOR_ARROW: i32 = 0
+pub const CURSOR_TEXT: i32 = 1
+pub const CURSOR_CROSSHAIR: i32 = 2
+pub const CURSOR_HAND: i32 = 3
+pub const CURSOR_MOVE: i32 = 4
+pub const CURSOR_SIZE_WE: i32 = 5
+pub const CURSOR_SIZE_NS: i32 = 6
+pub const CURSOR_SIZE_NWSE: i32 = 7
+pub const CURSOR_SIZE_NESW: i32 = 8
+pub const CURSOR_NOT_ALLOWED: i32 = 9
+
+// Set this owned window's client cursor, not the global pointer or another app's cursor. Use arrow
+// to reset; call on input/gesture changes, outside an active frame.
+#c(thread_bound)
+pub fn window_cursor_shape(id: u32, shape: i32) bool {
+    return c::kui_window_cursor_shape(id, shape) == 1
+}

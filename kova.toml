@@ -3,5 +3,5 @@ version = "0.36.0"
 targets = ["windows-x86_64"]
 
 [c]
-sources = ["native/win32.c", "native/accessibility.c", "native/plain_clipboard_win.c"]
+sources = ["native/win32.c", "native/accessibility.c", "native/plain_clipboard_win.c", "native/raster_clipboard_win.c"]
 libs = ["d2d1", "dwrite", "dxguid", "ole32", "user32", "gdi32", "imm32", "comdlg32", "windowscodecs", "uiautomationcore", "oleaut32"]

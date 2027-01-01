@@ -81,6 +81,49 @@ fn exercise() u8 {
     if !layout->release() || layout.measure().valid || kovaui::resource_stats().layouts != start {
         return 16
     }
+    let mixed: ?kovaui::ParagraphSpanLayout = kovaui::ParagraphSpanLayout.create_styled(
+        "H\nitem",
+        [],
+        [],
+        [],
+        [
+            kovaui::SpanParagraphStyle{ size: 24, indent: 0 },
+            kovaui::SpanParagraphStyle{ size: 14, indent: 20 },
+        ],
+        16,
+        100,
+    )
+    if mixed == null {
+        return 21
+    }
+    var styled: kovaui::ParagraphSpanLayout = mixed.clone()
+    let title: kovaui::SpanCaret = styled.caret(0)
+    let item: kovaui::SpanCaret = styled.caret(2)
+    let at: kovaui::SpanHit = styled.hit(item.x + 0.1, item.y + item.height / 2)
+    let margin: kovaui::SpanHit = styled.hit(4, item.y + item.height / 2)
+    if (
+        !title.valid
+        || !item.valid
+        || item.x < 19.9
+        || title.height <= item.height
+        || item.y <= title.y
+        || !at.valid
+        || at.offset != 2
+        || margin.inside
+        || !styled.prepare_access()
+    ) {
+        styled->release()
+        return 22
+    }
+    let selected: kovaui::SpanSelectionResult = styled.selection(2, 6, mut output, mut scratch)
+    let r: ?kovaui::SpanRangeRect = output.entry(0)
+    if !selected.valid || r == null || r.bounds.x < 19.9 || r.bounds.y < item.y {
+        styled->release()
+        return 23
+    }
+    if !styled->release() || kovaui::resource_stats().layouts != start {
+        return 24
+    }
     // Exhaust the shared 64 slots; partial composite construction must release its first row.
     var handles = List<u32>.new()
     for _ in 0..<(kovaui::TEXT_SPAN_MAX_LAYOUTS - 1) {

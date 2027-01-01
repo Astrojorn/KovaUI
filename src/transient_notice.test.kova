@@ -1,0 +1,20 @@
+import std::testing
+
+test "monotonic notice expires without repaint extension or idle wake" {
+    var toast = TransientNotice.new()
+    testing::expect(toast.remaining_ms(0) == 0 && toast.visible(0) == "")
+    toast->observe("First", 100, 3200)
+    testing::expect(toast.visible(100) == "First" && toast.remaining_ms(100) == 3200)
+    toast->observe("First", 3200, 3200)
+    testing::expect(toast.visible(3299) == "First" && toast.remaining_ms(3299) == 1)
+    testing::expect(toast.visible(3300) == "" && toast.remaining_ms(3300) == 0)
+    toast->observe("Second", 3500, 3200)
+    testing::expect(toast.remaining_ms(3500) == 3200)
+    toast->observe("", 3600, 3200)
+    testing::expect(toast.visible(3600) == "" && toast.remaining_ms(3600) == 0)
+    toast->observe("Invalid", 9223372036854775800, 3200)
+    testing::expect(toast.remaining_ms(9223372036854775800) == 0)
+    toast->clear()
+    toast->observe("First", 4000, 100)
+    testing::expect(toast.visible(4099) == "First" && toast.remaining_ms(4100) == 0)
+}

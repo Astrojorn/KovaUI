@@ -230,9 +230,9 @@ int32_t kui_access_rich_view(uint32_t id,const uint8_t *text,size_t len,const Ku
     size_t nc=0,nr=0,last=0;float expected_y=0;uint64_t key=1469598103934665603ull;
     for(size_t i=0;i<count;i++){
         const KuiRichGeometryPart *p=&parts[i];SpanSlot *s=span_find(p->layout);
-        if(!s||p->start!=last||p->end<p->start||p->end>len||p->end-p->start!=s->len||!isfinite(p->y)||fabsf(p->y-expected_y)>.02f||(s->len&&memcmp(s->raw,text+p->start,s->len))||s->access_ready!=1)return 0;
+        if(!s||p->start!=last||p->end<p->start||p->end>len||p->end-p->start!=s->len||!isfinite(p->y)||!isfinite(p->x)||p->x<0||p->x>32768||fabsf(p->y-expected_y)>.02f||(s->len&&memcmp(s->raw,text+p->start,s->len))||s->access_ready!=1)return 0;
         nc+=s->access_caret_count;nr+=s->access_cell_count;if(nc>SPAN_RECT_LIMIT||nr>SPAN_RECT_LIMIT)return 0;
-        key^=p->layout;key*=1099511628211ull;key^=p->start;key*=1099511628211ull;key^=p->end;key*=1099511628211ull;
+        key^=p->layout;key*=1099511628211ull;key^=p->start;key*=1099511628211ull;key^=p->end;key*=1099511628211ull;uint32_t xb;memcpy(&xb,&p->x,sizeof xb);key^=xb;key*=1099511628211ull;
         KuiSpanMetrics m=span_metrics(s);if(!m.valid||!isfinite(m.height)||m.height<=0)return 0;
         expected_y+=m.height;last=p->end;
         if(i+1<count){if(last>=len||text[last]!=10)return 0;last++;}
@@ -246,10 +246,10 @@ int32_t kui_access_rich_view(uint32_t id,const uint8_t *text,size_t len,const Ku
     for(size_t i=0;i<count;i++){
         const KuiRichGeometryPart *p=&parts[i];SpanSlot *s=span_find(p->layout);
         for(size_t j=0;j<s->access_caret_count;j++){
-            KuiRichGeometryCaret c=s->access_carets[j];c.offset+=p->start;c.y+=p->y;carets[ci++]=c;
+            KuiRichGeometryCaret c=s->access_carets[j];c.offset+=p->start;c.x+=p->x;c.y+=p->y;carets[ci++]=c;
         }
         for(size_t j=0;j<s->access_cell_count;j++){
-            KuiRichGeometryCell c=s->access_cells[j];c.start+=p->start;c.end+=p->start;c.left_hit+=p->start;c.right_hit+=p->start;c.y+=p->y;cells[ri++]=c;
+            KuiRichGeometryCell c=s->access_cells[j];c.start+=p->start;c.end+=p->start;c.left_hit+=p->start;c.right_hit+=p->start;c.x+=p->x;c.pivot+=p->x;c.y+=p->y;cells[ri++]=c;
         }
     }
     int ok=access_rich_geometry(current->accessible,id,text,len,carets,nc,cells,nr,key,x,y,w,h,sx,sy,actions);HeapFree(GetProcessHeap(),0,block);return ok;
@@ -259,8 +259,8 @@ KuiTextAction kui_access_take_rich(uint32_t serial,uint32_t id,const uint8_t *te
     size_t last=0;float expected_y=0;uint64_t key=1469598103934665603ull;
     for(size_t i=0;i<count;i++){
         const KuiRichGeometryPart *p=&parts[i];SpanSlot *s=span_find(p->layout);
-        if(!s||p->start!=last||p->end<p->start||p->end>len||p->end-p->start!=s->len||!isfinite(p->y)||fabsf(p->y-expected_y)>.02f||(s->len&&memcmp(s->raw,text+p->start,s->len)))return (KuiTextAction){0};
-        key^=p->layout;key*=1099511628211ull;key^=p->start;key*=1099511628211ull;key^=p->end;key*=1099511628211ull;
+        if(!s||p->start!=last||p->end<p->start||p->end>len||p->end-p->start!=s->len||!isfinite(p->y)||!isfinite(p->x)||p->x<0||p->x>32768||fabsf(p->y-expected_y)>.02f||(s->len&&memcmp(s->raw,text+p->start,s->len)))return (KuiTextAction){0};
+        key^=p->layout;key*=1099511628211ull;key^=p->start;key*=1099511628211ull;key^=p->end;key*=1099511628211ull;uint32_t xb;memcpy(&xb,&p->x,sizeof xb);key^=xb;key*=1099511628211ull;
         KuiSpanMetrics m=span_metrics(s);if(!m.valid||!isfinite(m.height)||m.height<=0)return (KuiTextAction){0};expected_y+=m.height;last=p->end;if(i+1<count){if(last>=len||text[last]!=10)return (KuiTextAction){0};last++;}
     }
     if(last!=len||!key)return (KuiTextAction){0};return access_take_rich(current->accessible,serial,id,text,len,key);

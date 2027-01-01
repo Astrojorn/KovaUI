@@ -4,7 +4,7 @@ A small experimental native desktop UI toolkit for the [Kova language](https://g
 
 **v0.36.0 - technical preview.** Windows 11 x64, Kova 0.3.3. This is a foundation, not a complete GPUI or Blood UI replacement.
 
-**Local unreleased source checkpoint 8db86fc:** 144/144 model tests and targeted offscreen/native QA. See the [technical dashboard (PT-BR)](painel-tecnico/index.html), [development status](docs/DESENVOLVIMENTO.md), and [current validation](docs/VALIDATION-UNRELEASED.md). Existing v0.36.0 example binaries are the earlier local checkpoint, not this unreleased source.
+**Public source checkpoint KUI-33 (5fabb60):** bounded WIC aspect-fit raster thumbnails, check + 1/1 focused release test and extended headless exact-pixel/crop/metadata fixture. No visible GUI, global clipboard or full-suite rerun. See the [raster contract](docs/RASTER-CLIPBOARD.md), [technical dashboard (PT-BR)](painel-tecnico/index.html), [development status](docs/DESENVOLVIMENTO.md), and [current validation](docs/VALIDATION-UNRELEASED.md). The most recent downloadable tagged release is v0.33.0. This is a source-only checkpoint; example binaries built from earlier checkpoints do not represent this source.
 
 ## Try the examples
 
@@ -102,3 +102,5 @@ Next: larger active text blocks or continuous cross-block editing, richer interc
 ## License
 
 MIT. Independent project; not affiliated with Kova or Blood.
+
+- Raster copy integration: [local-first PNG clipboard and WIC pixel crop](docs/RASTER-CLIPBOARD.md).

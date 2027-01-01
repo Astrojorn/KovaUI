@@ -1,0 +1,7 @@
+# Dynamic semantic action IDs
+
+ActionIdSequence.new(first, last) reserves an inclusive, positive native control ID interval. Reserve a disjoint interval per allocator/window. Keep the allocator alive across overlay closes, list/search-result replacement and window UI-layout rebuilds. Call begin(rowCount) only when semantic row identities change; ordinary repaint, scrolling or resize retain the same generation. Register controls with the returned id(slot); a request can be decoded with slot(id) only if it belongs to the currently active generation.
+
+Closing invalidates all current IDs; next begin allocates new IDs without recycling. Invalid count, exhaustion and overflow fail closed. An exhausted allocator cannot wrap or be reset while old native providers or events may survive. Never copy the allocator into simultaneously active owners or rebuild it with the same interval. A failure must disable the relevant dynamic actions. This mechanism is useful for popup lists, search results, catalogs, temporary modal rows and file picker entries. It doesn't change native UIA provider ABI or replace per-action model revision, authorization, focus, and explicit OverlayScope routing.
+
+Validation: two selected model/Ui dispatch tests passed. They assert stale EVENT_ACCESS_ACTION fails against re-registered rows, a pure layout rebuild retains identity, current actions resolve to actual registered controls, close/replacement invalidates, and bounded maximum signed native event ID refuses overflow. No native GUI or full-suite run.

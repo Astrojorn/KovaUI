@@ -8,6 +8,7 @@ int qa_rich_publish(const uint8_t *text,size_t len,float scroll_y,int actions);
 KuiTextAction qa_rich_take(uint32_t serial,const uint8_t *text,size_t len);
 KuiSpanCaret qa_rich_caret(size_t offset);
 void qa_rich_cleanup(void);
+void qa_rich_shift(float x);
 static const uint8_t raw[]="A e\xcc\x81 \xf0\x9f\x98\x80\nB",mask[]={3,1,3,0,0,1,3,0,0,0,1,3,3};
 static int stage(AccessibleState *s,const uint8_t *text,size_t len,int actions,float scroll){access_begin(s,1);if(!access_add(s,1,8,(const uint8_t*)"rich",4,10,10,180,160,1,0)||!access_document(s,1,text,len,mask,0,0))return 0;int ok=qa_rich_publish(text,len,scroll,actions);access_commit(s);return ok;}
 int main(void){
@@ -31,7 +32,7 @@ int main(void){
     CHECK(SUCCEEDED(geometry_load(s,1,0,&old)));RichGeometry *same=old.rich;uint64_t prior_key=same->key;CHECK(stage(s,raw,sizeof raw-1,1,5));n=node(&s->published,1);CHECK(n&&n->rich==same&&!geometry_current(&old));geometry_drop(&old);
     CHECK(SUCCEEDED(ITextRangeProvider_Select(range)));uint32_t token=s->serial;CHECK(access_action_id(s,token)==1);CHECK(access_take(s,token,1,raw,sizeof raw-1).kind==0); // legacy action cannot consume rich
     CHECK(SUCCEEDED(ITextRangeProvider_Select(range)));token=s->serial;CHECK(access_action_id(s,token)==1);KuiTextAction act=qa_rich_take(token,raw,sizeof raw-1);CHECK(act.kind==1&&act.left==0&&act.right==12);
-    CHECK(SUCCEEDED(ITextRangeProvider_Select(range)));token=s->serial;CHECK(access_action_id(s,token)==1);CHECK(qa_rich_layout(h,s,703));CHECK(qa_rich_take(token,raw,sizeof raw-1).kind==0); // actual new layout invalidates old key
+    CHECK(SUCCEEDED(ITextRangeProvider_Select(range)));token=s->serial;CHECK(access_action_id(s,token)==1);qa_rich_shift(28);CHECK(qa_rich_take(token,raw,sizeof raw-1).kind==0);qa_rich_shift(22);CHECK(SUCCEEDED(ITextRangeProvider_Select(range)));token=s->serial;CHECK(access_action_id(s,token)==1);CHECK(qa_rich_layout(h,s,703));CHECK(qa_rich_take(token,raw,sizeof raw-1).kind==0); // actual new layout invalidates old key
     CHECK(stage(s,raw,sizeof raw-1,1,0));n=node(&s->published,1);CHECK(n&&n->rich&&n->rich->key!=prior_key);
     uint8_t wrong[sizeof raw];memcpy(wrong,raw,sizeof raw);wrong[0]='Z';CHECK(!stage(s,wrong,sizeof raw-1,1,0));n=node(&s->published,1);CHECK(n&&n->document&&n->rich_intent&&!n->view.valid&&!n->rich);
     CHECK(!IsWindowVisible(h)&&GetFocus()!=h&&GetForegroundWindow()!=h);puts("Rich UIA snapshot: real decorated mixed layout, UTF8/UTF16, hidden/simulated clip-hit-visible, reuse, action identity and text-only fallback passed");

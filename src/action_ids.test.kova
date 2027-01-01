@@ -1,0 +1,87 @@
+import std::testing
+
+test "dynamic action IDs reject queued prior generation and preserve layout identity" {
+    var ids = ActionIdSequence.new(2000, 2010)
+    testing::expect(ids->begin(3))
+    let first: u32 = ids.id(0)
+    let last: u32 = ids.id(2)
+    testing::expect(first == 2000 && last == 2002 && ids.slot(last) == 2 && ids.id(3) == 0)
+    var ui = Ui.new()
+    ui->button(last, Rect.new(0, 0, 100, 40), "Old", true)
+    testing::expect(
+        ui->event(
+            Event{
+                kind: EVENT_ACCESS_ACTION,
+                x: 0,
+                y: 0,
+                width: 0,
+                height: 0,
+                value: i32(last),
+                ..
+            },
+        ).id
+        == last,
+    )
+    ui->clear()
+    ui->button(ids.id(2), Rect.new(1, 2, 100, 40), "Old", true)
+    testing::expect(
+        ui->event(
+            Event{
+                kind: EVENT_ACCESS_ACTION,
+                x: 0,
+                y: 0,
+                width: 0,
+                height: 0,
+                value: i32(last),
+                ..
+            },
+        ).id
+        == last,
+    )
+    testing::expect(ids->begin(2))
+    ui->clear()
+    ui->button(ids.id(0), Rect.new(0, 0, 100, 40), "New", true)
+    testing::expect(ids.slot(first) == null && ids.slot(last) == null)
+    testing::expect(
+        ui->event(
+            Event{
+                kind: EVENT_ACCESS_ACTION,
+                x: 0,
+                y: 0,
+                width: 0,
+                height: 0,
+                value: i32(last),
+                ..
+            },
+        ).id
+        == 0,
+    )
+    testing::expect(
+        ui->event(
+            Event{
+                kind: EVENT_ACCESS_ACTION,
+                x: 0,
+                y: 0,
+                width: 0,
+                height: 0,
+                value: i32(ids.id(0)),
+                ..
+            },
+        ).id
+        == 2003,
+    )
+    ids->close()
+    testing::expect(ids.slot(2003) == null && ids.id(0) == 0 && ids.remaining() == 6)
+}
+
+test "dynamic action IDs exhaust without wrap or unsafe native ID and close on failure" {
+    var ids = ActionIdSequence.new(0x7ffffffd, 0x7fffffff)
+    testing::expect(ids->begin(2) && ids.id(1) == 0x7ffffffe && ids.remaining() == 1)
+    testing::expect(!ids->begin(2) && ids.slot(0x7ffffffd) == null && ids.remaining() == 1)
+    testing::expect(ids->begin(1) && ids.id(0) == 0x7fffffff)
+    testing::expect(!ids->begin(1) && ids.id(0) == 0 && ids.remaining() == 0)
+    var bad = ActionIdSequence.new(0, 1)
+    testing::expect(!bad->begin(1) && bad.remaining() == 0)
+    var negative = ActionIdSequence.new(0x80000000, 0xffffffff)
+    testing::expect(!negative->begin(1) && negative.remaining() == 0)
+}

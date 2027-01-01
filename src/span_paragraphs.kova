@@ -70,9 +70,17 @@ pub fn span_paragraph_ranges(text: String, alignments: []i32) ?List<SpanParagrap
     return ranges
 }
 
+// Per logical LF-delimited paragraph style. Indent is measured in DIPs from composite origin. Empty
+// styles preserves the old uniform font size/no indent API.
+pub struct SpanParagraphStyle {
+    pub size: f32,
+    pub indent: f32,
+}
+
 struct ParagraphSpanRow {
     range: SpanParagraphRange,
     id: u32,
+    x: f32,
     y: f32,
     height: f32,
     width: f32,
@@ -105,16 +113,53 @@ pub fn ParagraphSpanLayout.create(
     size: f32,
     width: f32,
 ) ?ParagraphSpanLayout {
+    return ParagraphSpanLayout.create_styled(text, spans, backgrounds, alignments, [], size, width)
+}
+
+// Opt-in variable font and left inset per logical paragraph. Native row text/caret/selection and
+// UIA snapshots retain the same global byte offsets, not a flattened or synthetic geometry.
+#c(thread_bound)
+pub fn ParagraphSpanLayout.create_styled(
+    text: String,
+    spans: []TextSpan,
+    backgrounds: []TextBackgroundSpan,
+    alignments: []i32,
+    styles: []SpanParagraphStyle,
+    size: f32,
+    width: f32,
+) ?ParagraphSpanLayout {
     if !span_decoration_valid(text, spans, backgrounds, TEXT_ALIGN_LEFT, width) {
         return null
     }
     let ranges: ?List<SpanParagraphRange> = span_paragraph_ranges(text, alignments)
-    if ranges == null {
+    if ranges == null || (styles.len() > 0 && styles.len() != ranges.len()) {
         return null
+    }
+    if !math::is_finite(size) || size < 1 || size > 100 {
+        return null
+    }
+    for style in styles {
+        if (
+            !math::is_finite(style.size)
+            || style.size < 1
+            || style.size > 100
+            || !math::is_finite(style.indent)
+            || style.indent < 0
+            || style.indent >= width
+            || width - style.indent < 1
+        ) {
+            return null
+        }
     }
     var layout: ParagraphSpanLayout = paragraph_layout_empty()
     layout.length = text.len()
     for range in ranges {
+        var row_size: f32 = size
+        var inset: f32 = 0
+        if styles.len() > 0 {
+            row_size = styles[layout.rows.len()].size
+            inset = styles[layout.rows.len()].indent
+        }
         var local_spans = List<TextSpan>.new()
         var local_backgrounds = List<TextBackgroundSpan>.new()
         for span in spans {
@@ -149,8 +194,8 @@ pub fn ParagraphSpanLayout.create(
             local_spans,
             local_backgrounds,
             range.alignment,
-            size,
-            width,
+            row_size,
+            width - inset,
         )
         if id == 0 {
             layout->release()
@@ -166,6 +211,7 @@ pub fn ParagraphSpanLayout.create(
             ParagraphSpanRow{
                 range: range,
                 id: id,
+                x: inset,
                 y: layout.metrics.height,
                 height: m.height,
                 width: m.width,
@@ -174,8 +220,8 @@ pub fn ParagraphSpanLayout.create(
         )
         layout.metrics.height += m.height
         layout.metrics.lines += m.lines
-        if m.width > layout.metrics.width {
-            layout.metrics.width = m.width
+        if m.width + inset > layout.metrics.width {
+            layout.metrics.width = m.width + inset
         }
     }
     layout.metrics.valid = true
@@ -218,6 +264,7 @@ pub fn (layout: ParagraphSpanLayout).caret(offset: usize) SpanCaret {
             if offset >= row.range.start && offset <= row.range.end {
                 var hit: SpanCaret = span_layout_caret(row.id, offset - row.range.start)
                 if hit.valid {
+                    hit.x += row.x
                     hit.y += row.y
                 }
                 return hit
@@ -245,10 +292,10 @@ pub fn (layout: ParagraphSpanLayout).hit(x: f32, y: f32) SpanHit {
         }
     }
     let row: ParagraphSpanRow = layout.rows[index]
-    var out: SpanHit = span_layout_hit(row.id, x, y - row.y)
+    var out: SpanHit = span_layout_hit(row.id, x - row.x, y - row.y)
     if out.valid {
         out.offset += row.range.start
-        out.inside = out.inside && y >= row.y && y < row.y + row.height
+        out.inside = out.inside && x >= row.x && y >= row.y && y < row.y + row.height
     }
     return out
 }
@@ -301,6 +348,7 @@ pub fn (layout: ParagraphSpanLayout).selection(
                 break
             }
             var raw: c::KuiSpanRect = scratch.entries[i]
+            raw.x += row.x
             raw.y += row.y
             raw.start += row.range.start
             raw.end += row.range.start
@@ -355,12 +403,17 @@ fn (layout: ParagraphSpanLayout).draw_pass(
         if top >= bottom {
             continue
         }
-        let clip = Rect.new(view.x, top, view.w, bottom - top)
+        let ox: f32 = view.x + row.x - scroll_x
+        let left: f32 = paragraph_max_f(view.x, ox)
+        if left >= view.x + view.w {
+            continue
+        }
+        let clip = Rect.new(left, top, view.x + view.w - left, bottom - top)
         if background {
-            if !span_layout_draw_background(row.id, clip, scroll_x, top - origin) {
+            if !span_layout_draw_background(row.id, clip, left - ox, top - origin) {
                 return false
             }
-        } else if !span_layout_draw(row.id, clip, scroll_x, top - origin, foreground) {
+        } else if !span_layout_draw(row.id, clip, left - ox, top - origin, foreground) {
             return false
         }
     }

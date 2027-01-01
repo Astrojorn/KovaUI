@@ -12,6 +12,11 @@ New-Item -ItemType Directory -Force -Path $keyLifecycleDir | Out-Null
 if($LASTEXITCODE){throw 'Key lifecycle QA compilation failed'}
 & "$keyLifecycleDir/key-lifecycle-test.exe"
 if($LASTEXITCODE){throw 'Key lifecycle QA failed'}
+# Cursor shape is per owned window. Hidden fixture validates state and rejects borrowed renderer.
+& clang.exe -std=c17 -O2 -Wall -Wextra "$PSScriptRoot/qa/cursor-shape-test.c" "$PSScriptRoot/native/accessibility.c" -o "$keyLifecycleDir/cursor-shape-test.exe" -ld2d1 -ldwrite -ldxguid -lole32 -luser32 -lgdi32 -limm32 -lcomdlg32 -lwindowscodecs -luiautomationcore -loleaut32
+if($LASTEXITCODE){throw 'Cursor shape QA compilation failed'}
+& "$keyLifecycleDir/cursor-shape-test.exe"
+if($LASTEXITCODE){throw 'Cursor shape QA failed'}
 # Native modifier sampler uses only a hidden noninteractive HWND and message-thread keyboard state.
 $modifierDir=Join-Path $PSScriptRoot 'dist/v0.36.0'
 New-Item -ItemType Directory -Force -Path $modifierDir | Out-Null
@@ -32,6 +37,11 @@ if($LASTEXITCODE){throw "Rich access geometry hidden QA failed: $LASTEXITCODE"}
 if($LASTEXITCODE){throw 'Menu UIA QA compilation failed'}
 & "$PSScriptRoot/dist/v0.36.0/menu-accessibility-test.exe"
 if($LASTEXITCODE){throw "Menu UIA hidden QA failed: $LASTEXITCODE"}
+# Headless real raster codec; denied Windows write only (no global clipboard access).
+& clang.exe -std=c17 -O2 -Wall -Wextra -Werror "$PSScriptRoot/qa/raster-codec-test.c" "$PSScriptRoot/native/raster_clipboard_win.c" -o "$PSScriptRoot/dist/v0.36.0/raster-codec-test.exe" -lwindowscodecs -lole32 -loleaut32 -luser32 -luuid
+if($LASTEXITCODE){throw 'Raster codec QA compile failed'}
+& "$PSScriptRoot/dist/v0.36.0/raster-codec-test.exe"
+if($LASTEXITCODE){throw 'Raster codec pixel QA failed'}
 if(!$SkipGpu){
   & "$PSScriptRoot/build.ps1" -Kova $Kova -ClangBin $ClangBin
   & "$PSScriptRoot/dist/v0.36.0/smoke.exe"

@@ -1,0 +1,5 @@
+# Native per-window cursor shape (opt-in)
+
+`window_cursor_shape(id, shape)` returns false for unknown window/shape, borrowed renderer or active draw. Constants: `CURSOR_ARROW`, `CURSOR_TEXT`, `CURSOR_CROSSHAIR`, `CURSOR_HAND`, `CURSOR_MOVE`, `CURSOR_SIZE_WE`, `CURSOR_SIZE_NS`, `CURSOR_SIZE_NWSE`, `CURSOR_SIZE_NESW`, `CURSOR_NOT_ALLOWED`. Default is arrow. Native WM_SETCURSOR changes client cursor only. A setter updates the actual cursor immediately only if the pointer is inside that visible owned HWND; no pointer movement, focus, hooks or capture. Standard shared OS cursors are not destroyed. Reset on exit from a tool/gesture or choose the appropriate cursor during hover.
+
+Focal validation: Kova check, C17 native compile and hidden two-HWND test pass per-window state, all supported handles, invalid/borrowed refusal and reset. No system cursor change in hidden fixture or visible GUI tested. No full test suite repeated. Consumer must set role based on actual hit/gesture and preserve default in other apps.

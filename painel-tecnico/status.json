@@ -4,12 +4,12 @@
   "subtitle": "Toolkit nativo 2D • Windows x64 • Kova",
   "date": "31/12/2026",
   "sourceVersion": "0.36.0",
-  "checkpoint": "Unreleased; KUI-27 integrado, 3/3 focais branch; suite integral anterior KUI-22",
-  "validatedRevision": "17541566d4c859c1cf8e80d1eda1295d0062ecfe",
+  "checkpoint": "Unreleased; KUI-33 WIC thumbnail aspect-fit",
+  "validatedRevision": "5fabb60529ce2a6a25ec4de727a1b1edff7b0421",
   "publication": "Local; não é release nem novo pacote publicado",
-  "modelPassed": 3,
-  "modelTotal": 3,
-  "nativeChecks": 14,
+  "modelPassed": 1,
+  "modelTotal": 1,
+  "nativeChecks": 16,
   "milestones": [
     {
       "id": "KUI-15",
@@ -145,6 +145,72 @@
       "proof": "Branch de77fb6 check + 3/3 release. PKMS 04ceb99 adota Space picker/criação, check/build e 2/2 focais, sem GUI.",
       "limit": "Uma camada por Ui, não Window/Dialog provider novo; conteúdo, dirty/commit e hierarquia de menus pertencem ao host. Narrator/GUI pendentes.",
       "link": "../docs/OVERLAY-SCOPE.md"
+    },
+    {
+      "id": "KUI-28",
+      "title": "Cursor por janela",
+      "commit": "6e177496caf2a3851efeb35cb3c5414ae4c345d0",
+      "tests": 3,
+      "testScope": "3/3 focais anteriores KUI-27; KUI-28 native hidden, sem rerun",
+      "description": "window_cursor_shape em HWND próprio: 10 papéis padrão, WM_SETCURSOR só cliente, reset e recusa de shape inválido/borrowed/active draw.",
+      "proof": "Kova check, C17 native compile e teste de dois HWND ocultos: estado independente, 10 handles, recusa/reset.",
+      "limit": "Sem hooks, movimento de mouse, foco, mudança de cursor do sistema ou GUI visível em QA; o host escolhe papel conforme hit/gesto.",
+      "link": "../docs/CURSOR-SHAPE.md"
+    },
+    {
+      "id": "KUI-29",
+      "title": "IDs de ações dinâmicas",
+      "commit": "2a56b55c6bcf98d9293956e3112f602ad5a15895",
+      "tests": 2,
+      "testScope": "2/2 focais de 167 cadastrados",
+      "description": "ActionIdSequence: IDs nativos positivos e reservados por geração, sem reciclar durante a vida do alocador.",
+      "proof": "Kova check e 2 focais: Evento UIA antigo recusado sob novo layout semântico, IDs estáveis no repaint, esgotamento sem wrap.",
+      "limit": "Host deve reservar faixa disjunta e manter alocador; não substitui autorização/revisões nem altera ABI UIA. Sem GUI.",
+      "link": "../docs/ACTION-ID-SEQUENCE.md"
+    },
+    {
+      "id": "KUI-30",
+      "title": "Clipboard raster PNG local-first",
+      "commit": "89f55eeeaedda6e03c3f878d59abe73c07030c63",
+      "tests": 2,
+      "testScope": "2/2 focais de 169 cadastrados",
+      "description": "Codec WIC com crop por pixel, RGBA straight-alpha e PNG canonico; transporte local autorizado e exportacao Win32 explicitamente opt-in.",
+      "proof": "Branch ef20830 check, 2/2 focal release, C17 Werror e decodificacao independente dos pixels RGBA de 2x2 -> 1x2. Overflow e ABI deny-only.",
+      "limit": "4096 x 4096; RGBA ate 64 MiB, PNG/input ate 16 MiB; sem GUI nem acesso real ao clipboard. Win32 export autorizado nao verificado, PNG-only (sem DIB/read).",
+      "link": "../docs/RASTER-CLIPBOARD.md"
+    },
+    {
+      "id": "KUI-31",
+      "title": "Parágrafos com tamanho/inset nativos",
+      "commit": "fa34c61c68fbce1b35c647d3aa1f09807a78b739",
+      "tests": 2,
+      "testScope": "2/2 grupos QA nativa oculta; não modelo",
+      "description": "ParagraphSpanLayout.create_styled: tamanho e indent por linha, caret/hit/seleção/clip nativos e UIA x/pivot/action key; API legado preservada.",
+      "proof": "bc929db branch: check, consumer Kova release hidden HWND exit0, C17 Werror hidden rich snapshot geometry/clip/stale x PASS; fonte integrada fa34c61.",
+      "limit": "48 parágrafos / 64 slots / 4096 bytes; ABI C recompilação necessária. Sem GUI visível, Narrator/cliente UIA externo, dados reais ou novo benchmark/model suite.",
+      "link": "../docs/STYLED-PARAGRAPHS.md"
+    },
+    {
+      "id": "KUI-32",
+      "title": "Dimensoes raster sem renderer",
+      "commit": "ca7565702a4fc92d6acdefd04876d782e6b7de92",
+      "tests": 1,
+      "testScope": "1/1 focal de 170 cadastrados",
+      "description": "raster_image_info retorna dimensoes first-frame WIC GetSize de bytes limitados; sem pixel buffer explicito, encoder, HWND ou renderer slot.",
+      "proof": "Branch 6b6a342 check, focal release 1/1, C17 Werror PNG/BMP 3x2 e bounds 4097x1/malformed/over-limit; regressao alpha PNG crop e deny-only. PKMS 028b6de: 2/2 focais de454, build e probe headless crop/asset CAS/undo exit0.",
+      "limit": "Metadata nao valida pixels; crop/codec real obrigatorio. Input <=16 MiB, 4096 por lado e extent <=64 MiB. Sem clipboard global, GUI ou novo benchmark.",
+      "link": "../docs/RASTER-CLIPBOARD.md"
+    },
+    {
+      "id": "KUI-33",
+      "title": "Thumbnail raster WIC aspect-fit",
+      "commit": "5fabb60529ce2a6a25ec4de727a1b1edff7b0421",
+      "tests": 1,
+      "testScope": "1/1 focal de 171 cadastrados",
+      "description": "raster_png_thumbnail: PNG first-frame real, escala WIC Fant, imagem inteira, sem crop/upscale, bordas ate 256. Sem renderer ou HWND.",
+      "proof": "Branch aae8162 check, 1/1 release focal, C17 Werror: solid 4x2 -> 2x1 pixel-exact, alpha 2x2 no-upscale, bounds, metadata e crop anteriores. PKMS 63768e3: 2/2 focais de470 e release build galeria.",
+      "limit": "Fonte 4096, input <=16 MiB, output 256 max por lado. Decoder internals dependem do formato; preview nao autoriza publicacao de source. Sem GUI/global clipboard ou benchmark.",
+      "link": "../docs/RASTER-CLIPBOARD.md"
     }
   ],
   "validation": [
@@ -160,7 +226,12 @@
     "KUI-22: WIC real backgrounds/selection/glyph e legacy equivalence; hidden consumer mixed paragraph geometry/slot rollback (branch)",
     "KUI-23: provider COM hidden Tab/TabItem, single-selection, parent/siblings, foco claro, AddToSelection conflito/stale e TextPattern action regression.",
     "KUI-24: hidden provider snapshot real mixed Unicode, clip/hit/visible math, reuse/action identity/text-only fallback; legacy action queue PASS; PKMS hidden borrowed app path PASS.",
-    "KUI-25: provider COM List/ListItem hidden real com SAFEARRAY multisselecao, replace/add/remove, disabled/stale, no Invoke. PKMS adocao check/build sem GUI."
+    "KUI-25: provider COM List/ListItem hidden real com SAFEARRAY multisselecao, replace/add/remove, disabled/stale, no Invoke. PKMS adocao check/build sem GUI.",
+    "KUI-29: check e 2/2 focais reais de dispatch Ui/IDs dinâmicos; não houve nova bateria native.",
+    "KUI-30: WIC headless crop/alpha pixel-exact e ABI deny-only; sem HWND ou clipboard global.",
+    "KUI-31: dois grupos nativos existentes revalidados com tamanho/inset real, x de caret/célula/seleção, clip simulado e stale x/action identity; HWND oculto; não incrementa contagem histórica de grupos.",
+    "KUI-32: WIC GetSize first-frame PNG/BMP, erro/limites e alpha crop native headless; PKMS consumidor copy/paste headless CAS/undo exit0, sem novo grupo nativo (fixture raster estendida).",
+    "KUI-33: WIC thumbnail aspect-fit headless no-upscale e pixels independentes; fixture raster estendida, sem novo grupo nativo. PKMS consumidor galeria 63768e3 check/build e 2/2 focais de470."
   ],
   "comparative": [
     {
@@ -245,7 +316,23 @@
     {
       "label": "OverlayScope nativo",
       "href": "../docs/OVERLAY-SCOPE.md"
+    },
+    {
+      "label": "Cursor por janela (opt-in)",
+      "href": "../docs/CURSOR-SHAPE.md"
+    },
+    {
+      "label": "Alocador de IDs semânticos por geração",
+      "href": "../docs/ACTION-ID-SEQUENCE.md"
+    },
+    {
+      "label": "RasterClipboard e codec WIC",
+      "href": "../docs/RASTER-CLIPBOARD.md"
+    },
+    {
+      "label": "Parágrafos com tamanho/inset e UIA",
+      "href": "../docs/STYLED-PARAGRAPHS.md"
     }
   ],
-  "modelScope": "KUI-27: 3/3 focais de 165 cadastrados na branch e integração (162 KUI-26 +3). 155/155 integral anterior KUI-22."
+  "modelScope": "KUI-33: 1/1 focal de 171 cadastrados (branch). C17/WIC thumbnail headless e raster fixture revalidada; KUI-22 155/155 integral historico, nao repetido."
 }

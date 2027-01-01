@@ -122,3 +122,7 @@ Three PKMS native popovers (tools/workspace, card context, tab stack/context) pr
 ## KUI-27 - scoped modal and anchored overlay (1754156)
 
 PKMS experiences duplicated modal sizing, manual `Ui.clear`, and focus/release logic. KovaUI provides reusable `OverlayScope`, finite viewport geometry and actual active semantic registry, scoped keyboard and pointer capture/release, optional outside dismissal and still-current trigger focus restoration. Branch de77fb6 check + 3/3 focal release. Consumer 04ceb99 adopts Space picker/new-Space modal with same scope across transition, dedicated action IDs, real input/IME, no underlay, and previous guarded persistence retained; 2/2 focal synthetic tests + desktop release build. No GUI or external client. Topic/document and other app popovers still separate; no claim of Window/Dialog provider or stack support. [Contract](OVERLAY-SCOPE.md).
+
+## KUI-28 - native cursor roles (6e17749)
+
+App-specific hover, resize and drag need native cursor feedback without web CSS. `window_cursor_shape` is opt-in per owned HWND; supports ten shared OS cursor shapes, checks invalid shape/window/borrowed renderer/drawing and resets arrow by host. Actual WM_SETCURSOR handles visible client only; no global hooks or focus/mouse manipulation. Kova check + C17 native compile and hidden two-HWND focal pass. No new model run or visible GUI; host must choose role from actual geometry. [Contract](CURSOR-SHAPE.md).

@@ -47,6 +47,7 @@ fn (layout: ParagraphSpanLayout).rich_owner_parts() List<c::KuiRichGeometryPart>
         p.start = row.range.start
         p.end = row.range.end
         p.y = row.y
+        p.x = row.x
         parts->push(p)
     }
     return parts

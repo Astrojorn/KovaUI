@@ -1,0 +1,152 @@
+import c
+import std::testing
+
+test "raster clipboard local first canonical PNG and rejects bounds without losing previous copy" {
+    let rgba: [16]u8 = [255, 0, 0, 255, 0, 255, 0, 128, 0, 0, 255, 255, 20, 40, 80, 64]
+    let encoded: RasterCodecResult = raster_png_rgba(2, 2, rgba, RasterCrop.full())
+    testing::expect(encoded.status == "ok" && encoded.packet != null)
+    if encoded.packet == null {
+        return
+    }
+    let p: RasterPng = encoded.packet
+    testing::expect(p.width() == 2 && p.height() == 2 && p.size_bytes() > 33)
+    let crop: ?RasterCrop = RasterCrop.new(1, 0, 1, 2)
+    testing::expect(crop != null)
+    if crop == null {
+        return
+    }
+    var cb = RasterClipboard.new()
+    testing::expect(cb.read(true) == null && cb.generation() == 0)
+    let copied: RasterClipboardStatus = cb->capture(p.png_bytes(), crop, true)
+    testing::expect(
+        copied.status == "ok" && copied.width == 1 && copied.height == 2 && copied.sequence == 1,
+    )
+    let before: ?RasterPng = cb.read(true)
+    testing::expect(before != null)
+    if before == null {
+        return
+    }
+    testing::expect(raster_png_crop(before.png_bytes(), RasterCrop.full()).status == "ok")
+    let wrong = RasterCrop{ x: 2, y: 0, width: 1, height: 1 }
+    testing::expect(cb->capture(p.png_bytes(), wrong, true).status == "invalid-image-or-crop")
+    testing::expect(cb->capture([u8(1), 2, 3], RasterCrop.full(), true).status != "ok")
+    testing::expect(cb->capture(p.png_bytes(), crop, false).status == "not-authorized")
+    testing::expect(cb.export_windows(false).status == "not-authorized")
+    let unchanged: ?RasterPng = cb.read(true)
+    testing::expect(
+        unchanged != null && unchanged.png_bytes() == before.png_bytes() && cb.generation() == 1,
+    )
+    testing::expect(!cb->clear_local(false) && cb.generation() == 1)
+    testing::expect(cb->clear_local(true) && cb.read(true) == null && cb.generation() == 2)
+}
+
+#c(thread_bound)
+test "raster system native ABI denial and local packet quota never access system clipboard" {
+    var seq: u32 = 123
+    let bogus: [8]u8 = [137, 80, 78, 71, 13, 10, 26, 10]
+    testing::expect(
+        c::kui_raster_windows_png_write(bogus, bogus.len(), 0, mut seq) == 0 && seq == 0,
+    )
+    let rgba: [4]u8 = [1, 2, 3, 4]
+    let encoded: RasterCodecResult = raster_png_rgba(1, 1, rgba, RasterCrop.full())
+    let small: ?RasterClipboard = RasterClipboard.local(1)
+    testing::expect(encoded.packet != null && small != null)
+    if encoded.packet != null && small != null {
+        var cb: RasterClipboard = small.clone()
+        testing::expect(
+            cb->write(encoded.packet, true).status == "invalid-or-over-limit"
+            && cb.generation() == 0
+            && cb.read(true) == null,
+        )
+        testing::expect(cb.export_windows(false).status == "not-authorized")
+    }
+    testing::expect(
+        raster_png_rgba(2, 2, rgba, RasterCrop.full()).status == "invalid-image-or-crop",
+    )
+    testing::expect(RasterCrop.new(4096, 0, 1, 1) == null)
+}
+
+test "raster metadata reports source dimensions without renderer or clipboard" {
+    let rgba: [16]u8 = [1, 2, 3, 255, 4, 5, 6, 128, 7, 8, 9, 64, 10, 11, 12, 0]
+    let png: RasterCodecResult = raster_png_rgba(2, 2, rgba, RasterCrop.full())
+    testing::expect(png.packet != null)
+    if png.packet == null {
+        return
+    }
+    let info: RasterImageInfo = raster_image_info(png.packet.png_bytes())
+    testing::expect(info.status == "ok" && info.width == 2 && info.height == 2)
+    let malformed: RasterImageInfo = raster_image_info([u8(1), 2, 3])
+    testing::expect(
+        malformed.status == "invalid-image" && malformed.width == 0 && malformed.height == 0,
+    )
+    let empty: RasterImageInfo = raster_image_info([])
+    testing::expect(empty.status == "invalid-image" && empty.width == 0 && empty.height == 0)
+    let crop: ?RasterCrop = RasterCrop.new(1, 0, 1, 2)
+    if crop == null {
+        return
+    }
+    let result: RasterCodecResult = raster_png_crop(png.packet.png_bytes(), crop)
+    testing::expect(result.packet != null)
+    if result.packet != null {
+        let clipped: RasterImageInfo = raster_image_info(result.packet.png_bytes())
+        testing::expect(clipped.status == "ok" && clipped.width == 1 && clipped.height == 2)
+    }
+}
+
+test "raster PNG thumbnail preserves whole image aspect without upscaling" {
+    let rgba: [32]u8 = [
+        255,
+        0,
+        0,
+        255,
+        255,
+        0,
+        0,
+        255,
+        255,
+        0,
+        0,
+        255,
+        255,
+        0,
+        0,
+        255,
+        255,
+        0,
+        0,
+        255,
+        255,
+        0,
+        0,
+        255,
+        255,
+        0,
+        0,
+        255,
+        255,
+        0,
+        0,
+        255,
+    ]
+    let full: RasterCodecResult = raster_png_rgba(4, 2, rgba, RasterCrop.full())
+    if full.packet == null {
+        testing::expect(false)
+        return
+    }
+    let thumb: RasterCodecResult = raster_png_thumbnail(full.packet.png_bytes(), 2, 2)
+    testing::expect(
+        thumb.status == "ok"
+        && thumb.packet != null
+        && thumb.packet.width() == 2
+        && thumb.packet.height() == 1,
+    )
+    let unchanged: RasterCodecResult = raster_png_thumbnail(full.packet.png_bytes(), 128, 128)
+    testing::expect(
+        unchanged.status == "ok"
+        && unchanged.packet != null
+        && unchanged.packet.width() == 4
+        && unchanged.packet.height() == 2,
+    )
+    testing::expect(raster_png_thumbnail(full.packet.png_bytes(), 257, 1).status != "ok")
+    testing::expect(raster_png_thumbnail([u8(1), 2, 3], 128, 128).status != "ok")
+}

@@ -4,7 +4,7 @@ Atualização: 31 de dezembro de 2026. Roteiro técnico do projeto, não promess
 
 ## 1. Estado atual e como testar
 
-**Checkpoint local 0.36.0 + Unreleased KUI-27 (1754156): check branch de77fb6, 3/3 focais de 165 cadastrados (162 KUI-26 +3).** OverlayScope real opt-in para geometria, foco, isolamento do underlay, dismiss/retorno. PKMS 04ceb99 Space picker/naming check/build + 2/2 focais. KUI-26 Menu/MenuItem 2/2 e COM hidden real, KUI-25 List/ListItem, KUI-24 rich geometry, KUI-23 TabItem/blur e último KUI-22 155/155 integral permanecem. Cliente externo/Narrator e GUI visível pendentes. Não é release 0.37 nem publicação. [Painel](../painel-tecnico/index.html), [Estado](DESENVOLVIMENTO.md), [Validação](VALIDATION-UNRELEASED.md).
+**Checkpoint local 0.36.0 + Unreleased KUI-28 (6e17749): Kova check + C17 compile e QA nativa de dois HWND ocultos.** Cursor por janela, WM_SETCURSOR só no cliente, 10 formas padrão, sem hooks/input/foco global. Nenhum novo teste de modelo; KUI-27 3/3 focais de165 cadastrados, KUI-26 Menu/MenuItem 2/2 e COM hidden real, último integral KUI-22 155/155 preservados. PKMS Space picker/naming KUI-27 check/build + 2/2 focais. GUI visível/Narrator/cliente externo pendentes. Não é release 0.37 nem publicação. [Painel](../painel-tecnico/index.html), [Estado](DESENVOLVIMENTO.md), [Validação](VALIDATION-UNRELEASED.md).
 
 **v0.34.0: feedback dos pilotos reais integrado.** O marco v0.33 continua como base comparativa; renderização em HWND emprestado e texto centralizado foram adicionados. Ver [achados](UPSTREAM-PILOTS.md).
 
@@ -169,3 +169,13 @@ Rodar 5–10 repetições em ordem alternada, sem outros apps pesados e com mesm
 ## 8. Próxima recomendação
 
 Prioridade 1: semântica UIA de documento/Canvas e revisão de seleção rica (incluindo Narrator/IME/clipboard isolados); reduzir clipping e consolidar layout/docking responsivo, preservando defaults legados. Prioridade 2: tests de cancelamento/capture/snap em múltiplas janelas, DPI, recovery e soak, evidência de falhas por operação. Prioridade 3: benchmark ativo pareado 100/1000/4096 cards, validação de câmera/entrada e frame presentation; repetir pressões comparáveis. O comparativo PKMS2 0.0.30 de 11 abas já valida um fluxo específico, não paridade 1:1 nem substitui benchmark do toolkit. Manter versão de produção Tauri, rollback e gates de dados até cobertura representativa.
+
+KUI-29: ActionIdSequence local, reuse in dynamic scratchpad/search row actions; keep allocator per owner, validate real UIA client when interaction parity is being tested.
+
+KUI-30: RasterClipboard local-first, bounded WIC PNG crop/encode with alpha and explicit Windows export. Next: consume actual cropped media in host using local transport; system export only after explicit opt-in and independently isolated QA. No PNG-only consumer support assumption. [Contract](RASTER-CLIPBOARD.md).
+
+KUI-31: composição por parágrafo com tamanho/inset reais e UIA geometric x/action identity. Legacy permanece; validar consumo em notas mistas e cliente UIA externo em replay consentido. Sem nova alegação de benchmark. [Contrato](STYLED-PARAGRAPHS.md).
+
+KUI-32: bounded metadata-only raster dimensions WIC GetSize, consumed by PKMS local crop copy/paste without a renderer slot or full-size reencode. Next: external raster interoperability only with explicit opt-in and isolated test; no system read or DIB now. [Contract](RASTER-CLIPBOARD.md).
+
+KUI-33: bounded WIC actual aspect-fit thumbnails (max 256, first frame, no upscale) for native media galleries. PKMS current-Space proof adopted 160px thumbnails with page-scoped release and original asset validation; expand gallery indexing and benchmark matched visual interaction later. [Contract](RASTER-CLIPBOARD.md).

@@ -1,0 +1,368 @@
+import c
+import std::ptr
+
+pub const RASTER_CLIPBOARD_MAX_BYTES: usize = 16777216
+pub const RASTER_CLIPBOARD_MAX_DIM: u32 = 4096
+
+// First-frame source dimensions from bounded memory-backed WIC. Metadata success does not validate
+// pixel contents or produce a packet; use raster_png_crop for actual decode/crop.
+pub struct RasterImageInfo {
+    pub status: String,
+    pub width: u32,
+    pub height: u32,
+}
+
+#c(thread_bound)
+pub fn raster_image_info(encoded: []u8) RasterImageInfo {
+    if encoded.len() == 0 || encoded.len() > RASTER_CLIPBOARD_MAX_BYTES {
+        return RasterImageInfo{ status: "invalid-image", width: 0, height: 0 }
+    }
+    let native: c::KuiRasterInfo = c::kui_raster_image_info(encoded, encoded.len())
+    if (
+        native.status == 1
+        && native.width > 0
+        && native.height > 0
+        && native.width <= RASTER_CLIPBOARD_MAX_DIM
+        && native.height <= RASTER_CLIPBOARD_MAX_DIM
+    ) {
+        return RasterImageInfo{ status: "ok", width: native.width, height: native.height }
+    }
+    if native.status == -2 {
+        return RasterImageInfo{ status: "invalid-image", width: 0, height: 0 }
+    }
+    return RasterImageInfo{ status: "codec-unavailable", width: 0, height: 0 }
+}
+
+// Source pixel rectangle, never a screen/UI coordinate. All zero means full image.
+pub struct RasterCrop {
+    pub x: u32,
+    pub y: u32,
+    pub width: u32,
+    pub height: u32,
+}
+
+pub fn RasterCrop.full() RasterCrop {
+    return RasterCrop{ x: 0, y: 0, width: 0, height: 0 }
+}
+
+pub fn RasterCrop.new(x: u32, y: u32, width: u32, height: u32) ?RasterCrop {
+    if (
+        width == 0
+        || height == 0
+        || width > RASTER_CLIPBOARD_MAX_DIM
+        || height > RASTER_CLIPBOARD_MAX_DIM
+        || x > RASTER_CLIPBOARD_MAX_DIM - width
+        || y > RASTER_CLIPBOARD_MAX_DIM - height
+    ) {
+        return null
+    }
+    return RasterCrop{ x: x, y: y, width: width, height: height }
+}
+
+fn (r: RasterCrop).valid() bool {
+    if r.x == 0 && r.y == 0 && r.width == 0 && r.height == 0 {
+        return true
+    }
+    return RasterCrop.new(r.x, r.y, r.width, r.height) != null
+}
+
+// Immutable package-owned canonical PNG. Only the bounded native codec constructs it; callers get
+// dimensions and a copy of encoded bytes, never a native pointer.
+pub struct RasterPng {
+    w: u32,
+    h: u32,
+    data: List<u8>,
+}
+
+pub fn (p: RasterPng).width() u32 {
+    return p.w
+}
+
+pub fn (p: RasterPng).height() u32 {
+    return p.h
+}
+
+pub fn (p: RasterPng).size_bytes() usize {
+    return p.data.len()
+}
+
+pub fn (p: RasterPng).png_bytes() List<u8> {
+    return p.data.clone()
+}
+
+fn raster_be32(b: []u8, at: usize) u32 {
+    return (u32(b[at]) << 24) | (u32(b[at + 1]) << 16) | (u32(b[at + 2]) << 8) | u32(b[at + 3])
+}
+
+fn raster_png_header(bytes: []u8, w: u32, h: u32) bool {
+    if (
+        bytes.len() < 33
+        || bytes.len() > RASTER_CLIPBOARD_MAX_BYTES
+        || w == 0
+        || h == 0
+        || w > RASTER_CLIPBOARD_MAX_DIM
+        || h > RASTER_CLIPBOARD_MAX_DIM
+    ) {
+        return false
+    }
+    let magic: [8]u8 = [137, 80, 78, 71, 13, 10, 26, 10]
+    for i in 0..<8 {
+        if bytes[i] != magic[i] {
+            return false
+        }
+    }
+    return (
+        raster_be32(bytes, 8) == 13
+        && bytes[12] == 73
+        && bytes[13] == 72
+        && bytes[14] == 68
+        && bytes[15] == 82
+        && raster_be32(bytes, 16) == w
+        && raster_be32(bytes, 20) == h
+    )
+}
+
+pub struct RasterCodecResult {
+    pub status: String,
+    pub packet: ?RasterPng,
+}
+
+fn raster_codec_failure(status: String) RasterCodecResult {
+    return RasterCodecResult{ status: status.clone(), packet: null }
+}
+
+#c(thread_bound)
+fn raster_from_native(native: c::KuiRasterPng) RasterCodecResult {
+    if (
+        native.status != 1
+        || native.data == null
+        || native.len == 0
+        || native.len > RASTER_CLIPBOARD_MAX_BYTES
+        || native.width == 0
+        || native.height == 0
+        || native.width > RASTER_CLIPBOARD_MAX_DIM
+        || native.height > RASTER_CLIPBOARD_MAX_DIM
+    ) {
+        if native.data != null {
+            c::kui_raster_png_free(native.data)
+        }
+        if native.status == -2 {
+            return raster_codec_failure("invalid-image-or-crop")
+        }
+        if native.status == -3 {
+            return raster_codec_failure("output-too-large")
+        }
+        return raster_codec_failure("codec-unavailable")
+    }
+    let bytes: List<u8> = ptr::read_bytes(native.data, native.len)
+    c::kui_raster_png_free(native.data)
+    if !raster_png_header(bytes, native.width, native.height) {
+        return raster_codec_failure("invalid-output")
+    }
+    return RasterCodecResult{
+        status: "ok",
+        packet: RasterPng{ w: native.width, h: native.height, data: own bytes },
+    }
+}
+
+// Encoded WIC-supported image (first frame only), with exact integer source-pixel crop. No
+// filename, GPU resource, native window, clipboard, or filesystem is accessed.
+#c(thread_bound)
+pub fn raster_png_crop(encoded: []u8, crop: RasterCrop) RasterCodecResult {
+    if encoded.len() == 0 || encoded.len() > RASTER_CLIPBOARD_MAX_BYTES || !crop.valid() {
+        return raster_codec_failure("invalid-image-or-crop")
+    }
+    return raster_from_native(
+        c::kui_raster_png_crop(encoded, encoded.len(), crop.x, crop.y, crop.width, crop.height),
+    )
+}
+
+// Aspect-fit first-frame thumbnail with real WIC scaling, no crop or upscale. Output has dimensions
+// at most 256x256 and is a canonical PNG, produced independently of the renderer.
+#c(thread_bound)
+pub fn raster_png_thumbnail(encoded: []u8, max_width: u32, max_height: u32) RasterCodecResult {
+    if (
+        encoded.len() == 0
+        || encoded.len() > RASTER_CLIPBOARD_MAX_BYTES
+        || max_width == 0
+        || max_height == 0
+        || max_width > 256
+        || max_height > 256
+    ) {
+        return raster_codec_failure("invalid-image-or-crop")
+    }
+    return raster_from_native(
+        c::kui_raster_png_thumbnail(encoded, encoded.len(), max_width, max_height),
+    )
+}
+
+// Straight (not premultiplied) tightly packed RGBA, row-major, exactly width*height*4 bytes.
+#c(thread_bound)
+pub fn raster_png_rgba(width: u32, height: u32, rgba: []u8, crop: RasterCrop) RasterCodecResult {
+    if (
+        width == 0
+        || height == 0
+        || width > RASTER_CLIPBOARD_MAX_DIM
+        || height > RASTER_CLIPBOARD_MAX_DIM
+        || rgba.len() != usize(width) * usize(height) * 4
+        || !crop.valid()
+    ) {
+        return raster_codec_failure("invalid-image-or-crop")
+    }
+    return raster_from_native(
+        c::kui_raster_png_rgba(
+            rgba,
+            rgba.len(),
+            width,
+            height,
+            crop.x,
+            crop.y,
+            crop.width,
+            crop.height,
+        ),
+    )
+}
+
+pub struct RasterClipboardStatus {
+    pub status: String,
+    pub sequence: u32,
+    pub windows_sequence: u32,
+    pub width: u32,
+    pub height: u32,
+    pub bytes: usize,
+}
+
+fn raster_clip_status(
+    status: String,
+    sequence: u32,
+    windows_sequence: u32,
+    p: ?RasterPng,
+) RasterClipboardStatus {
+    if p == null {
+        return RasterClipboardStatus{
+            status: status.clone(),
+            sequence: sequence,
+            windows_sequence: windows_sequence,
+            width: 0,
+            height: 0,
+            bytes: 0,
+        }
+    }
+    return RasterClipboardStatus{
+        status: status.clone(),
+        sequence: sequence,
+        windows_sequence: windows_sequence,
+        width: p.w,
+        height: p.h,
+        bytes: p.data.len(),
+    }
+}
+
+// In-process raster transport only. No system clipboard API runs on new/read/write/clear. Explicit
+// export_windows() is a separate opt-in host action; local data stays local otherwise.
+pub struct RasterClipboard {
+    packet: ?RasterPng,
+    maximum: usize,
+    sequence: u32,
+}
+
+pub fn RasterClipboard.new() RasterClipboard {
+    return RasterClipboard{ packet: null, maximum: RASTER_CLIPBOARD_MAX_BYTES, sequence: 0 }
+}
+
+pub fn RasterClipboard.local(maximum: usize) ?RasterClipboard {
+    if maximum == 0 || maximum > RASTER_CLIPBOARD_MAX_BYTES {
+        return null
+    }
+    return RasterClipboard{ packet: null, maximum: maximum, sequence: 0 }
+}
+
+pub fn (cb: RasterClipboard).limit() usize {
+    return cb.maximum
+}
+
+pub fn (cb: RasterClipboard).generation() u32 {
+    return cb.sequence
+}
+
+fn (cb: mut RasterClipboard)->advance() {
+    if cb.sequence >= 4294967294 {
+        cb.sequence = 1
+    } else {
+        cb.sequence += 1
+    }
+}
+
+pub fn (cb: mut RasterClipboard)->write(packet: RasterPng, authorized: bool) RasterClipboardStatus {
+    if !authorized {
+        return raster_clip_status("not-authorized", cb.sequence, 0, null)
+    }
+    if packet.data.len() > cb.maximum || !raster_png_header(packet.data, packet.w, packet.h) {
+        return raster_clip_status("invalid-or-over-limit", cb.sequence, 0, null)
+    }
+    cb.packet = packet.clone()
+    cb->advance()
+    return raster_clip_status("ok", cb.sequence, 0, cb.packet)
+}
+
+pub fn (cb: RasterClipboard).read(authorized: bool) ?RasterPng {
+    if !authorized || cb.packet == null {
+        return null
+    }
+    return cb.packet.clone()
+}
+
+pub fn (cb: mut RasterClipboard)->clear_local(authorized: bool) bool {
+    if !authorized {
+        return false
+    }
+    cb.packet = null
+    cb->advance()
+    return true
+}
+
+#c(thread_bound)
+pub fn (cb: mut RasterClipboard)->capture(
+    encoded: []u8,
+    crop: RasterCrop,
+    authorized: bool,
+) RasterClipboardStatus {
+    if !authorized {
+        return raster_clip_status("not-authorized", cb.sequence, 0, null)
+    }
+    let result: RasterCodecResult = raster_png_crop(encoded, crop)
+    if result.packet == null {
+        return raster_clip_status(result.status, cb.sequence, 0, null)
+    }
+    return cb->write(result.packet, true)
+}
+
+// Requires separate explicit user authorization supplied by the host; native verifies foreground
+// HWND owning PID/thread. On normal Windows copy current global formats are replaced. Do not call
+// on mode switch, automatic preview, startup, teardown, or while reading local content.
+#c(thread_bound)
+pub fn (cb: RasterClipboard).export_windows(authorized: bool) RasterClipboardStatus {
+    if !authorized {
+        return raster_clip_status("not-authorized", cb.sequence, 0, null)
+    }
+    if cb.packet == null {
+        return raster_clip_status("empty", cb.sequence, 0, null)
+    }
+    var seq: u32 = 0
+    let result: i32 = c::kui_raster_windows_png_write(
+        cb.packet.data,
+        cb.packet.data.len(),
+        1,
+        mut seq,
+    )
+    if result == -3 {
+        return raster_clip_status("write-unverified", cb.sequence, 0, null)
+    }
+    if result == -2 {
+        return raster_clip_status("invalid-image", cb.sequence, 0, null)
+    }
+    if result != 1 || seq == 0 {
+        return raster_clip_status("unavailable", cb.sequence, 0, null)
+    }
+    return raster_clip_status("ok", cb.sequence, seq, cb.packet)
+}

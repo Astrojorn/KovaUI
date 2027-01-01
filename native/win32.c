@@ -59,6 +59,7 @@ typedef struct WindowState {
     int hover_enabled, hover_active, hover_x, hover_y;
     int horizontal_wheel_enabled;
     int key_lifecycle_enabled;
+    int32_t cursor_shape;
     int double_click_enabled, last_click_button, double_candidate, click_tracking, click_dragged;
     int click_x, click_y, drag_dx, drag_dy;
     uint32_t close_pending;
@@ -325,9 +326,33 @@ static void cancel_pointer_capture(HWND h){
     reset_click_tracking(current);
     if(pointer_button){pointer_button=0;if(GetCapture()==h)ReleaseCapture();signal_event(POINTER_CANCEL,0,0,0);}
 }
+
+static HCURSOR kui_cursor_handle(int32_t shape){
+    LPCWSTR name=IDC_ARROW;
+    switch(shape){
+    case 0:break;
+    case 1:name=IDC_IBEAM;break;
+    case 2:name=IDC_CROSS;break;
+    case 3:name=IDC_HAND;break;
+    case 4:name=IDC_SIZEALL;break;
+    case 5:name=IDC_SIZEWE;break;
+    case 6:name=IDC_SIZENS;break;
+    case 7:name=IDC_SIZENWSE;break;
+    case 8:name=IDC_SIZENESW;break;
+    case 9:name=IDC_NO;break;
+    default:return NULL;
+    }
+    return LoadCursorW(NULL,name);
+}
 static LRESULT proc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     switch(msg){
     case WM_ERASEBKGND: return 1;
+    case WM_SETCURSOR:
+        if(LOWORD(lp)==HTCLIENT&&current->cursor_shape!=0){
+            HCURSOR cursor=kui_cursor_handle(current->cursor_shape);
+            if(cursor){SetCursor(cursor);return TRUE;}
+        }
+        break;
     case WM_TIMER:
         if(wp==KUI_FRAME_TIMER){
             if(current->scheduled_due&&GetTickCount64()>=current->scheduled_due){
@@ -669,6 +694,22 @@ int32_t kui_window_key_lifecycle(uint32_t id,int32_t enabled){
         event_count=kept;
     }
     w->key_lifecycle_enabled=enabled;return 1;
+}
+
+// Update only an owned window's client cursor. Never move the pointer, set keyboard focus,
+// capture input or impose a cursor on another window. The borrowed renderer stays unsupported.
+int32_t kui_window_cursor_shape(uint32_t id,int32_t shape){
+    if(hosted||!no_active_draw())return 0;
+    WindowState *w=find_window(id);HCURSOR cursor=kui_cursor_handle(shape);
+    if(!w||!cursor)return 0;
+    if(w->cursor_shape==shape)return 1;
+    w->cursor_shape=shape;
+    POINT pt;POINT local;
+    if(IsWindowVisible(w->hwnd)&&!IsIconic(w->hwnd)&&GetCursorPos(&pt)&&WindowFromPoint(pt)==w->hwnd){
+        local=pt;
+        if(ScreenToClient(w->hwnd,&local)&&client_point(w,local.x,local.y))SetCursor(cursor);
+    }
+    return 1;
 }
 // Opt-in close request: leave the owned HWND alive until the application decides.
 // A process-monotonic serial prevents stale or cross-window confirmation.

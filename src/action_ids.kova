@@ -1,0 +1,63 @@
+// An application-reserved positive native action-ID interval for dynamic rows or items. Never
+// recycle an ID during the lifetime of the allocator, even after closing/replacing a list. UI
+// Automation providers and pending native events refer to IDs, so a prior generation cannot act on
+// a new row by coincidence. Layout/repaint alone does not advance the generation. One allocator per
+// owner; the caller must ensure the reserved range is disjoint from other controls in that window.
+//
+// Begin is fail-closed: invalid capacity, overflow, exhaustion or empty replacement invalidate the
+// prior generation. There is intentionally no reset/wrap API while native providers may survive.
+pub struct ActionIdSequence {
+    next: u64,
+    limit: u64,
+    current: u32,
+    count: u32,
+    valid: bool,
+}
+
+pub fn ActionIdSequence.new(first: u32, last: u32) ActionIdSequence {
+    let valid: bool = first > 0 && first <= last && last <= 0x7fffffff
+    return ActionIdSequence{
+        next: u64(first),
+        limit: u64(last) + 1,
+        current: 0,
+        count: 0,
+        valid: valid,
+    }
+}
+
+pub fn (s: mut ActionIdSequence)->close() {
+    s.current = 0
+    s.count = 0
+}
+
+pub fn (s: mut ActionIdSequence)->begin(count: u32) bool {
+    s->close()
+    if !s.valid || count == 0 || s.next + u64(count) > s.limit {
+        return false
+    }
+    s.current = u32(s.next)
+    s.count = count
+    s.next += u64(count)
+    return true
+}
+
+pub fn (s: ActionIdSequence).id(slot: u32) u32 {
+    if s.current == 0 || slot >= s.count {
+        return 0
+    }
+    return s.current + slot
+}
+
+pub fn (s: ActionIdSequence).slot(id: u32) ?u32 {
+    if s.current == 0 || id < s.current || id - s.current >= s.count {
+        return null
+    }
+    return id - s.current
+}
+
+pub fn (s: ActionIdSequence).remaining() u32 {
+    if !s.valid || s.next > s.limit {
+        return 0
+    }
+    return u32(s.limit - s.next)
+}

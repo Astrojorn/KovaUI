@@ -1,4 +1,4 @@
-# Validation - unreleased local checkpoint (0.36.0 source, KUI-27 1754156; integrated source and branch/focal release evidence)
+# Validation - unreleased local checkpoint (0.36.0 source, KUI-33 5fabb60; integrated source and branch/focal release evidence)
 
 2026-12-31, Windows x64, Kova 0.3.3, LLVM-MinGW. This is the source checkpoint after the 0.36.0 local package, **not a new version/release**, nor a rerun of all native/interactive examples. No publish, no real clipboard, no visible GUI opened. Earlier KUI-18 revalidation used a fresh ignored test-output directory; KUI-19 used its separate source worktree, preserving release artifacts.
 
@@ -19,6 +19,12 @@
 | KUI-25 List/ListItem multiselection | 76b66a35bd796be73b1e2f9e7a0cb7c1b00c13be | 1/1 focal release of 158 branch tests; 160 registered integrated (159 +1) |
 | KUI-26 native Menu/MenuItem | c690998d2d5acce4975aaa3512300baae7f3797f | 2/2 focal release of 162 registered (160 +2); branch, not full suite |
 | KUI-27 native OverlayScope | 17541566d4c859c1cf8e80d1eda1295d0062ecfe | 3/3 focal release of 165 registered (162 +3); branch, not full suite |
+| KUI-28 native cursor shape per window | 6e177496caf2a3851efeb35cb3c5414ae4c345d0 | native hidden focal + check; no new model / prior KUI-27 3/3 not rerun |
+| KUI-29 ActionIdSequence | 2a56b55c6bcf98d9293956e3112f602ad5a15895 | 2/2 focal of 167 registered; check, no new native suite |
+| KUI-30 RasterClipboard | 89f55ee | 2/2 focal of 169 registered; C17 headless WIC |
+| KUI-31 styled paragraphs | fa34c61 | two focused native hidden groups, no model rerun |
+| KUI-32 raster_image_info | ca75657 | 1/1 focal of 170 registered; existing WIC fixture extended |
+| KUI-33 raster_png_thumbnail | 5fabb60 | 1/1 focal of 171 registered; existing WIC fixture extended |
 
 Earlier native/model revalidation at 8db86fc (not rerun at KUI-19):
 - Kova release model suite: 144/144, exit 0.
@@ -59,3 +65,13 @@ The standalone native 0.33 fixture comparison remains historical; app measuremen
 - KUI-26 branch 74ceb03: `kova check`, 2/2 focused release tests, native C17 `-Wall -Wextra -Werror` hidden HWND COM provider with real Menu/MenuItem hierarchy, Invoke/ExpandCollapse, session runtime identity, focus, immutable requests, disabled/incomplete/stale/reopen rejection, and prior hidden Tab/List regressions. Source integrated c690998; prior full 155/155 KUI-22 unchanged. PKMS cb0d092 scoped app adoption check/release build and 14/15 first focused run plus remaining pass after fixture relayout correction, 15/15 observed rather than a full rerun. No visible GUI, external UIA client/Narrator or real user data. [Contract](MENU-ACCESSIBILITY.md).
 
 - KUI-27 branch de77fb6: Kova check and 3/3 focal release tests (finite/clamped anchored geometry, real Ui registry isolation, focus trap, dismiss and pointer release guard, actual trigger restoration; invalid geometry fails closed). Integrated source 1754156. Consumer PKMS 04ceb99 Space picker/new-Space modal check + 2/2 focal release + desktop release build; no visible GUI, external provider/Narrator, data mutation or user workspace. New scope uses actual Ui registration and existing D2D clip, no new UIA Window/Dialog provider or modal stack. Historical 14 native QA groups unchanged, no full suite rerun. [Contract](OVERLAY-SCOPE.md).
+
+- KUI-28 integrated 6e17749: `kova check`, C17 native compile and two owned hidden HWND focal tests, ten standard system cursor handles, per-window independent requested state, invalid shape/window/borrowed refusal and reset. No visible window, focus transfer, pointer movement, global hooks or system cursor change in QA; no model suite rerun. KUI-27 3/3 focal and historical KUI-22 155/155 full remain previous evidence. Fifteen native QA groups accumulated. [Contract](CURSOR-SHAPE.md).
+
+- KUI-30 implementation ef20830, integrated 89f55ee: Kova check and 2/2 focal release tests (169 registered; full suite not rerun); C17 Clang -Wall -Wextra -Werror; headless WIC independent decode verified exact straight RGBA alpha colors for 2x2 -> 1x2 crop, overflow/invalid bounds and denied system ABI. Local packet preserves prior state on rejection. No HWND, visible GUI, global clipboard or authorized global action. PNG-only explicit Windows export (own foreground calling thread/PID); no global read, DIB or clipboard restore. Input/output 16 MiB, source <=4096 dimensions and <=64 MiB RGBA, first-frame only. [Contract](RASTER-CLIPBOARD.md).
+
+- KUI-31 branch bc929db, integrated fa34c61: check, release hidden borrowed paragraph consumer exit 0 (legacy, variable size/indent, actual caret/hit/selection, shared 64-slot rollback), C17 Werror hidden rich provider snapshot x-offset/cell pivot, simulated clipping and stale x/action identity passed. No new model suite, no visible GUI, external UIA/Narrator or user data. [Contract](STYLED-PARAGRAPHS.md).
+
+- KUI-32 branch 6b6a342 integrated ca75657: Kova check, 1/1 focal release of 170 registered (not full suite), C17 Clang Werror native WIC PNG and BMP 3x2 metadata, 4097x1 rejected, malformed/overlength rejected, existing crop alpha pixel-exact and denied system ABI retained. No renderer slot, no explicit pixel buffer or encoder, no HWND/clipboard. Metadata is not decode proof; packet crop remains obligatory. PKMS consumer 028b6de 2/2 crop/paste model focals of 454, release build and headless probe EXIT0 on new marked synthetic lab: metadata-only crop 1x2, exact asset CAS, board undo, asset preserved. No real workspace, global read/write, visible GUI or new benchmark. [Contract](RASTER-CLIPBOARD.md).
+
+- KUI-33 branch aae8162 integrated 5fabb60: Kova check, 1/1 release focal of 171 registered; C17 Clang Werror native WIC actual 4x2 -> 2x1 solid pixel-exact, 2x2 no-upscale alpha exact, oversize 257 request rejected; existing metadata PNG/BMP/crop and denied native ABI pass. Source limits unchanged, output <=256x256; WIC codec internals format-dependent, no HWND, renderer/clipboard or throughput claim. PKMS consumer 63768e3 check/release build and 2/2 focals of 470; current-Space gallery only, real 160px aspect-fit thumbnails on explicit interaction and bounded per-page resource ownership. No GUI, external clipboard or complete workspace gallery claim. [Contract](RASTER-CLIPBOARD.md).

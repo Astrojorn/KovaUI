@@ -1,6 +1,6 @@
 # KovaUI — painel de desenvolvimento, 31/12/2026
 
-**Checkpoint local v0.36.0 + Unreleased KUI-27 (1754156): 3/3 focais release de 165 cadastrados (162 KUI-26 +3).** Branch de77fb6 check + 3 focais, sem GUI; consumidor PKMS 04ceb99 check/build e 2/2 focais. 14 verificações nativas acumuladas preservadas; último suite integral KUI-22 155/155 não repetido. KUI-26 2/2 e provider COM hidden real. Não é pacote/release publicada.
+**Checkpoint local v0.36.0 + Unreleased KUI-33 (5fabb60): Kova check + 1/1 focal de 171 cadastrados (branch).** Thumbnail WIC headless first-frame aspect-fit, crop/metadata/alpha revalidados; 16 grupos nativos acumulados (fixture raster estendida). Sem GUI ou clipboard global; KUI-22 155/155 completo historico, nao repetido. Nao e pacote/release publicada.
 
 [Abrir painel técnico local](../painel-tecnico/index.html) · [Histórico e roadmap](ROADMAP.md) · [Changelog](../CHANGELOG.md) · [Validação atual](VALIDATION-UNRELEASED.md)
 
@@ -21,6 +21,12 @@
 | KUI-25 UIA Canvas ListItem | 1/1 focal de 158 (branch); 160 integrados | List/ListItem/Selection real e multisselecao, 128 nodes, replace/add/remove, COM hidden; PKMS ce35054 check/build, L1 culling/clip, foco e revisao guardados. Cliente externo/Narrator e custo real pendentes. [Contrato](canvas-selection-accessibility.md). |
 | KUI-26 Menu/MenuItem | 2/2 focais de 162 cadastrados (branch) | Invoke folha, ExpandCollapse só submenu real, sessão revogável e foco; provider COM hidden e C17 Werror; PKMS cb0d092 check/build e 15/15 focais observados, sem cliente externo/Narrator. [Contrato](MENU-ACCESSIBILITY.md). |
 | KUI-27 OverlayScope | 3/3 focais de 165 cadastrados (branch) | Geometria modal/ancorada DIP, Tab trap, underlay ausente no registro UIA, press/release pareado, dismiss e retorno de foco; PKMS 04ceb99 Space picker/criação check/build e 2/2 focais. Sem GUI/Narrator ou provider Window/Dialog novo. [Contrato](OVERLAY-SCOPE.md). |
+| KUI-28 cursor por janela | QA nativa focal; 3/3 anterior KUI-27, sem rerun | 10 cursores padrão, estado isolado por HWND próprio, WM_SETCURSOR cliente, recusa borrowed/shape inválido/active draw e reset. C17 compile/hidden 2 HWND. Sem input ou cursor global, sem GUI visível. [Contrato](CURSOR-SHAPE.md). |
+| KUI-29 ActionIdSequence | 2/2 focais de 167 cadastrados | Faixa de IDs positivos reservada, geração monotônica sem reciclagem, invalidação de eventos antigos, redraw estável, sem wrap. Host deve manter alocador e validar revisões. [Contrato](ACTION-ID-SEQUENCE.md). |
+| KUI-30 RasterClipboard | 2/2 focais de 169 cadastrados | WIC RGBA/crop PNG pixel-exact, limites, rejeicao sem perder pacote local e exportacao opt-in. C17 Werror; sem GUI, global autorizado nao verificado. [Contrato](RASTER-CLIPBOARD.md). |
+| KUI-31 parágrafos nativos com tamanho/inset | 2/2 QA nativas ocultas (sem nova suíte de modelo) | `create_styled` opt-in, caret/hit/seleção de tamanho e x reais, clip, snapshot UIA e chave de ação stale; check, C17 Werror e consumer release exit0. [Contrato](STYLED-PARAGRAPHS.md). |
+| KUI-32 raster image info | 1/1 focal de 170 cadastrados | WIC first-frame GetSize sem renderer/encoder/slot, C17 Werror PNG/BMP e bounds; crop real continua obrigatorio. PKMS 028b6de 2/2 focal e probe headless CAS/undo exit0. [Contrato](RASTER-CLIPBOARD.md). |
+| KUI-33 thumbnail raster | 1/1 focal de 171 cadastrados | WIC Fant aspect-fit ate 256, no-upscale e headless pixel-exact; PKMS 63768e3 2/2 focal de470 e build da galeria atual Space. [Contrato](RASTER-CLIPBOARD.md). |
 
 No checkpoint KUI-18 anterior, o provider à base de snapshots passou stress 128 slots (129 Name/130 live/257 setting eventos no conjunto), 10/10 equivalências de pixels legadas sem divergência; rich spans offscreen 3 linhas/3 retângulos. Veja documentação [dos pilotos](UPSTREAM-PILOTS.md) e [validation](VALIDATION-UNRELEASED.md).
 
